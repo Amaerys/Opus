@@ -1,0 +1,10 @@
+{
+  // Opus on Cloudflare Workers (static assets): the site is docs/, as it is. Workers Builds deploys this repo on every
+  // push to main (no build command; deploy command: npx wrangler deploy). Set up 17/12/2026; before that every
+  // version was a zip uploaded by hand.
+  "name": "citrus-opus",
+  "compatibility_date": "2026-12-15",
+  "assets": { "directory": "./docs" },
+  "workers_dev": false
+  // No routes here on purpose: the custom domain opus.citrusgrove.dev is managed in the Cloudflare dashboard.
+}

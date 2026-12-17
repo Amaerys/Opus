@@ -26,7 +26,7 @@ Deep links: `…/Mandarin/?from=citrus&do=today|calendar|nurses|team|month|caree
 
 ## Development
 
-Vanilla ES modules in `docs/`, no build step; GitHub Pages serves `/docs` from `main`.
+Vanilla ES modules in `docs/`, no build step. Live at opus.citrusgrove.dev: the Cloudflare Worker `citrus-opus` serves `docs/` (see `wrangler.jsonc`), and Workers Builds deploys every push to `main`.
 
 ```
 bash test/all.sh      # every test; deploy only when it passes
