@@ -1,11 +1,11 @@
 // Mandarin service worker: precached app shell, network-first with a short timeout, Google Fonts cached for offline,
 // and the share target: rota files shared from WhatsApp or Files arrive as a POST to ./share, are kept for one read, and the app imports them.
-const CACHE = 'mandarin-44e2f5a3fa';
+const CACHE = 'mandarin-2a46deb85d';
 const FONTS = 'mandarin-fonts-v1';
 const SHARE = 'mandarin-share';   // files shared to the app, read once by the page   // kept across releases: font files are immutable, no need to fetch them again
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Pixelify+Sans:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap';
 // Without these the app cannot start offline: install fails (and the old worker stays) if one is missing.
-const CORE = ['./', './index.html', './css/app.css', './js/app.js', './js/util.js', './manifest.webmanifest'];
+const CORE = ['./', './css/app.css', './js/app.js', './js/util.js', './manifest.webmanifest'];
 // Everything else in docs/js (test/D17.mjs checks this list against the folder). Fetched one by one so a
 // file that was renamed or merged away does not block the install; it just is not cached.
 const JS = ['backup-check','board','career-plus-ui','career-ui','career','changes-ui','changes','claudeloop','cloudparts','creds','custom','cv','daily-ui','daily','daymap','devstore','directory','google','hub','ics','inbound','inbox','labor-ui','labor','migrate','model','month-ui','moods','nurse-board','nurses','payslips','pdftext','people-logic','people-ui','plans-ui','plans','rota-codes','rota-parser','shiftlog','store-alerts','store','swaplog','team-ui','team','today-model','xlsx-lite'];
@@ -27,6 +27,12 @@ async function cacheFonts() {
   } catch { /* offline at install time: fonts get cached on first online use instead */ }
 }
 
+// Cloudflare answers /index.html with a redirect to /. A redirected response may never answer a page load from a service worker
+// (Chrome shows ERR_FAILED: the installed app would not open), so the shell is cached as '/', and any redirected response is
+// copied into a plain one before it is stored or served. (Top level: 2.2.1 declared it inside the install handler, so every
+// request failed with ReferenceError and the whole site showed ERR_FAILED.)
+async function plain(res) { if (!res || !res.redirected) return res; return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers }); }
+
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     // the whole version or nothing: a half-downloaded update can never start (Galen 7.1.0, Mephisto 13.3.0)
@@ -34,7 +40,8 @@ self.addEventListener('install', e => {
     try { await c.addAll([...CORE, ...ASSETS]); } catch (err) { await caches.delete(CACHE); throw err; }
     await cacheFonts();
     // the first install takes over at once; a new version waits behind the "Update" banner and never reloads mid-task
-    if (!self.registration.active) await self.skipWaiting();
+    // 2.2.2 replaces a worker that could not serve any page, so it takes over at once instead of waiting for the banner
+    await self.skipWaiting();
   })());
 });
 self.addEventListener('message', e => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
@@ -53,9 +60,9 @@ async function fontResponse(req) {
 // The running version is served from its own cache, so every file comes from the same release; anything not precached
 // goes to the network first (with the cache as the offline fallback). A new release arrives through the update banner.
 async function shellResponse(e) {
-  { const c = await caches.open(CACHE), own = (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' ? await c.match('./index.html') : null); if (own) return own; }
-  const req = e.request, cached = () => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined));
-  let saved; const net = fetch(req).then(r => {
+  { const c = await caches.open(CACHE), own = (await c.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' ? await c.match('./') : null); if (own) return plain(own); }
+  const req = e.request, cached = () => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('./') : undefined)).then(plain);
+  let saved; const net = fetch(req).then(plain).then(r => {
     if (r.ok && r.type === 'basic') { const copy = r.clone(); saved = caches.open(CACHE).then(c => c.put(req, copy)); }
     return r;
   });
@@ -77,8 +84,8 @@ async function shareResponse(e) {
     let i = 0; for (const f of files.slice(0, 8)) await c.put(new Request(`./shared/${Date.now()}-${i++}/${encodeURIComponent(f.name || 'rota.xlsx')}`), new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream' } }));
     const text = [form.get('title'), form.get('text'), form.get('url')].filter(Boolean).join('\n').slice(0, 4000);
     const q = new URLSearchParams(files.length ? { shared: '1' } : {}); if (text) q.set('text', text);
-    return Response.redirect(`./index.html?${q}`, 303);
-  } catch { return Response.redirect('./index.html', 303); }
+    return Response.redirect(`./?${q}`, 303);
+  } catch { return Response.redirect('./', 303); }
 }
 
 self.addEventListener('fetch', e => {

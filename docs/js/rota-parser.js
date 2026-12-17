@@ -122,6 +122,17 @@ function classify(code, legend) {
   return { kind: 'work' };
 }
 
+const isHoursText = (t) => /^\s*\d{1,2}(:\d\d)?\s*(am|pm)?\s*[-–]\s*\d{1,2}(:\d\d)?\s*(am|pm)?\s*$/i.test(String(t || ''));
+/** The place a code belongs to from a legend row that lists several codes ("D1 \ N1 \ E1", "D2/N2") with a place as its text. */
+function groupSite(C, legend) {
+  for (const [k, v] of Object.entries(legend || {})) {
+    if (!/[\\/]/.test(k)) continue;
+    const parts = k.toUpperCase().split(/\s*[\\/]\s*/).map(x => x.trim());
+    const text = v?.desc || v?.raw || '';
+    if (parts.includes(C) && text && !isHoursText(text) && !/leave/i.test(text)) return text.trim();
+  }
+  return '';
+}
 export function interpretCode(code, legend, unitKind) {
   const c = str(code);
   const C = c.toUpperCase();
@@ -137,7 +148,11 @@ export function interpretCode(code, legend, unitKind) {
     const siteEntry = legend[C];
     const type = m[1];
     const hours = siteEntry?.hours || typeEntry?.hours || null;
-    const site = siteEntry?.desc || siteEntry?.raw || '';
+    // a description that is only hours ("9:00-21:00", from a "D1/D2" hours row) is not a place: the place comes from the group row
+    // that names this code ("D1 \ N1 \ E1 → Upper Village"). December 2026's rota split them like that, and Upper and Lower
+    // Village doctors were shown as one team.
+    const own = siteEntry?.desc || siteEntry?.raw || '';
+    const site = own && !isHoursText(own) ? own : groupSite(C, legend) || '';
     return { ...base, type, site, hours, label: `${{ D: 'Day', N: 'Night', E: 'Evening' }[type]} · ${site || C}` };
   }
   if (direct) {

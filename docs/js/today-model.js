@@ -34,7 +34,11 @@ export function teamAtSite(info) {
   const rows = (m?.rows || []).map(r => ({ entry: r.entry, overlap: r.overlap, pct: r.pct, from: r.from, to: r.to, same: same.has(r.entry) }))
     .sort((a, b) => b.same - a.same || b.overlap - a.overlap || a.entry.person.name.localeCompare(b.entry.person.name));
   const elsewhere = overlapModel(mine, info.gp.filter(e => e !== mine && e.shift.site !== mine.shift.site));
-  return { rows, otherSites: elsewhere ? elsewhere.rows.filter(r => r.overlap >= 120).length : 0, site: mine.shift.site || '' };
+  const away = elsewhere ? elsewhere.rows.filter(r => r.overlap >= 120) : [], per = {};
+  for (const r of away) { const k = r.entry.shift.site || r.entry.shift.label || 'Other'; per[k] = (per[k] || 0) + 1; }
+  // each other site by name with its count: Upper and Lower Village are separate places, never one team
+  const others = Object.entries(per).map(([site, n]) => ({ site, n })).sort((a, b) => b.n - a.n);
+  return { rows, otherSites: away.length, others, site: mine.shift.site || '' };
 }
 
 /**

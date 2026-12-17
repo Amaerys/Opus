@@ -38,11 +38,11 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.2.0';
+export const VERSION = '2.2.2';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
-const CITRUS_URL = 'https://amaerys.github.io/citrus-maxima/';
-const CLEMENTINE_URL = 'https://clementine-social.github.io/Clementine/';
+const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
+const CLEMENTINE_URL = 'https://sudachi.citrusgrove.dev/';   // the people app (Sudachi, was Clementine)
 
 // ---------------- runtime state (not persisted) ----------------
 const rt = {
@@ -1240,7 +1240,7 @@ function heroTeam(f) {
   const docs = team.rows.slice(0, MAX).map(r => pill((T.isFav(s, personKeyOf(r.entry.person)) ? '⭐ ' : '') + nm(r.entry.person), r.same ? '' : span(r.entry), () => personSheet(r.entry.person), r.same ? 'same' : '', `${r.entry.person.name}, ${r.entry.shift.label} ${span(r.entry)}`));
   if (team.rows.length > MAX) docs.push(pill(`+${team.rows.length - MAX}`, '', () => daySheet(f.date), 'more', 'Everyone at your site'));
   if (!team.rows.length) docs.push(h('span', { class: 'tm-alone' }, site ? `Alone at ${shortSite}` : `${mine.shift.label}: no site team`));   // Admin day, HQ, SF: no clinical team (beta T1-11)
-  if (team.otherSites) docs.push(pill(`${team.otherSites} at other sites`, '', () => daySheet(f.date), 'ghost', 'See every site in the day sheet'));
+  const elsewhere = (team.others || []).map(o => pill(o.site.replace(/ office clinic/i, ' clinic'), `${o.n} doctor${o.n > 1 ? 's' : ''}`, () => daySheet(f.date), 'ghost', `${o.n} at ${o.site}: see them in the day sheet`));
   // nurses: a 25% guess on three of fourteen nurses is noise; show who is confirmed (or heard), and the rest as one count (beta T01-16)
   let nurses = [];
   if (N.nurseRotas(s).length) {
@@ -1266,7 +1266,7 @@ function heroTeam(f) {
   if (!spec.length) { const fs = overl(info.fsed); if (fs.length) { spec = fs; specLab = 'FSED on call'; } }
   const specPills = spec.slice(0, 2).map(e => pill(nm(e.person), span(e), () => personSheet(e.person), '', `${e.person.name}, ${e.shift.label} ${span(e)}`));
   if (kind && !loadedKind) specPills.push(h('span', { class: 'tm-note' }, `${kind === 'uv' ? 'Upper' : 'Lower'} Village specialist rota not loaded`));
-  const rows = [line('Doctors', docs), line('Nurses', nurses), line(specLab, specPills)].filter(Boolean);
+  const rows = [line(site ? `Doctors · ${shortSite}` : 'Doctors', docs), line('Elsewhere', elsewhere), line('Nurses', nurses), line(specLab, specPills)].filter(Boolean);
   return rows.length ? h('div', { class: 'tm' }, rows) : null;
 }
 

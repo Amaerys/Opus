@@ -20,7 +20,7 @@ const base = { me: { id: '1', name: 'Dr Test Me' }, rotas: { [gp.id]: gp }, sett
 await t('hub status.json: summary, today/next, week hours, metrics, deep links; nothing private', () => {
   const st = HUB.buildStatus(base, new Date(2026, 10, 9, 7, 30));
   assert.equal(st.app, 'mandarin'); assert.match(st.summary, /today D1 Upper Village 08:00–20:00/); assert.match(st.summary, /tomorrow N1/);
-  assert.ok(st.metrics.some(m => m.key === 'week-hours' && m.goal === 48)); assert.ok(st.actions.every(a => /^https:\/\/mandarin-work\.github\.io\/Mandarin\//.test(a.url)));
+  assert.ok(st.metrics.some(m => m.key === 'week-hours' && m.goal === 48)); assert.ok(st.actions.every(a => /^https:\/\/opus\.citrusgrove\.dev\//.test(a.url)));
   assert.ok(!/0501234567|salary|basic/i.test(JSON.stringify(st)), 'no phone numbers or pay'); assert.equal(st.today.done, false);
 });
 await t('hub shifts.json: my days (unknown is not off), roster by rota key, legend with hours', () => {
@@ -196,5 +196,13 @@ await t('shifts.json days carry the kind of day every app uses (first-night, nig
 await t('a payslip PDF’s text fills only the amounts it names (Arabic digits too)', () => {
   const r = P.parsePayslip('Payslip November 2026\nBasic Salary 8,000.00\nبدل السكن ٢٠٠٠\nTransport 800.00\nGross 11,000.00\nTotal Deductions 780.00\nNet Pay 10,220.00');
   assert.ok(r.basic === 8000 && r.housing === 2000 && r.transport === 800 && r.deductions === 780 && r.net === 10220 && r.month === '2026-11' && r.other === 200 && !r.found.includes('gross'));
+});
+
+await t('a legend that lists hours per code and places per group still gives each code its place (Upper vs Lower Village)', () => {
+  const lg = { 'D1/D2': { desc: '9:00-21:00', hours: hrs(540, 1260) }, D1: { desc: '9:00-21:00', hours: hrs(540, 1260) }, D2: { desc: '9:00-21:00', hours: hrs(540, 1260) }, 'D1 \\ N1 \\ E1': { desc: 'Upper Village' }, 'D2 \\ N2 \\ E2': { desc: 'Lower Village' }, N1: { desc: 'Upper Village' } };
+  assert.equal(RP.interpretCode('D1', lg, 'gp').site, 'Upper Village');
+  assert.equal(RP.interpretCode('D2', lg, 'gp').site, 'Lower Village');
+  assert.equal(RP.interpretCode('D2', lg, 'gp').hours.start, 540);
+  assert.equal(RP.interpretCode('N1', lg, 'gp').site, 'Upper Village');
 });
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }

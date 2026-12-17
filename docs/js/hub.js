@@ -11,7 +11,7 @@ import * as SL from './shiftlog.js';
 import * as K from './creds.js';
 import * as N from './nurses.js';
 
-export const SITE_URL = 'https://mandarin-work.github.io/Mandarin/';
+export const SITE_URL = 'https://opus.citrusgrove.dev/';
 export const CONTRACT = 2;
 const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
 const fn = (name) => String(name || '').replace(/^Dr\.?\s*/i, '').split(/\s+/)[0] || '';
