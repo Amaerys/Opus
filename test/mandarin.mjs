@@ -205,4 +205,31 @@ await t('a legend that lists hours per code and places per group still gives eac
   assert.equal(RP.interpretCode('D2', lg, 'gp').hours.start, 540);
   assert.equal(RP.interpretCode('N1', lg, 'gp').site, 'Upper Village');
 });
+
+await t('the joined specialists’ schedule (December 2026: no "(FSED)", a Location column, DV and PR) is the FSED rota, never the GP rota', () => {
+  // made-up names and numbers, laid out like the real sheet: legend Shift | Regular Hours | Location, unit without "(FSED)"
+  const g = [];
+  const put = (r, c, v) => { (g[r] ||= [])[c] = v; };
+  put(2, 2, 'Shift'); put(2, 3, 'Regular Hours'); put(2, 4, 'Location');
+  [['D', '09:00 AM-09:00 PM', 'FSED'], ['N', '09:00 PM-09:00 AM', 'FSED'], ['DV', '09:00 AM-09:00 PM', 'Upper Village'], ['PR', '09:00 AM-09:00 PM', 'OFF PROJECT'],
+   ['AD', '09:00 AM-05:00 PM', 'Admin'], ['AL/EL', 'Annual leave / Eid leave', 'OFF']].forEach(([a, b, c], i) => { put(3 + i, 2, a); put(3 + i, 3, b); put(3 + i, 4, c); });
+  put(13, 2, 'Unit/Department'); put(13, 4, 'Qiddiya-EMERGENCY'); put(14, 2, 'Month&Year'); put(14, 4, 'December 2026');
+  const hdr = ['SN', 'HMG-ID', 'NAME', 'Title', 'Mobile #']; hdr.forEach((v, i) => put(15, 1 + i, v));
+  for (let d = 1; d <= 31; d++) { put(15, 5 + d, d); put(16, 5 + d, ['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'][(d - 1) % 7]); }
+  const row = (r, sn, id, name, days) => { put(r, 1, sn); put(r, 2, id); put(r, 3, name); put(r, 4, 'Specialist'); put(r, 5, '0500000000'); for (const [d, c] of Object.entries(days)) put(r, 5 + +d, c); };
+  row(17, 1, '100001', 'Dr. Test One', { 1: 'D', 2: 'N', 3: 'DV', 4: 'PR', 5: 'AL' });
+  row(18, 2, '100002', 'Dr. Test Two', { 1: 'DV', 2: 'AD' });
+  for (let r = 0; r < g.length; r++) g[r] ||= [];
+  const rota = RP.parseRotaGrid(g, { sourceName: 'test.xlsx' });
+  assert.equal(rota.unitKind, 'fsed'); assert.equal(rota.id, 'fsed-2026-12'); assert.deepEqual(rota.covers, ['fsed', 'uv']);
+  const lg = RP.serializeRota(rota).legend, at = (c) => RP.interpretCode(c, lg, rota.unitKind);
+  assert.equal(at('D').site, 'FSED'); assert.equal(at('N').hours.start, 21 * 60);
+  assert.equal(at('DV').kind, 'work'); assert.equal(at('DV').site, 'Upper Village'); assert.equal(at('DV').type, 'D'); assert.equal(at('DV').label, 'Day · Upper Village');
+  assert.equal(RP.specKind(rota.unitKind, at('DV')), 'uv'); assert.equal(RP.specKind(rota.unitKind, at('D')), 'fsed');
+  assert.equal(at('PR').kind, 'other'); assert.equal(at('AL').kind, 'leave'); assert.equal(at('AD').label, 'Admin day');
+  // the GP rota's legend (D1, D2…) stays the GP rota even with a Location column
+  assert.equal(RP.specialistKind('gp', { D1: { site: 'Upper Village' }, D: { site: 'FSED' } }).unitKind, 'gp');
+  // the old FSED and Upper Village files keep their own kinds
+  assert.equal(RP.specialistKind('uv', { D: {} }).unitKind, 'uv');
+});
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }

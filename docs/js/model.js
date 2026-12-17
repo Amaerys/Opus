@@ -1,5 +1,5 @@
 // Turns imported rotas into answers: what am I doing on date X, who is with me, who is on call.
-import { interpretCode } from './rota-parser.js';
+import { interpretCode, specKind } from './rota-parser.js';
 import { monthKey, keyOf, addDays, atMin } from './util.js';
 
 export const UNIT_LABEL = { gp: 'GP rota', uv: 'Upper Village specialists', fsed: 'FSED', lv: 'Lower Village specialists', nurse: 'Nurses' };
@@ -66,9 +66,10 @@ export function dayInfo(state, date) {
     const site = e.shift.site || e.shift.label;
     (bySite[site] ||= []).push(e);
   }
-  const fsed = working.filter(e => e.rota.unitKind === 'fsed');
-  const uv = working.filter(e => e.rota.unitKind === 'uv');
-  const lv = working.filter(e => e.rota.unitKind === 'lv');
+  // the joined specialists' schedule (December 2026) is one FSED rota whose DV days are Upper Village: specKind sorts them
+  const fsed = working.filter(e => specKind(e.rota.unitKind, e.shift) === 'fsed');
+  const uv = working.filter(e => specKind(e.rota.unitKind, e.shift) === 'uv');
+  const lv = working.filter(e => specKind(e.rota.unitKind, e.shift) === 'lv');
   let withMe = [], alsoAtSite = [];
   if (mine && mine.shift.kind === 'work' && mine.shift.site) {
     const same = gp.filter(e => e !== mine && e.shift.site === mine.shift.site);

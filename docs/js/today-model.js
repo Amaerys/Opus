@@ -1,7 +1,7 @@
 // Today's "who am I with, right now" answers, shared by the hero, the brief, the day sheet and the Who's in board. Pure functions (no DOM).
 import { overlapModel } from './board.js';
 import { dayInfo, isMe } from './model.js';
-import { interpretCode } from './rota-parser.js';
+import { interpretCode, specKind } from './rota-parser.js';
 import { addDays, startOfDay, keyOf } from './util.js';
 
 const pkey = (p) => p.id ? `id:${p.id}` : `name:${String(p.name).toLowerCase()}`;
@@ -94,8 +94,8 @@ export function daysWithMe(state, personKey, { nursesWithMe = null } = {}) {
         const w = nursesWithMe ? nursesWithMe(date, mine) : null; if (!w) continue;
         const how = w.confirmed.some(x => x.key === personKey) ? 'posted with you' : (w.tipped || []).some(x => x.key === personKey && !x.guess) ? 'heard: with you' : (w.tipped || []).some(x => x.key === personKey) ? 'guess (last time)' : w.possible.some(x => x.key === personKey) ? 'could be with you' : '';
         if (how) out.push({ date, code, label: mine.code, how });
-      } else if (r.unitKind === 'uv' || r.unitKind === 'lv') {
-        if ((r.unitKind === 'uv' ? /upper/i : /lower/i).test(site)) out.push({ date, code, label: mine.code, how: 'covers your site' });
+      } else if (specKind(r.unitKind, sh) === 'uv' || specKind(r.unitKind, sh) === 'lv') {
+        if ((specKind(r.unitKind, sh) === 'uv' ? /upper/i : /lower/i).test(site)) out.push({ date, code, label: mine.code, how: 'covers your site' });
       } else {
         const m = overlapModel(mine, [{ person: p, shift: sh }]); if (m?.rows.length) out.push({ date, code, label: mine.code, how: 'on call during your shift' });
       }

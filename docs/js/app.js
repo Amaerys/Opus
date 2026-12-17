@@ -38,7 +38,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.2.2';
+export const VERSION = '2.3.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -1258,7 +1258,7 @@ function heroTeam(f) {
     }
   }
   // the specialist who covers your site; on a site with no specialist rota loaded, say so instead of showing nothing (beta T01-17)
-  const kind = /upper/i.test(site) ? 'uv' : /lower/i.test(site) ? 'lv' : '', loadedKind = kind && info.rotas.some(r => r.unitKind === kind);
+  const kind = /upper/i.test(site) ? 'uv' : /lower/i.test(site) ? 'lv' : '', loadedKind = kind && info.rotas.some(r => r.unitKind === kind || (r.covers || []).includes(kind));
   // who is in at this minute leads (an FSED day doctor who left at 21:00 is not the one on call at 00:30, beta T1-06)
   const nowD = new Date(), isOn = (e) => { const w = shiftWindow(f.date, e.shift); return w && w.start <= nowD && nowD < w.end ? 1 : 0; };
   const overl = (list) => { const m = overlapModel(mine, list); return (m?.rows || []).map(r => r.entry).sort((a, b) => isOn(b) - isOn(a)); };

@@ -57,11 +57,13 @@ function parseLegend(grid, stopRow = grid.length) {
         blank = 0;
         const hoursText = vals.find(v => /hour/.test(v.label))?.value || '';
         const descText = vals.find(v => /desc/.test(v.label))?.value || '';
+        // December 2026 added a third column, "Location" (FSED, Upper Village, OFF PROJECT, Admin, OFF): the place of each code
+        const locText = vals.find(v => /locat|^site/.test(v.label))?.value || '';
         const raw = vals.map(v => v.value).filter(Boolean).join(' | ');
         const hours = parseHours(hoursText) || parseHours(descText);
         // In the 2-col legend, "Regular Hours" holds the description for non-shift codes.
-        let desc = descText || (hours ? '' : hoursText);
-        const entry = { code, desc, hoursText: hours ? (hoursText || descText) : '', hours, raw };
+        let desc = descText || (hours ? locText : hoursText) || locText;
+        const entry = { code, desc, hoursText: hours ? (hoursText || descText) : '', hours, raw, ...(locText ? { site: locText } : {}) };
         entries.push(entry);
         for (const k of splitCodes(code)) if (!legend[k.toUpperCase()]) legend[k.toUpperCase()] = entry;
       }
@@ -115,6 +117,7 @@ function cellMeta(grid, label) {
 function classify(code, legend) {
   const c = str(code).toUpperCase();
   if (!c) return { kind: 'off' };
+  if (/off project/i.test(legend?.[c]?.site || '')) return { kind: 'other' };     // PR: working away from the project, not on any site here
   if (/annual|eid|sick|emergency|leave|^AL$|^EL$|^SL$|^EM\\?L$|^AL\/EL$/i.test(c)) return { kind: 'leave' };
   if (/^VL$/.test(c)) return { kind: 'leave' };                                   // nurses' schedule: vacation leave
   if (/transfer|resign|orientation|^OR$|^(ACLS|BLS)\b|^PULL OUT|^END OF CONTRACT/i.test(c)) return { kind: 'other' };
@@ -140,6 +143,7 @@ export function interpretCode(code, legend, unitKind) {
   if (!C) return { ...base, label: 'Off' };
   const direct = legend[C];
   if (base.kind !== 'work') {
+    if (/off project/i.test(direct?.site || '')) return { ...base, label: 'Off project' };
     return { ...base, label: direct?.desc || (direct?.raw) || c.replace(/\s+/g, ' ') };
   }
   let m;
@@ -157,16 +161,48 @@ export function interpretCode(code, legend, unitKind) {
   }
   if (direct) {
     const type = C;
+    const loc = placeOf(direct.site);
     if (/^[DNE]$/.test(C)) {
-      const site = unitKind === 'fsed' ? 'FSED' : unitKind === 'uv' ? 'Upper Village' : unitKind === 'lv' ? 'Lower Village' : '';
+      const site = loc || (unitKind === 'fsed' ? 'FSED' : unitKind === 'uv' ? 'Upper Village' : unitKind === 'lv' ? 'Lower Village' : '');
       const word = { D: 'Day', N: 'Night', E: 'Evening' }[C];
       return { ...base, type, site, hours: direct.hours, label: site ? `${word} · ${site}` : word };
+    }
+    // a code whose Location is a place (DV → Upper Village, the specialists' schedule from December 2026) is a day or night there
+    if (loc && /^[DNE]/.test(C) && !/^(AD|OR|SF)$/.test(C)) {
+      const t = C[0], word = { D: 'Day', N: 'Night', E: 'Evening' }[t];
+      return { ...base, type: t, site: loc, hours: direct.hours, label: `${word} · ${loc}` };
     }
     const site = /^(AD|OR|SF)$/.test(C) ? '' : (direct.desc || '');
     const label = { AD: 'Admin day', SF: 'SF shift (13:00–01:00)' }[C] || direct.desc || C;
     return { ...base, type, site, hours: direct.hours, label };
   }
   return { ...base, type: C, label: c };
+}
+
+/** A Location cell that names a place (FSED, Upper Village, Lower Village); '' for OFF, Admin, OFF PROJECT and the like. */
+function placeOf(loc) {
+  const l = str(loc);
+  if (/fsed/i.test(l)) return 'FSED';
+  if (/upper\s*village/i.test(l)) return 'Upper Village';
+  if (/lower\s*village/i.test(l)) return 'Lower Village';
+  return '';
+}
+/** Which specialists a rota holds, from its own unit or, for the joined schedule (December 2026: "Qiddiya-EMERGENCY", no
+ *  "(FSED)"), from the Location column: D/N at FSED and DV at Upper Village. → { unitKind, covers } */
+export function specialistKind(unitKind, legend) {
+  if (unitKind !== 'gp') return { unitKind };
+  const codes = Object.keys(legend || {});
+  if (codes.some(c => /^[DNE]\d$/.test(c))) return { unitKind };                 // D1, D2…: the GP rota
+  if (placeOf(legend?.D?.site) !== 'FSED' && placeOf(legend?.N?.site) !== 'FSED') return { unitKind };
+  const places = new Set(codes.map(c => placeOf(legend[c]?.site)).filter(Boolean));
+  const covers = ['fsed', places.has('Upper Village') && 'uv', places.has('Lower Village') && 'lv'].filter(Boolean);
+  return { unitKind: 'fsed', covers };
+}
+/** The specialist group an entry belongs to: an FSED-schedule shift at a village counts with that village's specialists. */
+export function specKind(rotaKind, shift) {
+  if (rotaKind === 'fsed' && shift?.site === 'Upper Village') return 'uv';
+  if (rotaKind === 'fsed' && shift?.site === 'Lower Village') return 'lv';
+  return rotaKind;
 }
 
 export function guessUnitKind(unit) {
@@ -194,7 +230,9 @@ export function parseRotaGrid(grid, meta = {}, outlineGrid = []) {
   const dayNums = Object.keys(header.dayCols).map(Number).sort((a, b) => a - b);
   const daysInMonth = (year && month) ? new Date(year, month, 0).getDate() : dayNums[dayNums.length - 1];
   const weekdayRow = grid[header.row + 1] || [];
-  const unitKind = guessUnitKind(unit);
+  // the joined specialists' schedule (December 2026) has no "(FSED)" in its unit: without this it was read as the GP rota and
+  // replaced it (same id gp-YYYY-MM, same Drive file name)
+  const { unitKind, covers } = specialistKind(guessUnitKind(unit), legend);
   const people = [], coverage = {};
   let blank = 0;
   for (let r = header.row + 2; r < grid.length && blank < 3; r++) {
@@ -240,9 +278,9 @@ export function parseRotaGrid(grid, meta = {}, outlineGrid = []) {
   }
   const seen = new Set();
   const legendList = entries.filter(e => { const k = `${e.code}|${e.desc}|${e.hoursText}`; if (seen.has(k)) return false; seen.add(k); return true; })
-    .map(e => ({ code: e.code, desc: e.desc, hoursText: e.hoursText, raw: e.raw }));
+    .map(e => ({ code: e.code, desc: e.desc, hoursText: e.hoursText, raw: e.raw, ...(e.site ? { site: e.site } : {}) }));
   return {
-    unit, unitKind, year, month, daysInMonth, people, legend, legendList, weekdayOk, ...(Object.keys(coverage).length ? { coverage } : {}),
+    unit, unitKind, ...(covers ? { covers } : {}), year, month, daysInMonth, people, legend, legendList, weekdayOk, ...(Object.keys(coverage).length ? { coverage } : {}),
     id: `${unitKind}-${year}-${String(month).padStart(2, '0')}`,
     importedAt: new Date().toISOString(),
     sourceName: meta.sourceName || '',
@@ -383,6 +421,6 @@ export function splitCoverage(rota) {
 }
 export function serializeRota(rota) {
   const legend = {};
-  for (const [k, v] of Object.entries(rota.legend)) legend[k] = { code: v.code, desc: v.desc, hoursText: v.hoursText, hours: v.hours, raw: v.raw };
+  for (const [k, v] of Object.entries(rota.legend)) legend[k] = { code: v.code, desc: v.desc, hoursText: v.hoursText, hours: v.hours, raw: v.raw, ...(v.site ? { site: v.site } : {}) };
   return { ...rota, legend };
 }
