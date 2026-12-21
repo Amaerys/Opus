@@ -39,7 +39,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.5.0';
+export const VERSION = '2.5.1';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -77,7 +77,13 @@ function renderUpdate() {
   document.querySelector('.update-bar')?.remove();
   if (!rt.updateReady) return;
   const bar = h('div', { class: 'update-bar', role: 'status' }, h('span', {}, 'A new version of Opus is ready.'),
-    h('button', { class: 'btn sm primary', onClick: async () => { rt.updateTapped = true; if (rt.saveDirty && G.isSignedIn()) await saveStateNow().catch(() => {}); rt.updateReady.postMessage('SKIP_WAITING'); } }, 'Update'),
+    h('button', { class: 'btn sm primary', onClick: async (e) => {
+      e.currentTarget.disabled = true; rt.updateTapped = true; if (rt.saveDirty && G.isSignedIn()) await saveStateNow().catch(() => {});
+      // sw.js takes over as soon as it has installed, so by the time you tap the new version is usually in charge already and no
+      // "controllerchange" will ever come: reload now (until 2.5.1 the tap did nothing and the old version stayed on screen).
+      // Only a worker that is really still waiting is told to take over, with a reload as the fallback.
+      const w = rt.updateReady; if (w?.state === 'installed') { w.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 4000); } else location.reload();
+    } }, 'Update'),
     h('button', { class: 'btn sm ghost', 'aria-label': 'Later', onClick: () => bar.remove() }, 'Later'));
   document.body.append(bar);
 }
