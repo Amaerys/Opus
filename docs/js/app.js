@@ -4,7 +4,7 @@
 import * as store from './store.js';
 import { mergeStates } from './store.js';
 import * as G from './google.js';
-import { parseRotaFile, serializeRota, interpretCode } from './rota-parser.js';
+import { parseRotaFile, serializeRota, interpretCode, fileGrids, monthFromText } from './rota-parser.js';
 import { dayInfo, myDay, allPeople, isMe, isNurseRota, sharedShifts, monthSummary, shiftWindow, UNIT_LABEL } from './model.js';
 import { legendRows, codeOptions, codeText, hoursShort } from './rota-codes.js';
 import { dayBusy } from './daymap.js';
@@ -28,6 +28,7 @@ import * as IN from './inbox.js';
 import * as T from './team.js';
 import * as SL from './shiftlog.js';
 import * as SW from './swaplog.js';
+import * as FM from './field.js';
 import * as MOOD from './moods.js';
 import * as CLOUD from './cloudparts.js';
 import * as CRED from './creds.js';
@@ -38,7 +39,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.4.1';
+export const VERSION = '2.5.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -621,6 +622,7 @@ async function pushShiftsToCalendar() {
       const with_ = info.withMe.map(e => firstName(e.person.name)).join(', ');
       wanted.push({ title: `${info.mine.code} · ${info.mine.shift.label}`, start: w.start, end: w.end, location: info.mine.shift.site, description: with_ ? `With: ${with_}` : '', reminders: shiftAlarm() });
     }
+    for (let d = 1; d <= r.daysInMonth; d++) { const f = FM.fieldOn(s, new Date(r.year, r.month - 1, d)); if (f?.window) wanted.push({ title: `${f.code} · ${f.shift.label}`, start: f.window.start, end: f.window.end, location: [f.shift.place, f.shift.clinic].filter(Boolean).join(', '), description: '', reminders: shiftAlarm() }); }
     await G.syncTaggedEvents(calId, 'shift', from, to, wanted);
   }
 }
@@ -719,11 +721,34 @@ async function settleMonth(rota, name, read) {
   toast(`${name}: the weekdays don't match ${MONTHS[rota.month - 1]} ${rota.year} — check the month cell`, 'err');
   return rota;
 }
+/**
+ * A field medicine (overtime) schedule: only your own line is read and kept (found by your ID, else your full name); the sheet's
+ * other people, IDs and phone numbers are never stored, and the file is not copied to Drive. Its days replace that month's overtime
+ * shifts; codes its own guide adds or changes are learned. → true when the file was one (false: not a field schedule).
+ */
+async function importFieldSheet(buf, name) {
+  let grids; try { grids = await fileGrids(buf); } catch { return false; }
+  const grid = grids.find(FM.isFieldGrid); if (!grid) return false;
+  const r = FM.readMyRow(grid, S().me); if (r.error) throw new Error(r.error);
+  let ym = null; for (const row of grid.slice(0, 12)) { for (const v of row || []) { if (typeof v === 'string' && v.length < 40 && (ym = monthFromText(v))) break; } if (ym) break; }
+  ym = ym || monthFromText(name); if (!ym) throw new Error('Could not tell which month this field schedule is for: put the month in the file name, like “2027-01 field medicine.xlsx”');
+  const pre = `${ym.year}-${pad2(ym.month)}-`, n = Object.keys(r.days).length;
+  store.update(s => {
+    let x = s; for (const k of Object.keys(s.field || {})) if (k.startsWith(pre)) x = FM.set(x, k, '');
+    for (const [d, code] of Object.entries(r.days)) if (+d <= new Date(ym.year, ym.month, 0).getDate()) x = FM.set(x, `${pre}${pad2(+d)}`, code);
+    const known = Object.fromEntries(FM.guide({}).map(g => [g.code.toUpperCase(), g])), learned = { ...(s.settings.fieldGuide || {}) };
+    for (const [code, g] of Object.entries(r.guide || {})) { const b = known[code.toUpperCase()]; if (!b || b.start !== g.start || b.end !== g.end) learned[code] = g; }
+    return Object.keys(learned).length ? { ...x, settings: { ...x.settings, fieldGuide: learned } } : x;
+  });
+  toast(n ? `Overtime: ${n} shift${n === 1 ? '' : 's'} for ${MONTHS[ym.month - 1]} read from your line (${r.row}). Nothing else on the sheet was kept.` : `Your line has no overtime shifts in ${MONTHS[ym.month - 1]}.`, 'ok', { ms: 6000 });
+  return true;
+}
 async function importFiles(fileList) {
-  let ok = 0; const briefs = [], stored = [];
+  let ok = 0, ot = 0; const briefs = [], stored = [];
   for (const f of fileList) {
     try {
       const buf = await f.arrayBuffer();
+      if (await importFieldSheet(buf, f.name)) { ot++; continue; }
       const rota = await settleMonth(serializeRota(await parseRotaFile(buf, f.name)), f.name, (force) => parseRotaFile(buf, f.name, force));
       stored.push({ f, rota });
       const prev = S().rotas[rota.id], diff = prev ? RC.diffRota(S(), prev, rota) : null;
@@ -733,6 +758,7 @@ async function importFiles(fileList) {
     } catch (e) { toast(`${f.name}: ${e.message}`, 'err'); }
   }
   if (ok) { toast(`Imported ${ok} rota${ok > 1 ? 's' : ''}`, 'ok'); autoPickMe(); render(); }
+  else if (ot) render();
   if (briefs.length) { const list = RC.unseen(S()).filter(d => briefs.includes(d.rotaId)); if (list.length) CHU.briefSheet(list); else toast('Same schedule as before: nothing changed', 'ok'); }
   if (ok && G.isSignedIn() && rt.online) uploadRotas(stored).catch(e => console.warn('rota upload', e.message));
 }
@@ -856,11 +882,12 @@ function acceptInbox(p, confirmed = false) {
   const before = S(), res = IN.accept(before, p); if (res.error) return toast(res.error, 'err');
   store.update(() => res.state);
   const touched = (coll) => [...new Set([...Object.keys(before[coll] || {}), ...Object.keys(res.state[coll] || {})])].filter(k => before[coll]?.[k] !== res.state[coll]?.[k]);
-  const undo = { action: { label: 'Undo', run: () => store.update(s => { let x = s; for (const [coll, pre] of [['swaps', 'swap'], ['posts', 'post']]) for (const k of touched(coll)) x = store.revert(x, coll, pre, k, before[coll]?.[k]); const log = { ...(x.inboxLog || {}) }; delete log[p.ref]; return { ...x, inboxLog: log, settings: p.item.type === 'nurse' ? before.settings : x.settings }; }) } };
+  const undo = { action: { label: 'Undo', run: () => store.update(s => { let x = s; for (const [coll, pre] of [['swaps', 'swap'], ['posts', 'post'], ['field', 'field']]) for (const k of touched(coll)) x = store.revert(x, coll, pre, k, before[coll]?.[k]); const log = { ...(x.inboxLog || {}) }; delete log[p.ref]; return { ...x, inboxLog: log, settings: p.item.type === 'nurse' ? before.settings : x.settings }; }) } };
   if (p.item.type === 'posting') toast(`${res.placed} posting${res.placed === 1 ? '' : 's'} saved as heard${p.item.from ? ` from ${p.item.from}` : ''}${res.missed?.length ? ` · not matched: ${res.missed.join(', ')}` : ''}`, res.missed?.length ? 'err' : 'ok', undo);
   else if (p.item.type === 'nurse' && res.missed) { const ref = p.ref; toast(`No single nurse matches "${p.item.nurse}" on your nurse sheets`, 'err', { action: { label: 'Dismiss', run: () => { store.update(x => IN.dismiss(x, ref)); render(); } } }); }   // T5-11: no loop of the same error
   else if (p.item.type === 'nurse') toast(res.missed ? `No single nurse matches "${p.item.nurse}" on your nurse sheets` : `${res.name}: ${p.item.canLead ? 'can be team leader' : 'no longer marked as a possible leader'}`, res.missed ? 'err' : 'ok');
   else if (p.item.type === 'swap') toast(`Swap saved for ${fmtDate(fromKey(p.item.date))}${p.item.with ? ` with ${p.item.with}` : ''}`, 'ok', undo);
+  else if (p.item.type === 'field') toast(`${res.placed} overtime shift${res.placed === 1 ? '' : 's'} added`, 'ok', undo);
 }
 /** Blocks Citrus planned for a day, in minutes from midnight, for the dial and the day sheet. */
 function citrusBlocks(d) {
@@ -1042,8 +1069,8 @@ function proposalsCard() {
   const list = inboxItems(); if (!list.length) return null;
   const line = (p) => { const it = p.item;
     return h('div', { class: 'item inbox-row' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, it.title),
-      h('div', { class: 'tiny dim' }, it.type === 'posting' ? `${it.postings.map(x => x.nurse).join(', ')}${it.from ? ` · from ${it.from}` : ''}` : it.type === 'swap' ? `${fmtDateShort(fromKey(it.date))}: ${it.code ? `you work ${it.code}` : 'you are off'}${it.with ? ` · with ${it.with}` : ''}` : it.type === 'nurse' ? `${it.nurse}: ${it.canLead ? 'can lead' : 'not a leader'}` : '')),
-      h('button', { class: 'btn sm primary', onClick: () => acceptInbox(p) }, it.type === 'posting' ? 'Add as heard' : it.type === 'swap' ? 'Apply swap' : 'Apply'),
+      h('div', { class: 'tiny dim' }, it.type === 'posting' ? `${it.postings.map(x => x.nurse).join(', ')}${it.from ? ` · from ${it.from}` : ''}` : it.type === 'swap' ? `${fmtDateShort(fromKey(it.date))}: ${it.code ? `you work ${it.code}` : 'you are off'}${it.with ? ` · with ${it.with}` : ''}` : it.type === 'nurse' ? `${it.nurse}: ${it.canLead ? 'can lead' : 'not a leader'}` : it.type === 'field' ? it.days.map(d => `${fmtDateShort(fromKey(d.date))} ${d.code}`).join(' · ') : '')),
+      h('button', { class: 'btn sm primary', onClick: () => acceptInbox(p) }, it.type === 'posting' ? 'Add as heard' : it.type === 'swap' ? 'Apply swap' : it.type === 'field' ? `Add ${it.days.length === 1 ? 'shift' : `${it.days.length} shifts`}` : 'Apply'),
       h('button', { class: 'btn sm ghost', 'aria-label': `Dismiss ${it.title}`, onClick: () => store.update(s => IN.dismiss(s, p.ref)) }, '✕')); };
   return h('div', { class: 'card inbox-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Proposals'), h('span', { class: 'tiny dim' }, 'from Claude')), h('div', { class: 'list' }, list.slice(0, 5).map(line)), list.length > 5 ? h('div', { class: 'tiny dim' }, `+${list.length - 5} more`) : null);
 }
@@ -1166,6 +1193,7 @@ function heroCard(now, md = myDay(S(), now)) {
   else if (md.noHours) say(h('div', { class: 'big' }, md.noHours.shift.label || md.noHours.code), h('div', { class: 'sub' }, `A working day (${md.noHours.code}); the rota gives no hours for it.`));
   else if (md.afterNight) { hero.classList.add('mood-rest'); hero.append(MOOD.restMark()); say(h('div', { class: 'big mood-word' }, 'REST'), h('div', { class: 'sub' }, `Off after your night, which ended ${fmtTime(md.overnightTail.window.end)}. Sleep first; the day stays light.`), offFacts(now)); }
   else { hero.classList.add('mood-off'); say(MOOD.offMark('OFF'), offFacts(now)); }
+  if (md.field && md.er && f.kind !== 'tomorrow') say(h('div', { class: 'small hero-next hero-ot' }, h('span', { class: 'muted' }, 'Also today '), nbTimes(`${md.field.shift.label}${md.field.window ? ` ${fmtTime(md.field.window.start)}–${fmtTime(md.field.window.end)}` : ''} · ${md.field.code}`)));
   // what comes next: tonight's shift while you're still on last night's; otherwise tomorrow
   if (f.kind === 'tail' && md.today) say(h('div', { class: 'small hero-next' }, h('span', { class: 'muted' }, 'Next '), nbTimes(shiftText(md.today.shift)), ` · in ${fmtDur(Math.max(1, Math.round((md.today.window.start - now) / 60000)))}`));
   else if (f.kind !== 'tomorrow' && !missing && !hero.classList.contains('mood-off') && !hero.classList.contains('mood-rest') && !hero.classList.contains('mood-leave')) { const t = tomorrowText(now, tmr); if (t) say(h('div', { class: 'small hero-next' }, h('span', { class: 'muted' }, 'Tomorrow '), typeof t === 'string' ? nbTimes(t) : t)); }
@@ -1299,6 +1327,12 @@ function heroTeam(f) {
 
 /** "Tue 10 Nov, D1 Day · Upper Village 08:00–20:00" — the name a screen reader gives a day button. */
 function dayLabel(d, info = dayInfo(S(), d)) {
+  const f = info.field, ot = f ? `overtime ${f.code}${f.shift.hours ? ` ${f.shift.place || ''} ${fmtMin(f.shift.hours.start)}–${fmtMin(f.shift.hours.end)}`.replace(/\s+/g, ' ') : ''}` : '';
+  const t = rotaDayLabel(d, info); if (!ot) return t;
+  // on a day the rota leaves free (or does not cover) the overtime shift is the day
+  return /, (off|no rota loaded|you are not in this rota|pick your row to see your shift)$/.test(t) ? `${t.replace(/, [^,]+$/, '')}, ${ot}` : `${t}, and ${ot}`;
+}
+function rotaDayLabel(d, info) {
   const sh = info.mine?.shift, base = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
   if (!info.mine && (!info.hasRota || !S().me && !TM.hasGpRota(info))) return `${base}, no rota loaded`;
   if (!info.mine) return `${base}, ${S().me ? 'you are not in this rota' : 'pick your row to see your shift'}`;   // unknown, not off (beta T02-05)
@@ -1313,8 +1347,10 @@ function weekStrip(from) {
   for (let i = 0; i < 7; i++) {
     const d = addDays(from, i); const info = dayInfo(s, d); const sh = info.mine?.shift, unknown = !info.mine && !TM.hasGpRota(info);
     // a month with no rota is unknown, not a week of days off (beta T01-08, T10-05)
-    const cls = unknown ? 'unk' : !sh || sh.kind === 'off' ? 'off' : sh.kind === 'leave' ? 'leave' : (/^[DNE]$/.test(sh.type) ? sh.type : 'other');
-    strip.append(h('button', { class: `wd ${i === 0 ? 'today' : ''} ${unknown ? 'unk' : ''}`, 'aria-label': dayLabel(d, info), title: unknown ? `No rota for ${MONTHS[d.getMonth()]} yet` : null, onClick: () => { rt.rotaSel = d; daySheet(d); } },
+    const fld = info.field, otOnly = fld && sh?.kind !== 'work' && sh?.kind !== 'leave';
+    const cls = otOnly ? 'fm' : unknown ? 'unk' : !sh || sh.kind === 'off' ? 'off' : sh.kind === 'leave' ? 'leave' : (/^[DNE]$/.test(sh.type) ? sh.type : 'other');
+    if (otOnly) { strip.append(h('button', { class: `wd ${i === 0 ? 'today' : ''}`, 'aria-label': dayLabel(d, info), onClick: () => { rt.rotaSel = d; daySheet(d); } }, h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()), h('span', { class: 'code fm', title: fld.shift.label }, shortCode(fld.code)), fld.shift.hours ? h('small', { class: 'wh' }, `${Math.round(fld.shift.hours.durationMin / 60)}h`) : null)); continue; }
+    strip.append(h('button', { class: `wd ${i === 0 ? 'today' : ''} ${unknown ? 'unk' : ''} ${fld ? 'has-fm' : ''}`, 'aria-label': dayLabel(d, info), title: unknown ? `No rota for ${MONTHS[d.getMonth()]} yet` : null, onClick: () => { rt.rotaSel = d; daySheet(d); } },
       h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()),
       h('span', { class: `code ${cls}`, title: info.mine?.code || null }, unknown ? '?' : !info.mine || sh.kind === 'off' ? MOOD.sprout() : sh.kind === 'leave' ? 'L' : shortCode(info.mine.code)),
       sh?.kind === 'work' && sh.hours ? h('small', { class: 'wh' }, `${Math.round(sh.hours.durationMin / 60)}h`) : null));
@@ -1323,10 +1359,12 @@ function weekStrip(from) {
   const ws = addDays(startOfDay(from), -startOfDay(from).getDay()), we = addDays(ws, 7), cap = L.settings(s).weeklyH || 48; let mins = 0;
   for (const w of L.windows(s, ws, we)) mins += Math.max(0, Math.min(w.end, we) - Math.max(w.start, ws)) / 60000;
   const missing = [...new Set(Array.from({ length: 7 }, (_, i) => addDays(ws, i)).filter(d => { const x = dayInfo(s, d); return !x.mine && !TM.hasGpRota(x); }).map(d => MONTHS[d.getMonth()].slice(0, 3)))];
-  if (!mins) return strip; const hrs = Math.round(mins / 6) / 10, pct = Math.min(100, hrs / cap * 100), over = hrs - cap;
+  const otH = Math.round(FM.minutesIn(s, ws, we) / 6) / 10;   // overtime (field medicine) is its own schedule: said beside the rota's hours, never mixed into the weekly limit
+  if (!mins) return otH ? h('div', {}, strip, h('div', { class: 'wk-hours' }, h('span', { class: 'small' }, h('b', {}, `${otH}h`), ' overtime this week'))) : strip;
+  const hrs = Math.round(mins / 6) / 10, pct = Math.min(100, hrs / cap * 100), over = hrs - cap;
   const range = `${DAY_SHORT[ws.getDay()]} ${ws.getDate()}–${DAY_SHORT[addDays(we, -1).getDay()]} ${addDays(we, -1).getDate()}`;
   const said = missing.length && over <= 0 ? ` so far · ${missing.join(', ')} not loaded` : ` this week · ${over > 0 ? `${Math.round(over * 10) / 10}h over ${cap}h` : `${Math.round(-over * 10) / 10}h left of ${cap}h`}`;
-  return h('div', {}, strip, h('div', { class: 'wk-hours', title: `Week ${range}` }, h('div', { class: 'wk-bar' }, h('i', { class: over > 0 ? 'over' : '', style: { width: `${pct}%` } })), h('span', { class: 'small' }, h('b', {}, `${hrs}h`), said, h('span', { class: 'dim' }, ` · ${range}`))));
+  return h('div', {}, strip, h('div', { class: 'wk-hours', title: `Week ${range}` }, h('div', { class: 'wk-bar' }, h('i', { class: over > 0 ? 'over' : '', style: { width: `${pct}%` } })), h('span', { class: 'small' }, h('b', {}, `${hrs}h`), said, otH ? h('span', { class: 'wk-ot' }, ` · +${otH}h overtime`) : null, h('span', { class: 'dim' }, ` · ${range}`))));
 }
 
 function mciBadge() {
@@ -1478,11 +1516,12 @@ const pencilled = (s, k) => { const x = s.swaps?.[k]; return x && interpretCode(
 function calCell(date, info, known, todayK) {
   const s = S(), k = keyOf(date), mine = known ? info.mine : null, shift = mine?.shift, pen = !mine ? pencilled(s, k) : null;
   const tail = known && (!shift || shift.kind === 'off') ? myDay(s, date).overnightTail : null;
-  const cls = pen ? 'leave' : !known ? 'unk' : !shift || shift.kind === 'off' ? 'off' : shift.kind === 'leave' ? 'leave' : (/^[DNE]$/.test(shift.type) ? shift.type : 'other');
-  const txt = pen ? 'L' : !known ? '?' : !shift || shift.kind === 'off' ? MOOD.sprout() : shift.kind === 'leave' ? 'L' : shortCode(mine.code);
+  const fld = info.field, otOnly = fld && !pen && shift?.kind !== 'work' && shift?.kind !== 'leave';   // overtime on a day the rota leaves free: it is the day's shift
+  const cls = otOnly ? 'fm' : pen ? 'leave' : !known ? 'unk' : !shift || shift.kind === 'off' ? 'off' : shift.kind === 'leave' ? 'leave' : (/^[DNE]$/.test(shift.type) ? shift.type : 'other');
+  const txt = otOnly ? shortCode(fld.code) : pen ? 'L' : !known ? '?' : !shift || shift.kind === 'off' ? MOOD.sprout() : shift.kind === 'leave' ? 'L' : shortCode(mine.code);
   const evs = rt.events[k] || [], plan = citrusBlocks(date), logged = !!s.shiftLog?.[k]?.rating, withN = mine && shift.kind === 'work' ? overlapCount(info) : 0, site = mine && shift.kind === 'work' ? siteNoOf(mine.code) : 0;
   const open = () => { rt.rotaSel = date; daySheet(date); };
-  const flags = [k === todayK ? 'today' : '', k < todayK ? 'past' : '', [5, 6].includes(date.getDay()) ? 'weekend' : '', rt.rotaSel && keyOf(rt.rotaSel) === k ? 'sel' : '', mine?.mci ? 'mci' : '', mine?.swap || pen ? `swap sk-${SW.kindOf(S().swaps?.[k]) || 'fix'}` : '', tail ? 'tail' : '', logged ? 'logged' : ''].filter(Boolean).join(' ');
+  const flags = [k === todayK ? 'today' : '', k < todayK ? 'past' : '', [5, 6].includes(date.getDay()) ? 'weekend' : '', rt.rotaSel && keyOf(rt.rotaSel) === k ? 'sel' : '', mine?.mci ? 'mci' : '', mine?.swap || pen ? `swap sk-${SW.kindOf(S().swaps?.[k]) || 'fix'}` : '', tail && !otOnly ? 'tail' : '', logged ? 'logged' : '', fld && !otOnly ? 'has-fm' : ''].filter(Boolean).join(' ');
   return h('div', { class: `day ${flags}`, role: 'button', tabindex: '0', 'aria-label': dayLabel(date, info), onClick: open, onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
     h('span', { class: 'n' }, date.getDate()),
     h('span', { class: `code ${cls}${site ? ` s${site}` : ''}` }, txt),
@@ -1590,15 +1629,19 @@ const rawCode = (info) => info.mine ? String(info.mine.person.days[info.date.get
 function daySheet(date) {
   const s = S();
   const info = dayInfo(s, date);
-  const { today, overnightTail, noHours } = myDay(s, date);
+  const { today, overnightTail, noHours, field, er } = myDay(s, date);
   const k = keyOf(date), known = meInRotas(info.rotas, s), past = k < keyOf(new Date()), swap = info.mine?.swap || pencilled(s, k);
   const raw = rawCode(info), rawSh = info.mine ? interpretFor(info.mine.rota, raw) : null;
   const tailLine = (t) => h('div', { class: 'sub ds-tail' }, `Until ${fmtTime(t.window.end)} you’re still on last night’s ${t.code} (${t.shift.label})`);
   const content = [h('div', { class: 'row ds-head' }, h('h2', { class: 'grow' }, `${DAY_NAMES[date.getDay()]} ${fmtDate(date)}`), h('span', { class: 'small muted' }, relWord(date)))];
-  if (today) content.push(h('div', { class: 'card hero' }, h('div', { class: 'title' }, 'Your shift'), h('div', { class: 'big' }, today.shift.label), h('div', { class: 'sub' }, `${fmtTime(today.window.start)} – ${fmtTime(today.window.end)}${today.shift.hours.overnight ? ' (next morning)' : ''} · ${fmtDur(today.shift.hours.durationMin)} · ${today.code}`),
+  const otNote = (f) => [f.shift.marks ? h('div', { class: 'tiny dim' }, `Marked ${f.shift.marks} on the sheet; its code guide does not say what that means.`) : null, f.note ? h('div', { class: 'tiny dim' }, f.note) : null];
+  if (today) content.push(h('div', { class: `card hero ${today.field ? 'hero-fm' : ''}` }, h('div', { class: 'title' }, today.field ? 'Overtime · field medicine' : 'Your shift'), h('div', { class: 'big' }, today.field ? [today.shift.place, today.shift.clinic].filter(Boolean).join(' · ') || today.code : today.shift.label), h('div', { class: 'sub' }, `${fmtTime(today.window.start)} – ${fmtTime(today.window.end)}${today.shift.hours.overnight ? ' (next morning)' : ''} · ${fmtDur(today.shift.hours.durationMin)} · ${today.code}`),
     overnightTail ? tailLine(overnightTail) : null,
-    today.mci ? h('div', { style: { marginTop: '6px' } }, mciBadge()) : null));
-  if (today) { const oc = overlapCard(info, today); if (oc) content.push(oc); const nc = PU.withMeCard(info.date, info.mine); if (nc) content.push(nc); }
+    today.mci ? h('div', { style: { marginTop: '6px' } }, mciBadge()) : null, today.field ? otNote(today) : null));
+  // overtime beside the rota's shift, or with a code the guide has no hours for: its own card
+  if (field && field !== today) { const cl = FM.clash(er, field); content.push(h('div', { class: 'card fm-card' }, h('div', { class: 'title' }, 'Overtime · field medicine'), h('div', { class: 'name' }, [field.shift.place, field.shift.clinic].filter(Boolean).join(' · ') || field.code),
+    h('div', { class: 'sub' }, field.window ? `${fmtTime(field.window.start)} – ${fmtTime(field.window.end)}${field.shift.hours.overnight ? ' (next morning)' : ''} · ${fmtDur(field.shift.hours.durationMin)} · ${field.code}` : `${field.code}: the code guide has no hours for this code`), cl ? h('div', { class: 'small late' }, cl) : null, otNote(field))); }
+  if (today) { if (!today.field) { const oc = overlapCard(info, today); if (oc) content.push(oc); const nc = PU.withMeCard(info.date, info.mine); if (nc) content.push(nc); } }
   else if (info.mine?.shift.kind === 'leave' || (!info.mine && swap)) {
     // planned leave is your correction (VL): say so, and what it replaces (beta T02-22)
     const planned = /^VL$/i.test(swap?.code || '') || /planned leave/i.test(swap?.note || '');
@@ -1635,10 +1678,29 @@ function daySheet(date) {
   // cover is for days ahead (beta T02-02); a correction needs your row in the rota
   content.push(h('div', { class: 'row wrap' }, family() ? h('a', { class: 'btn grow', href: `${CITRUS_URL}?from=mandarin#plan`, target: '_blank', rel: 'noopener' }, 'Plan in Citrus ▸') : null,
     known && !past && info.hasRota ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapHelper(date); } }, 'Who could cover?') : null,
-    known ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapSheet(date); } }, info.mine?.swap ? 'Edit correction' : 'Correct this day') : null));
+    known ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapSheet(date); } }, info.mine?.swap ? 'Edit correction' : 'Correct this day') : null,
+    s.me ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); fieldSheet(date); } }, field ? 'Edit overtime' : '＋ Overtime shift') : null));
   const r = sheet(content); r.box.parentElement.dataset.daySheet = k;
 }
 
+/** Add, change or remove your overtime (field medicine) shift on a day. The list is the code guide: place, clinic, hours. */
+function fieldSheet(date) {
+  const s = S(), k = keyOf(date), cur = s.field?.[k] || null, guide = FM.guide(s), curBase = cur ? FM.split(cur.code).base.toUpperCase() : '';
+  const code = h('select', { 'aria-label': 'Overtime code' }, h('option', { value: '' }, '— pick the code on your sheet —'), ...guide.map(g => h('option', { value: g.code, selected: g.code.toUpperCase() === curBase ? '' : null }, FM.guideLine(g))),
+    cur && !guide.some(g => g.code.toUpperCase() === curBase) ? h('option', { value: cur.code, selected: '' }, `${cur.code} (not in the guide: no hours)`) : null);
+  const note = h('input', { placeholder: 'Note (optional)', maxlength: 200, value: cur?.note || '', 'aria-label': 'Note' }), err = h('div', { class: 'tiny field-err', 'aria-live': 'polite' });
+  const save = (c) => { store.update(x => FM.set(x, k, c, note.value)); close(); toast(c ? 'Overtime saved' : 'Overtime removed', 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(x, 'field', 'field', k, cur)) } }); render(); };
+  const { close } = sheet([h('h2', {}, `Overtime on ${fmtDateShort(date)}`),
+    h('p', { class: 'small muted' }, 'Field medicine is a schedule of its own beside the ER rota: importing a rota never changes it, and its hours are counted apart from your weekly limit.'),
+    h('div', { class: 'field' }, h('label', {}, 'Where and when'), code), h('div', { class: 'field' }, h('label', {}, 'Note'), note), err,
+    h('div', { class: 'row' }, h('button', { class: 'btn primary grow', onClick: () => {
+      if (!code.value) { err.textContent = 'Pick the code your field schedule shows for this day.'; return; }
+      const marks = cur && FM.split(cur.code).base.toUpperCase() === code.value.toUpperCase() ? FM.split(cur.code).marks : '';
+      const next = FM.fieldOn(FM.set(s, k, code.value + marks), date), cl = FM.clash(myDay(s, date).er, next);
+      if (cl && !err.dataset.ok) { err.textContent = `${cl} Save again to keep it.`; err.dataset.ok = '1'; return; }
+      save(code.value + marks); } }, 'Save'),
+      cur ? h('button', { class: 'btn danger', onClick: () => save('') }, 'Remove') : null)]);
+}
 /** The rota's own planned staffing for a site that day ("Upper Village day 3"), next to who is rostered: "D 3/3 · N 2/2". */
 function plannedCover(info, site) {
   const gp = info.rotas.find(r => r.unitKind === 'gp'); if (!gp?.coverage) return null;

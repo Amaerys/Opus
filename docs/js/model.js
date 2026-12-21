@@ -1,6 +1,7 @@
 // Turns imported rotas into answers: what am I doing on date X, who is with me, who is on call.
 import { interpretCode, specKind } from './rota-parser.js';
 import { monthKey, keyOf, addDays, atMin } from './util.js';
+import { fieldOn } from './field.js';
 
 export const UNIT_LABEL = { gp: 'GP rota', uv: 'Upper Village specialists', fsed: 'FSED', lv: 'Lower Village specialists', nurse: 'Nurses' };
 /** The nurses' schedule is its own thing: nurses are never your colleagues on the GP board, on leave lists or in coverage counts. */
@@ -80,7 +81,8 @@ export function dayInfo(state, date) {
   const mci = gp.filter(e => e.mci);
   const leave = entries.filter(e => e.shift.kind === 'leave');
   const off = entries.filter(e => e.rota.unitKind === 'gp' && e.shift.kind === 'off');
-  return { date, key: keyOf(date), rotas, entries, mine, working, gp, bySite, away, fsed, uv, lv, withMe, alsoAtSite, mci, leave, off, hasRota: rotas.length > 0 };
+  // field medicine is a second schedule of your own (field.js): it rides beside the rota and is never one of its entries
+  return { date, key: keyOf(date), rotas, entries, mine, working, gp, bySite, away, fsed, uv, lv, withMe, alsoAtSite, mci, leave, off, hasRota: rotas.length > 0, field: fieldOn(state, date) };
 }
 
 // Absolute time window of a shift on a date: {start: Date, end: Date}
@@ -100,9 +102,13 @@ export function myDay(state, date) {
   const work = info.mine && info.mine.shift.kind === 'work' ? info.mine : null;
   const today = work && work.shift.hours ? { ...work, window: shiftWindow(date, work.shift) } : null;
   const noHours = work && !work.shift.hours ? work : null;
-  const overnightTail = prev.mine && prev.mine.shift.kind === 'work' && prev.mine.shift.hours?.overnight
+  const erTail = prev.mine && prev.mine.shift.kind === 'work' && prev.mine.shift.hours?.overnight
     ? { ...prev.mine, window: shiftWindow(addDays(date, -1), prev.mine.shift) } : null;
-  return { info, today, noHours, overnightTail, isNight: !!(today && today.shift.type === 'N'), afterNight: !!overnightTail };
+  // a field medicine shift is the day's shift when the rota has none (`today`), and rides beside the rota's when it has one
+  // (`field` is always there; `er` is the rota's own shift). A field shift that ends after midnight leaves a tail like a night does.
+  const field = info.field, fieldTail = prev.field?.window && prev.field.shift.hours.overnight ? prev.field : null;
+  const er = today, day = er || (field?.window ? field : null), overnightTail = erTail || fieldTail;
+  return { info, today: day, er, field, noHours: day ? null : noHours, overnightTail, isNight: !!(day && day.shift.type === 'N'), afterNight: !!overnightTail };
 }
 
 // Colleague stats: shared shifts across loaded rotas

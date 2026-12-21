@@ -3,6 +3,8 @@ import { h, toast, keyOf, fromKey, addDays, startOfDay, DAY_SHORT, MONTHS } from
 import * as P from './plans.js';
 import * as L from './labor.js';
 import { dayInfo } from './model.js';
+import * as FM from './field.js';
+import { fmtDateShort } from './util.js';
 let ctx = null;
 export function initPlans(c) { ctx = c; }
 const S = () => ctx.S(), sar = (n) => `${Math.round(n).toLocaleString()} SAR`, plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -23,17 +25,21 @@ function undoToast(msg, onUndo) {
 
 export function monthCard(y, mo) {
   const s = S(); if (!s.me) return null; const r = P.monthReport(s, y, mo); if (!r.work && !r.leave) return null;
+  // overtime (field medicine): its own schedule, so its own line; a rota day off that holds an overtime shift is not a day off
+  const fm = FM.monthTotals(s, y, mo), fmOnOff = fm.days.filter(x => { const m = dayInfo(s, fromKey(x.key)).mine; return !m || m.shift.kind === 'off'; }).length;
   const top = Object.entries(r.sites).sort((a, b) => b[1] - a[1]).slice(0, 3), over = new Date(y, mo, 1) <= new Date();   // the month has ended
   const rate = r.otRate != null ? `Paid at ${r.otRate.toFixed(2)} SAR an hour (hourly + 50 % of basic) ≈ ${sar(r.otPay)}` : 'Paid at hourly wage + 50 % of basic (add your basic in Career to see the amount)';
   return h('div', { class: 'card mr' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${MONTHS[mo - 1]} in numbers`), h('button', { class: 'btn sm ghost', onClick: () => shareImage(y, mo) }, '🖼 Share image')),
     h('div', { class: 'lw-stats' }, [stat(r.work - r.noHours, 'shifts'), stat(`${r.hours}h`, over ? 'worked' : 'rostered'), stat(r.nights, r.nights === 1 ? 'night' : 'nights'), stat(r.weekend, over ? 'Fri/Sat worked' : 'Fri/Sat shifts'), stat(r.longestStreak, 'longest run'), r.avgShiftH ? stat(`${r.avgShiftH}h`, 'average shift') : null, r.noHours ? stat(r.noHours, 'days on a posting') : null].filter(Boolean)),
     r.noHours ? h('div', { class: 'tiny dim', style: { marginTop: '4px' } }, `${Object.entries(r.away).map(([c, n]) => `${c} × ${n}`).join(' · ')}: the rota gives no hours for these days, so they are not in the hours or the overtime.`) : null,
     // "Check my rota against the law" off: no overtime verdict or flags here either (beta T02-13)
-    r.lawOn ? h('div', { class: 'cr-key' }, h('div', { class: 'grow' }, h('b', {}, r.overtimeH ? `${r.overtimeH}h overtime` : 'No overtime this month'),
+    fm.shifts ? h('div', { class: 'cr-key fm-month' }, h('div', { class: 'grow' }, h('b', {}, `${plural(fm.shifts, 'overtime shift')} · ${Math.round(fm.minutes / 6) / 10}h`),
+      h('div', { class: 'tiny dim' }, `Field medicine: ${fm.days.map(x => `${fmtDateShort(fromKey(x.key))} ${x.code}`).join(' · ')}. Counted apart from the rota’s hours above.`))) : null,
+    r.lawOn ? h('div', { class: 'cr-key' }, h('div', { class: 'grow' }, h('b', {}, fm.shifts ? (r.overtimeH ? `ER rota: ${r.overtimeH}h over the limit` : 'ER rota: nothing over the weekly limit') : r.overtimeH ? `${r.overtimeH}h overtime` : 'No overtime this month'),
       h('div', { class: 'tiny dim' }, r.overtimeH ? `${r.holidayH ? `${r.holidayH}h on public holidays + weekly hours over the limit. ` : ''}${rate}, or ${r.compLeaveH}h of leave in lieu if you agree` : 'Under the weekly limit in every full week, and no public holiday worked')),
       r.flags ? h('span', { class: 'chip lw-warn' }, plural(r.flags, 'flag')) : h('span', { class: 'chip lw-ok' }, 'clear')) : null,
     top.length ? h('div', { class: 'chips', style: { marginTop: '8px' } }, top.map(([k, v]) => h('span', { class: 'chip' }, `${k} × ${v}`))) : null,
-    h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('button', { class: 'btn sm grow', onClick: () => leaveSheet() }, '🌴 Plan leave'), h('div', { class: 'tiny dim' }, `${r.off} days off${r.leave ? ` · ${r.leave} on leave` : ''}`)));
+    h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('button', { class: 'btn sm grow', onClick: () => leaveSheet() }, '🌴 Plan leave'), h('div', { class: 'tiny dim' }, `${r.off - fmOnOff} days off${r.leave ? ` · ${r.leave} on leave` : ''}`)));
 }
 
 // ───────── picture of the month (canvas → share sheet, or download)

@@ -7,8 +7,9 @@ import { parsePostingList } from './nurse-board.js';
 import { dayInfo } from './model.js';
 import { interpretCode } from './rota-parser.js';
 import { keyOf, fromKey, addDays } from './util.js';
+import * as FM from './field.js';
 
-export const TYPES = new Set(['posting', 'swap', 'nurse']);
+export const TYPES = new Set(['posting', 'swap', 'nurse', 'field']);
 export const SWAP_PAST_DAYS = 31;   // how far back a proposed swap is still offered
 /** Proposals for Opus from the given statuses ({app: status json}) that you have not decided on and are not stale. */
 export function pending(s, statuses, now = new Date()) {
@@ -21,7 +22,7 @@ export function pending(s, statuses, now = new Date()) {
       if (s.inboxLog?.[ref]) continue;
       if (it.expires && it.expires < today) continue;
       // a posting for a past day is stale; a swap you already did is still worth recording (hours, who owes whom), for a month
-      if (it.date && it.date < today && !(it.type === 'swap' && it.date >= swapFrom)) continue;
+      if (it.date && it.date < today && !((it.type === 'swap' || it.type === 'field') && it.date >= swapFrom)) continue;
       out.push({ ref, app: st.app || name, item: it, at: st.updatedAt || '' });
     }
   }
@@ -44,6 +45,10 @@ export function accept(s, p) {
   if (item.type === 'nurse') {
     const n = N.findNurse(s, item.nurse); if (!n) return { state: s, missed: [item.nurse] };
     return { state: decided(N.setCanLead(s, N.keyOfPerson(n), item.canLead), ref, { type: 'nurse' }), name: n.name };
+  }
+  if (item.type === 'field') {
+    let next = s; for (const d of item.days) next = FM.set(next, d.date, d.code, item.note || '');
+    return { state: decided(next, ref, { type: 'field', placed: item.days.length }), placed: item.days.length };
   }
   if (item.type === 'swap') {
     const v = checkSwap(s, item); if (v.error) return { state: s, error: v.error };

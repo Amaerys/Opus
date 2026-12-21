@@ -70,7 +70,7 @@ export function normalizeStatus(st, fallbackName = '') {
     const id = slug(it.id); if (!id) { issues.push(`inbox[${i}]: needs a stable id (so it is not offered twice), ignored`); return null; }
     if (seen.has(id)) { issues.push(`inbox[${i}]: duplicate id "${id}", ignored`); return null; }
     seen.add(id);
-    const type = ['task', 'event', 'note', 'posting', 'swap', 'nurse'].includes(it.type) ? it.type : 'task';
+    const type = ['task', 'event', 'note', 'posting', 'swap', 'nurse', 'field'].includes(it.type) ? it.type : 'task';
     // posting: nurse postings someone told you about (e.g. sent by Claude from a screenshot) — {date, from, site?, postings:[{nurse, site?}]};
     // site "mine" (or none) = your own site that day. Accepting saves them as "heard" tips, never as confirmed posts.
     if (type === 'posting') {
@@ -83,6 +83,13 @@ export function normalizeStatus(st, fallbackName = '') {
     if (type === 'nurse') {
       const nurse = str(it.nurse, 60).trim(); if (!nurse || typeof it.canLead !== 'boolean') { issues.push(`inbox[${i}] "${id}": a nurse item needs {nurse, canLead}, ignored`); return null; }
       return { id, type, title: str(it.title, 120).trim() || `${nurse} can be team leader`, text: str(it.text, 400), date: '', nurse, canLead: it.canLead, from: str(it.from, 40).trim(), expires: '', pri: 0, minutes: 0, start: '', end: '', url: '' };
+    }
+    // field: your own overtime (field medicine) shifts, read from the field schedule — {days: [{date, code}]} (or one {date, code}). Accepting adds them
+    // beside the rota. Only your days: a proposal never carries the sheet's other people. `date` is the last day, so it stays offered until then.
+    if (type === 'field') {
+      const days = (Array.isArray(it.days) ? it.days : [{ date: it.date, code: it.code }]).slice(0, 31).map(d => ({ date: validDate(d?.date) ? d.date : '', code: str(d?.code, 16).trim() })).filter(d => d.date && d.code).sort((a, b) => a.date.localeCompare(b.date));
+      if (!days.length) { issues.push(`inbox[${i}] "${id}": a field item needs days[{date, code}], ignored`); return null; }
+      return { id, type, title: str(it.title, 120).trim() || `Overtime shifts (${days.length})`, text: str(it.text, 400), date: days[days.length - 1].date, days, note: str(it.note, 120).trim(), from: str(it.from, 40).trim(), expires: '', pri: 0, minutes: 0, start: '', end: '', url: '' };
     }
     // swap: a shift change for one of your days — {date, code (the legend code you work instead, '' = off), with (colleague), note}. Accepting writes your day correction.
     if (type === 'swap') {

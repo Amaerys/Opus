@@ -45,7 +45,8 @@ export function briefing(s, now = new Date()) {
   if (info.withMe?.length) out.push({ icon: '👥', text: `With you: ${info.withMe.slice(0, 4).map(e => nm(e.person)).join(', ')}${info.withMe.length > 4 ? ` +${info.withMe.length - 4}` : ''}` });
   // During last night's tail (after midnight) the nurses with you are last night's, not tonight's (beta T04-07)
   if (md.overnightTail && now < md.overnightTail.window.end && N.nurseRotas(s).length) { const y = addDays(day, -1), t = nurseLine(N.workingWithMe(s, y, dayInfo(s, y).mine)); if (t) out.push({ icon: '💉', text: `Now: ${t.text}` }); }
-  if (md.today && N.nurseRotas(s).length) { const t = nurseLine(N.workingWithMe(s, day, mine)); if (t) out.push({ icon: '💉', text: t.text }); if (t?.head) out.push({ icon: '🧭', text: t.head }); }
+  if (md.field && md.er && md.field.window) out.push({ icon: '🩺', text: `Also: ${shiftLabel(md.field.shift)} (${Math.round(md.field.shift.hours.durationMin / 6) / 10}h)` });
+  if (md.er && N.nurseRotas(s).length) { const t = nurseLine(N.workingWithMe(s, day, mine)); if (t) out.push({ icon: '💉', text: t.text }); if (t?.head) out.push({ icon: '🧭', text: t.head }); }
   if (md.today) { const fav = info.withMe.filter(e => T.isFav(s, T.pkey(e.person))).map(e => fn(e.person)); if (fav.length) out.push({ icon: '⭐', text: `Favourites on with you: ${fav.join(', ')}` }); }
   if (info.mci?.length && md.today && !md.today.mci) out.push({ icon: '🚨', text: `MCI 2nd today: ${info.mci.slice(0, 2).map(e => nm(e.person)).join(', ')}` });
   const cfg = L.settings(s), wk = new Date(day); wk.setDate(wk.getDate() - wk.getDay()); let mins = 0; for (const w of L.windows(s, wk, addDays(wk, 7))) { const a = Math.max(w.start, wk), b = Math.min(w.end, addDays(wk, 7)); if (b > a) mins += (b - a) / 60000; }

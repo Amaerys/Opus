@@ -18,6 +18,15 @@ const fn = (name) => String(name || '').replace(/^Dr\.?\s*/i, '').split(/\s+/)[0
 
 /** One day of yours as the other apps see it. null = no rota for that day (unknown, never "off"). */
 export function dayOut(s, date) {
+  const out = rotaDayOut(s, date), f = dayInfo(s, date).field;
+  if (!f) return out;
+  // overtime (field medicine): on a day the rota leaves free it IS the day's work, so every app sees a working day;
+  // beside a rota shift it rides along as `overtime`
+  const fo = { code: f.code, label: f.shift.label, type: f.shift.type || '', site: f.shift.site || '', ...(f.shift.hours ? { start: hm(f.shift.hours.start), end: hm(f.shift.hours.end), overnight: !!f.shift.hours.overnight, minutes: f.shift.hours.durationMin || 0 } : {}) };
+  if (out && (out.kind === 'work' || out.kind === 'leave')) return { ...out, overtime: fo };
+  return { date: keyOf(date), kind: 'work', ...fo, overtime: true, ...(out?.corrected ? { corrected: true } : {}) };
+}
+function rotaDayOut(s, date) {
   const info = dayInfo(s, date), mine = info.mine;
   if (!mine) return info.hasRota && s.me ? { date: keyOf(date), kind: 'unknown' } : null;
   const sh = mine.shift, out = { date: keyOf(date), kind: sh.kind, code: mine.code || '' };

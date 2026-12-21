@@ -1608,3 +1608,12 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .review-card .rv-note { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .review-card textarea { width: 100%; }
 .review-card .rv-full summary { cursor: pointer; font-weight: 700; margin-top: 10px; }
+
+/* overtime (field medicine): a second schedule beside the rota — teal, the colour of its own sheet's Qeddiyah row */
+.cal .day .code.fm, .week .wd .code.fm { background: color-mix(in srgb, #1f9c8f 18%, transparent); color: #14776d; }
+:root:not([data-theme="light"]) .cal .day .code.fm, :root:not([data-theme="light"]) .week .wd .code.fm { color: #5fd3c6; }
+:root[data-ui="paper"] .cal .day .code.fm, :root[data-ui="paper"] .week .wd .code.fm { color: #14776d; }
+.cal .day.has-fm::after, .week .wd.has-fm::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #1f9c8f; }
+.cal .day.has-fm, .week .wd.has-fm { position: relative; }
+.wk-ot { color: #14776d; font-weight: 700; } :root:not([data-theme="light"]) .wk-ot { color: #5fd3c6; } :root[data-ui="paper"] .wk-ot { color: #14776d; }
+.card.hero.hero-fm { border-left: 4px solid #1f9c8f; } .fm-card { border-left: 4px solid #1f9c8f; } .fm-card .name { font-weight: 800; font-size: 1.1em; }

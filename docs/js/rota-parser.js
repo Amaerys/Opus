@@ -417,6 +417,8 @@ function nurseWarnings(grid, header, legendRow, people, legend, days) {
 }
 
 /** force = { year, month }: read the file as that month, whatever its own month cell says. */
+/** Every sheet of a workbook as a plain grid of cells (for a schedule that is not a rota: the field medicine sheet, field.js). */
+export async function fileGrids(arrayBuffer) { const wb = await readXlsx(arrayBuffer); return wb.sheets.map(sh => sheetToGrid(sh).grid); }
 export async function parseRotaFile(arrayBuffer, sourceName = '', force = null) {
   const wb = await readXlsx(arrayBuffer);
   if (!wb.sheets.length) throw new Error('Workbook has no sheets');
