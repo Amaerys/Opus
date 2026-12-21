@@ -293,13 +293,15 @@ function crashCard(e) {
 // Interfaces (Orange 8.12 pattern): Arcade / Clean / Paper + text size, chosen per device (localStorage, never synced); index.html applies them before first paint.
 const UI_KEY = 'mandarin.ui';
 // Opus (26/11/2026): the light silver look is the default; every device switches to it once, then keeps its own choice
+try { const q = new URLSearchParams(location.search).get('skin'); if (q === 'v3' || q === 'classic') { const u0 = JSON.parse(localStorage.getItem('mandarin.ui') || '{}') || {}; localStorage.setItem('mandarin.ui', JSON.stringify({ ...u0, skin: q })); } } catch {}
 function getUi() { let u = {}; try { u = JSON.parse(localStorage.getItem(UI_KEY) || '{}') || {}; } catch {} if (!u.opus) { u = { ...u, ui: 'paper', opus: 1 }; try { localStorage.setItem(UI_KEY, JSON.stringify(u)); } catch {} } if (!u.ui) u.ui = 'paper'; if (!u.size) u.size = 'normal'; return u; }
 function setUi(patch) {
   const u = { ...getUi(), ...patch }; try { localStorage.setItem(UI_KEY, JSON.stringify(u)); } catch {} applyTheme(); render();
   // the control you just tapped stays where your finger is, even when a bigger text size grows the page (beta T09-18)
   if (rt.view === 'more') document.querySelector('#view-more .ui-pick')?.scrollIntoView({ block: 'nearest' });
 }
-function applyTheme() { const u = getUi(), r = document.documentElement; r.dataset.ui = u.ui; r.dataset.size = u.size; r.dataset.theme = u.ui === 'paper' ? 'light' : 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = u.ui === 'paper' ? '#F3F4F9' : u.ui === 'arcade' ? '#12141F' : '#0e0f13'; }
+const SKIN_DEFAULT = 'classic';   // 'v3' once the 2026 look is released to everyone
+function applyTheme() { const u = getUi(), r = document.documentElement; r.dataset.ui = u.ui; r.dataset.skin = (u.skin || SKIN_DEFAULT) === 'v3' ? 'v3' : ''; r.dataset.size = u.size; r.dataset.theme = u.ui === 'paper' ? 'light' : 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = u.ui === 'paper' ? '#F3F4F9' : u.ui === 'arcade' ? '#12141F' : '#0e0f13'; }
 
 // ---------------- sync ----------------
 function renderSync() {
@@ -1205,6 +1207,7 @@ function heroCard(now, md = myDay(S(), now)) {
   else if (f.kind !== 'tomorrow' && !missing && !hero.classList.contains('mood-off') && !hero.classList.contains('mood-rest') && !hero.classList.contains('mood-leave')) { const t = tomorrowText(now, tmr); if (t) say(h('div', { class: 'small hero-next' }, h('span', { class: 'muted' }, 'Tomorrow '), typeof t === 'string' ? nbTimes(t) : t)); }
   if (f.entry?.shift.type === 'N' && (f.kind === 'today' || f.kind === 'tail')) { hero.classList.add('mood-night'); hero.prepend(MOOD.starField()); }
   else if (f.entry?.shift.type === 'D' && (f.kind === 'today' || f.kind === 'done')) hero.classList.add('mood-day');
+  if (f.entry && !missing) hero.classList.add(`hk-${f.entry.field ? 'fm' : /^[DNE]$/.test(f.entry.shift.type) ? f.entry.shift.type : 'other'}`);
   const offDay = hero.classList.contains('mood-off') || hero.classList.contains('mood-rest') || hero.classList.contains('mood-leave');
   hero.append(h('div', { class: 'hero-grid' }, words, gpNow && s.me && !missing && !offDay ? dayDial(now) : null));
   const nu = nextUp(now); if (nu) hero.append(nu);
@@ -1355,8 +1358,8 @@ function weekStrip(from) {
     // a month with no rota is unknown, not a week of days off (beta T01-08, T10-05)
     const fld = info.field, otOnly = fld && sh?.kind !== 'work' && sh?.kind !== 'leave';
     const cls = otOnly ? 'fm' : unknown ? 'unk' : !sh || sh.kind === 'off' ? 'off' : sh.kind === 'leave' ? 'leave' : (/^[DNE]$/.test(sh.type) ? sh.type : 'other');
-    if (otOnly) { strip.append(h('button', { class: `wd ${i === 0 ? 'today' : ''}`, 'aria-label': dayLabel(d, info), onClick: () => { rt.rotaSel = d; daySheet(d); } }, h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()), h('span', { class: 'code fm', title: fld.shift.label }, shortCode(fld.code)), fld.shift.hours ? h('small', { class: 'wh' }, `${Math.round(fld.shift.hours.durationMin / 60)}h`) : null)); continue; }
-    strip.append(h('button', { class: `wd ${i === 0 ? 'today' : ''} ${unknown ? 'unk' : ''} ${fld ? 'has-fm' : ''}`, 'aria-label': dayLabel(d, info), title: unknown ? `No rota for ${MONTHS[d.getMonth()]} yet` : null, onClick: () => { rt.rotaSel = d; daySheet(d); } },
+    if (otOnly) { strip.append(h('button', { class: `wd k-fm ${i === 0 ? 'today' : ''}`, 'aria-label': dayLabel(d, info), onClick: () => { rt.rotaSel = d; daySheet(d); } }, h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()), h('span', { class: 'code fm', title: fld.shift.label }, shortCode(fld.code)), fld.shift.hours ? h('small', { class: 'wh' }, `${Math.round(fld.shift.hours.durationMin / 60)}h`) : null)); continue; }
+    strip.append(h('button', { class: `wd k-${cls} ${i === 0 ? 'today' : ''} ${unknown ? 'unk' : ''} ${fld ? 'has-fm' : ''}`, 'aria-label': dayLabel(d, info), title: unknown ? `No rota for ${MONTHS[d.getMonth()]} yet` : null, onClick: () => { rt.rotaSel = d; daySheet(d); } },
       h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()),
       h('span', { class: `code ${cls}`, title: info.mine?.code || null }, unknown ? '?' : !info.mine || sh.kind === 'off' ? MOOD.sprout() : sh.kind === 'leave' ? 'L' : shortCode(info.mine.code)),
       sh?.kind === 'work' && sh.hours ? h('small', { class: 'wh' }, `${Math.round(sh.hours.durationMin / 60)}h`) : null));
@@ -1527,7 +1530,7 @@ function calCell(date, info, known, todayK) {
   const txt = otOnly ? shortCode(fld.code) : pen ? 'L' : !known ? '?' : !shift || shift.kind === 'off' ? MOOD.sprout() : shift.kind === 'leave' ? 'L' : shortCode(mine.code);
   const evs = rt.events[k] || [], plan = citrusBlocks(date), logged = !!s.shiftLog?.[k]?.rating, withN = mine && shift.kind === 'work' ? overlapCount(info) : 0, site = mine && shift.kind === 'work' ? siteNoOf(mine.code) : 0;
   const open = () => { rt.rotaSel = date; daySheet(date); };
-  const flags = [k === todayK ? 'today' : '', k < todayK ? 'past' : '', [5, 6].includes(date.getDay()) ? 'weekend' : '', rt.rotaSel && keyOf(rt.rotaSel) === k ? 'sel' : '', mine?.mci ? 'mci' : '', mine?.swap || pen ? `swap sk-${SW.kindOf(S().swaps?.[k]) || 'fix'}` : '', tail && !otOnly ? 'tail' : '', logged ? 'logged' : '', fld && !otOnly ? 'has-fm' : ''].filter(Boolean).join(' ');
+  const flags = [`k-${cls}`, k === todayK ? 'today' : '', k < todayK ? 'past' : '', [5, 6].includes(date.getDay()) ? 'weekend' : '', rt.rotaSel && keyOf(rt.rotaSel) === k ? 'sel' : '', mine?.mci ? 'mci' : '', mine?.swap || pen ? `swap sk-${SW.kindOf(S().swaps?.[k]) || 'fix'}` : '', tail && !otOnly ? 'tail' : '', logged ? 'logged' : '', fld && !otOnly ? 'has-fm' : ''].filter(Boolean).join(' ');
   return h('div', { class: `day ${flags}`, role: 'button', tabindex: '0', 'aria-label': dayLabel(date, info), onClick: open, onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
     h('span', { class: 'n' }, date.getDate()),
     h('span', { class: `code ${cls}${site ? ` s${site}` : ''}` }, txt),
@@ -1560,7 +1563,7 @@ function renderRota({ compact = false } = {}) {
       h('div', { class: 'row wrap' }, importButton('Import GP rota'), h('button', { class: 'btn', onClick: () => mePicker() }, 'Pick your row')))
     : null;
   const used = new Set([...grid.querySelectorAll('.code')].map(c => c.classList[1]));
-  const key = [['D', 'D day'], ['N', 'N night'], ['E', 'E evening'], ['other', 'other', 'SF'], ['leave', 'L leave'], ['unk', '? unknown']].filter(([c]) => c !== 'unk' || used.has('unk'));
+  const key = [['D', 'D day'], ['N', 'N night'], ['E', 'E evening'], ['other', 'other', 'SF'], ['fm', 'overtime'], ['leave', 'L leave'], ['unk', '? unknown']].filter(([c]) => (c !== 'unk' || used.has('unk')) && (c !== 'fm' || Object.keys(S().field || {}).length));
   const calCard = h('div', { class: 'card cal-card' }, banner, h('div', { class: 'cal-head' }, ...DAY_SHORT.map(x => h('span', {}, x))), grid,
     h('div', { class: 'chips cal-key', style: { marginTop: '10px' } }, ...key.map(([c, l, chipCls]) => h('span', { class: `chip ${chipCls || c}` }, l)), h('span', { class: 'chip mci' }, '🚨 MCI 2nd'), known ? h('span', { class: 'chip tail-key' }, h('i'), 'after a night') : null, Object.keys(S().swaps || {}).length ? h('span', { class: 'chip swap-key' }, h('i', { class: 'sk-swap' }), 'swap ', h('i', { class: 'sk-gave' }), 'I covered ', h('i', { class: 'sk-got' }), 'covered for me ', h('i', { class: 'sk-fix' }), 'other change') : null));
   const out = [];

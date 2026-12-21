@@ -1617,3 +1617,81 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .cal .day.has-fm, .week .wd.has-fm { position: relative; }
 .wk-ot { color: #14776d; font-weight: 700; } :root:not([data-theme="light"]) .wk-ot { color: #5fd3c6; } :root[data-ui="paper"] .wk-ot { color: #14776d; }
 .card.hero.hero-fm { border-left: 4px solid #1f9c8f; } .fm-card { border-left: 4px solid #1f9c8f; } .fm-card .name { font-weight: 800; font-size: 1.1em; }
+
+/* ═══════════ The 2026 look for Silver (data-skin="v3"): one colour per kind of day, used the same way everywhere ═══════════
+   day = amber · evening = violet · night = deep indigo (a dark tile) · overtime = teal · leave = rose · other duties = slate · off = empty.
+   Calendar cells and week tiles are filled with that colour (not a small pale chip), the hero wears the colour of its shift,
+   and cards are white on a cool grey with quiet borders, so the colours are what the eye finds first. */
+:root[data-ui="paper"][data-skin="v3"] {
+  --ink: #EDF0F5; --bg: #EDF0F5; --bg2: #FFFFFF; --card: #FFFFFF; --card2: #F3F5F9; --line: #E0E5EE; --line2: #C9D1DF; --text: #0F172A; --muted: #475569; --dim: #5B6679;
+  --kD: #92400E; --kD-bg: #FEF0C3; --kD-solid: #F59E0B; --kE: #5B21B6; --kE-bg: #EBE5FF; --kE-solid: #8B5CF6; --kN: #EEF2FF; --kN-bg: #2F2C7A; --kN-solid: #4338CA;
+  --kF: #0B5F58; --kF-bg: #C9F4EC; --kF-solid: #14B8A6; --kL: #A30F33; --kL-bg: #FFE1E6; --kL-solid: #F43F5E; --kO: #334155; --kO-bg: #E3E8F0; --kO-solid: #64748B;
+  --day: #92400E; --day-soft: #FEF0C3; --night: #4338CA; --night-soft: #E3E7FF; --eve: #5B21B6; --eve-soft: #EBE5FF; --red: #BE123C; --red-soft: #FFE1E6;
+  --orange: #EA580C; --orange2: #9A3412; --orange-soft: rgba(234, 88, 12, .11); --green: #15803D; --green-soft: rgba(21, 128, 61, .11);
+  --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 10px 28px rgba(15, 23, 42, .07); --r: 16px;
+}
+:root[data-skin="v3"][data-ui="paper"] .card { border-color: var(--line); box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+:root[data-skin="v3"][data-ui="paper"] .card > .title, :root[data-skin="v3"][data-ui="paper"] .card > .row > .title, :root[data-skin="v3"][data-ui="paper"] .ck-head h2 { font-size: 11.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); }
+:root[data-skin="v3"][data-ui="paper"] .ck-head { border-bottom: 2px solid var(--line); padding-bottom: 6px; margin-bottom: 12px; }
+
+/* chips of the legend and everywhere a shift is named */
+:root[data-skin="v3"][data-ui="paper"] .chip.D { background: var(--kD-bg); color: var(--kD); } :root[data-skin="v3"][data-ui="paper"] .chip.E { background: var(--kE-bg); color: var(--kE); }
+:root[data-skin="v3"][data-ui="paper"] .chip.N { background: var(--kN-bg); color: var(--kN); } :root[data-skin="v3"][data-ui="paper"] .chip.leave { background: var(--kL-bg); color: var(--kL); }
+:root[data-skin="v3"][data-ui="paper"] .chip.fm { background: var(--kF-bg); color: var(--kF); border-color: transparent; }
+:root[data-skin="v3"][data-ui="paper"] .chip.SF, :root[data-skin="v3"][data-ui="paper"] .chip.AD, :root[data-skin="v3"][data-ui="paper"] .chip.HQ, :root[data-skin="v3"][data-ui="paper"] .chip.other, :root[data-skin="v3"][data-ui="paper"] .chip.NA { background: var(--kO-bg); color: var(--kO); }
+:root[data-skin="v3"][data-ui="paper"] .cal-key .chip { font-weight: 700; font-size: 12px; padding: 4px 11px; }
+
+/* calendar: the whole cell is the colour of the day */
+:root[data-skin="v3"][data-ui="paper"] .cal { gap: 6px; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 5px 4px 6px; gap: 2px; justify-content: flex-start; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day .n { align-self: flex-start; margin-left: 4px; font-size: 12px; font-weight: 700; color: var(--dim); line-height: 1.5; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day .code { background: none; box-shadow: none; padding: 0; font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: inherit; margin: auto 0; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.k-off { background: var(--card2); border-color: transparent; } :root[data-skin="v3"][data-ui="paper"] .cal .day.k-off .code > * { display: none; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.k-D { background: var(--kD-bg); border-color: color-mix(in srgb, var(--kD-solid) 55%, transparent); color: var(--kD); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.k-E { background: var(--kE-bg); border-color: color-mix(in srgb, var(--kE-solid) 50%, transparent); color: var(--kE); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.k-N { background: var(--kN-bg); border-color: var(--kN-bg); color: var(--kN); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.k-fm { background: var(--kF-bg); border-color: color-mix(in srgb, var(--kF-solid) 60%, transparent); color: var(--kF); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.k-leave { background: var(--kL-bg); border-color: color-mix(in srgb, var(--kL-solid) 45%, transparent); color: var(--kL); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.k-other { background: var(--kO-bg); border-color: color-mix(in srgb, var(--kO-solid) 40%, transparent); color: var(--kO); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day[class*="k-"]:not(.k-off):not(.k-unk) .n { color: inherit; opacity: .75; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.today { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: var(--orange); color: #fff; opacity: 1; border-radius: 999px; padding: 0 7px; margin-left: 2px; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.past:not(.sel) { opacity: .5; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.mci:not(.today) { box-shadow: inset 0 0 0 2px var(--cyan); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day .with { font-weight: 700; color: inherit; opacity: .7; }
+:root[data-skin="v3"][data-ui="paper"] .ck-col .cal .day { min-height: 62px; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.has-fm::after, :root[data-skin="v3"][data-ui="paper"] .week .wd.has-fm::after { background: var(--kF-solid); width: 8px; height: 8px; box-shadow: 0 0 0 2px #fff; }
+
+/* the week strip: the same tiles */
+:root[data-skin="v3"][data-ui="paper"] .week { gap: 6px; }
+:root[data-skin="v3"][data-ui="paper"] .week .wd { background: var(--card2); border: 1px solid transparent; padding: 8px 4px 7px; }
+:root[data-skin="v3"][data-ui="paper"] .week .wd .code { background: none; padding: 0; font-size: 14px; margin-top: 4px; color: inherit; }
+:root[data-skin="v3"][data-ui="paper"] .week .wd .d { color: inherit; opacity: .75; font-weight: 700; } :root[data-skin="v3"][data-ui="paper"] .week .wd .wh { opacity: .8; font-weight: 600; }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.k-off .code > * { opacity: .55; }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.k-D { background: var(--kD-bg); border-color: color-mix(in srgb, var(--kD-solid) 55%, transparent); color: var(--kD); }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.k-E { background: var(--kE-bg); border-color: color-mix(in srgb, var(--kE-solid) 50%, transparent); color: var(--kE); }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.k-N { background: var(--kN-bg); border-color: var(--kN-bg); color: var(--kN); }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.k-fm { background: var(--kF-bg); border-color: color-mix(in srgb, var(--kF-solid) 60%, transparent); color: var(--kF); }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.k-leave { background: var(--kL-bg); border-color: color-mix(in srgb, var(--kL-solid) 45%, transparent); color: var(--kL); }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.k-other { background: var(--kO-bg); border-color: color-mix(in srgb, var(--kO-solid) 40%, transparent); color: var(--kO); }
+:root[data-skin="v3"][data-ui="paper"] .week .wd.today { border-color: var(--orange); box-shadow: 0 0 0 2px var(--orange); }
+
+/* the hero wears the colour of the shift it describes */
+:root[data-skin="v3"][data-ui="paper"] .card.hero { background: var(--card); border-color: var(--line); border-top: 5px solid var(--hk, var(--line2)); }
+:root[data-skin="v3"][data-ui="paper"] .card.hero.hk-D { --hk: var(--kD-solid); background: linear-gradient(180deg, var(--kD-bg) 0, var(--card) 150px); } :root[data-skin="v3"][data-ui="paper"] .card.hero.hk-D .big { color: #78350F; }
+:root[data-skin="v3"][data-ui="paper"] .card.hero.hk-E { --hk: var(--kE-solid); background: linear-gradient(180deg, var(--kE-bg) 0, var(--card) 150px); } :root[data-skin="v3"][data-ui="paper"] .card.hero.hk-E .big { color: #4C1D95; }
+:root[data-skin="v3"][data-ui="paper"] .card.hero.hk-N { --hk: var(--kN-solid); background: linear-gradient(180deg, var(--night-soft) 0, var(--card) 150px); } :root[data-skin="v3"][data-ui="paper"] .card.hero.hk-N .big { color: #312E81; }
+:root[data-skin="v3"][data-ui="paper"] .card.hero.hk-fm { --hk: var(--kF-solid); background: linear-gradient(180deg, var(--kF-bg) 0, var(--card) 150px); border-left-width: 1px; } :root[data-skin="v3"][data-ui="paper"] .card.hero.hk-fm .big { color: #134E4A; }
+:root[data-skin="v3"][data-ui="paper"] .card.hero.hk-other { --hk: var(--kO-solid); }
+:root[data-skin="v3"][data-ui="paper"] .card.hero > .hero-grid .title, :root[data-skin="v3"][data-ui="paper"] .card.hero .title { font-size: 12.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+:root[data-skin="v3"][data-ui="paper"] .card.hero .sub { color: var(--text); font-weight: 600; opacity: .85; }
+:root[data-skin="v3"][data-ui="paper"] .hero-next { background: var(--card2); border-radius: 10px; padding: 7px 10px; display: inline-block; }
+:root[data-skin="v3"][data-ui="paper"] .wk-ot { color: var(--kF); }
+
+/* the rail: the tab you are on is a solid pill */
+@media (min-width: 900px) {
+  :root[data-skin="v3"][data-ui="paper"] nav.tabs { background: var(--card); }
+  :root[data-skin="v3"][data-ui="paper"] nav.tabs button { font-size: 15px; font-weight: 700; color: var(--muted); border-radius: 12px; }
+  :root[data-skin="v3"][data-ui="paper"] nav.tabs button.active { background: var(--orange); color: #fff; }
+  :root[data-skin="v3"][data-ui="paper"] nav.tabs button.active::after { background: #fff; }
+}
