@@ -43,3 +43,43 @@ export function monthCounts(s, y, m) {
   for (const x of list(s)) if (x.key.startsWith(p)) out[x.kind]++;
   return out;
 }
+
+// ───────── a two-day swap in one step (2.7.0): you give one day and take another, with the same colleague
+const UP = (c) => String(c || '').toUpperCase();
+const gpOf = (info) => info.rotas.find(r => r.unitKind === 'gp') || info.mine?.rota || null;
+/** What the rota itself says for you and for `withName` on `date`: { mine, theirs, known } ('' = off; known = both are in that day's rota). */
+export function rotaPair(s, date, withName) {
+  const info = dayInfo(s, date), gp = gpOf(info), d = date.getDate();
+  const them = gp?.people.find(p => p.name === withName), me = info.mine?.person;
+  return { mine: me ? String(me.days[d] || '') : '', theirs: them ? String(them.days[d] || '') : '', known: !!(them && me) };
+}
+/** The days you could trade with `withName` around `date` (31 days each way, never `date` itself): the days where the rota gives
+ *  the two of you different shifts. → [{ date, key, mine, theirs }] oldest first. */
+export function pairDays(s, date, withName, span = 31) {
+  const out = [];
+  if (!withName) return out;
+  for (let i = -span; i <= span; i++) {
+    if (!i) continue;
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate() + i), r = rotaPair(s, d, withName);
+    if (r.known && UP(r.mine) !== UP(r.theirs)) out.push({ date: d, key: keyOf(d), mine: r.mine, theirs: r.theirs });
+  }
+  return out;
+}
+/** The two corrections of a two-day swap: on each day you take what the rota gave `withName` (their shift, or off).
+ *  → { recs: { [key]: rec, [key]: rec } } or { error } when a day is unknown or nothing would change on it. */
+export function pairSwap(s, dateA, dateB, withName, note = '', now = Date.now()) {
+  if (!withName) return { error: 'Pick who the swap is with.' };
+  const ka = keyOf(dateA), kb = keyOf(dateB);
+  if (ka === kb) return { error: 'Pick a different day for the other half of the swap.' };
+  const recs = {};
+  for (const [date, key, other] of [[dateA, ka, kb], [dateB, kb, ka]]) {
+    const r = rotaPair(s, date, withName), day = `${date.getDate()}/${date.getMonth() + 1}`;
+    if (!r.known) return { error: `No rota with both of you for ${day}.` };
+    if (UP(r.mine) === UP(r.theirs)) return { error: `Nothing to swap on ${day}: the rota gives you both the same that day.` };
+    recs[key] = { code: r.theirs, with: withName, note: String(note || '').slice(0, 200), kind: 'swap', pair: other, at: now };
+  }
+  return { recs };
+}
+/** The other day of a two-day swap this correction belongs to (its key), when that day still points back; else ''. */
+export const pairOf = (s, key) => { const p = s.swaps?.[key]?.pair; return p && s.swaps?.[p]?.pair === key ? p : ''; };
+

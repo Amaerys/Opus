@@ -39,7 +39,9 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function reachOf(p, key) { const r = DIR.reach(key, p.mobile); return { c: r.card, phone: r.phone, links: r }; }
 export function reachRow(p, key, size = 'sm') {
   const l = reachOf(p, key).links, mk = (href, cls, t, label) => href ? h('a', { class: `btn ${size} ghost sc-btn ${cls}`, href, target: cls === 'call' ? undefined : '_blank', rel: 'noopener', 'aria-label': `${label} ${p.name}`, title: label, onClick: (e) => e.stopPropagation() }, t) : h('span', { class: `btn ${size} ghost sc-btn off`, 'aria-hidden': 'true' }, t);
-  return h('div', { class: 'sc-reach' }, mk(l.tel, 'call', '📞', 'Call'), mk(l.wa, 'wa', '💬', 'WhatsApp'), mk(l.snap, 'snap', '👻', 'Snapchat'), mk(l.insta, 'ig', '📸', 'Instagram'));
+  // Call and WhatsApp keep their place in every row (a faded slot when there is no number, so rows line up); Snapchat and
+  // Instagram show only for a colleague who has them (2.7.0: no more empty icons on every row)
+  return h('div', { class: 'sc-reach' }, mk(l.tel, 'call', '📞', 'Call'), mk(l.wa, 'wa', '💬', 'WhatsApp'), l.snap ? mk(l.snap, 'snap', '👻', 'Snapchat') : null, l.insta ? mk(l.insta, 'ig', '📸', 'Instagram') : null);
 }
 /** Contact cards are edited in Clementine (or Citrus until Clementine is live): say so, and open it there. */
 export function contactSheet(p, key) {

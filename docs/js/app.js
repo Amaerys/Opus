@@ -39,7 +39,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.6.1';
+export const VERSION = '2.7.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -950,7 +950,7 @@ function publishSoon() { clearTimeout(pubTimer); if (!G.isSignedIn() || !rt.onli
 function hubExtra(now = new Date()) {
   const s = S(), tmr = addDays(startOfDay(now), 1), nm = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const unposted = N.nurseRotas(s).length && dayInfo(s, tmr).mine?.shift.kind === 'work' ? (N.unpostedFor?.(s, tmr)?.length || 0) : 0;
-  const missing = now.getDate() >= 22 && Object.keys(s.rotas).length && !Object.values(s.rotas).some(r => r.year === nm.getFullYear() && r.month === nm.getMonth() + 1) ? MONTHS[nm.getMonth()] : '';
+  const missing = TM.rotaNudge(s, now, 0) ? MONTHS[nm.getMonth()] : '';
   return { unposted, inbox: inboxItems().length, nextMonthMissing: missing };
 }
 async function publish() {
@@ -967,9 +967,9 @@ function renderToday() {
   const s = S(), now = new Date();
   const main = [], side = [], loaded = Object.keys(s.rotas).length > 0, wide = cockpitWide() && loaded;
   if (!loaded) main.push(onboardingCard());
-  const nudge = rotaReminderCard(); if (nudge) main.push(nudge);
   const md = myDay(s, now), { info, today } = md;
   if (loaded) main.push(heroCard(now, md));
+  const nudge = rotaReminderCard(now); if (nudge) main.push(nudge);   // under the hero since 2.7.0: your day first
   if (loaded && s.me) { const rg = todayRings(now); if (rg) main.push(rg); const ny = needsYou(now); if (ny) main.push(ny); }
   // Everything below the hero is ranked by what matters right now; the top few stay open, the rest fold into "More for today".
   const tailLive = md.overnightTail && now < md.overnightTail.window.end;
@@ -977,8 +977,12 @@ function renderToday() {
   const cz = CZ.custom(S());   // Customise › Today: hidden cards never show; pinned ones always lead, open
   const add = (el, score, label) => { if (el && !cz.today.hidden.includes(label)) ranked.push({ el, score: score + (cz.today.pinned.includes(label) ? 1000 : 0), label }); };
   add(shiftBoard(info, md), working ? 92 : soon ? 60 : 30, 'Shift board');
-  add(CHU.updatesCard({ today: true }), 100, 'Schedule update');
-  for (const c of DU.todayCards(now)) add(c.el, c.score, c.label === 'Overnight' ? 'Briefing' : c.label);
+  add(CHU.updatesCard({ today: true, now }), 100, 'Schedule update');
+  const skippedRate = rateSkipped();
+  for (const c of DU.todayCards(now)) {
+    if (c.label === 'Shift log' && c.key && (c.key === rt.rateAsked || skippedRate.includes(c.key)) && !c.rated) continue;   // already asked under "Needs you", or skipped
+    add(c.el, c.score, c.label === 'Overnight' ? 'Briefing' : c.label);
+  }
   add(PU.todayCard(), PU.todayScore(working), 'Nurses');   // the evening "tomorrow's postings not set" nudge stays above the fold
   add(proposalsCard(), 96, 'Proposals');
   add(RU.todayCard(), 80, 'Contract dates');
@@ -1020,11 +1024,18 @@ function todayRings(now) {
   if (m['shift-rating']) out.push(ring(m['shift-rating'].value, 5, 'How shifts felt', `${m['shift-rating'].value} of 5 this month`, 'mood'));
   return out.length ? h('div', { class: 'card rings-card', 'aria-label': 'How today stands' }, h('div', { class: 'rings' }, out.slice(0, 4))) : null;
 }
+const RATE_SKIP = 'mandarin.rateSkip';
+function rateSkipped() { try { const a = JSON.parse(localStorage.getItem(RATE_SKIP) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
+function skipRate(key) { try { localStorage.setItem(RATE_SKIP, JSON.stringify([...rateSkipped().filter(k => k !== key), key].slice(-40))); } catch {} }
 function needsYou(now) {
   const s = S(), items = [];
-  const add = (rank, text, sub, label, run) => items.push({ rank, el: h('div', { class: 'ny-row' }, h('div', { class: 'grow' }, h('div', { class: 'ny-t' }, text), sub ? h('div', { class: 'tiny dim' }, sub) : null), h('button', { class: 'btn sm', onClick: run }, label)) });
+  const add = (rank, text, sub, label, run, second) => items.push({ rank, el: h('div', { class: 'ny-row' }, h('div', { class: 'grow' }, h('div', { class: 'ny-t' }, text), sub ? h('div', { class: 'tiny dim' }, sub) : null), second ? h('button', { class: 'btn sm ghost', onClick: second.run }, second.label) : null, h('button', { class: 'btn sm', onClick: run }, label)) });
   try { const n = inboxItems().length; if (n) add(95, `${n} proposal${n > 1 ? 's' : ''} from Claude`, 'Postings, swaps or nurse notes to take or dismiss', 'Review', () => document.querySelector('.inbox-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) || (getUi()[UI_MORE] || setUi({ [UI_MORE]: true }), render())); } catch {}
-  try { const u = SL.unlogged(s, now, 3)[0]; if (u) add(70, 'How was your last shift?', `${u.entry?.code || ''} · ${fmtDateShort(fromKey(u.key.slice(0, 10)))}`.trim(), 'Rate', () => DU.logSheet(u.key)); } catch {}
+  // one ask per shift (2.7.0): the newest unrated shift of the last two days, with Skip; a skipped shift is not asked about again
+  // on this device, and the Shift log card does not ask the same question a second time further down
+  rt.rateAsked = '';
+  try { const skipped = rateSkipped(), u = SL.unlogged(s, now, 2).filter(x => !skipped.includes(x.key))[0];
+    if (u) { rt.rateAsked = u.key; add(70, 'How was your last shift?', `${u.entry?.code || ''} · ${fmtDateShort(fromKey(u.key.slice(0, 10)))}`.trim(), 'Rate', () => DU.logSheet(u.key), { label: 'Skip', run: () => { skipRate(u.key); render(); } }); } } catch {}
   try { const due = CRED.dueSoon(s, now, 30); if (due.length) add(due[0].days < 0 ? 99 : 80, due[0].days < 0 ? `${due[0].name || due[0].kind} has expired` : `${due[0].name || due[0].kind} expires in ${due[0].days} days`, due.length > 1 ? `and ${due.length - 1} more` : 'Renew before it lapses', 'Open', () => go('career', 'licences')); } catch {}
   // nurses: only when postings are really open for the shift you are on (or tomorrow's, in the evening), and never when you have
   // switched Nurses off (tab and Today card both hidden): Simple shows no nurse nudges at all
@@ -1752,23 +1763,24 @@ function swapHelper(date) {
 }
 
 // ---------------- next month's rota reminder ----------------
-// From the 22nd, if no rota for next month is loaded, say so (the files arrive late in the month).
-function rotaReminder(now = new Date()) {
-  const s = S();
-  if (now.getDate() < 22 || !Object.keys(s.rotas).length) return null;
-  const nm = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const have = Object.values(s.rotas).some(r => r.year === nm.getFullYear() && r.month === nm.getMonth() + 1);
-  if (have) return null;
-  const key = `mandarin.rotaNudge.${nm.getFullYear()}-${nm.getMonth() + 1}`;
-  try { if (localStorage.getItem(key)) return null; } catch {}
-  return { month: nm, key };
+// From the 22nd, while the rota you are in is not loaded for next month, say so (the files arrive late in the month). The rule
+// is TM.rotaNudge; "Later" sleeps it for a few days on this device and it comes back until the rota is in.
+const nudgeKey = (nm) => `mandarin.rotaNudge.${nm.getFullYear()}-${nm.getMonth() + 1}`;
+function rotaReminder(now = new Date(), { ignoreSnooze = false } = {}) {
+  const nm = new Date(now.getFullYear(), now.getMonth() + 1, 1); let until = 0;
+  if (!ignoreSnooze) try { until = +localStorage.getItem(nudgeKey(nm)) || 0; } catch {}
+  const r = TM.rotaNudge(S(), now, until); return r ? { ...r, key: nudgeKey(nm) } : null;
 }
-function rotaReminderCard() {
-  const r = rotaReminder(); if (!r) return null;
+function rotaReminderCard(now = new Date()) {
+  const r = rotaReminder(now); if (!r) return null;
+  const M1 = MONTHS[r.month.getMonth()], what = r.kind === 'gp' ? 'GP rota' : r.kind ? `${UNIT_LABEL[r.kind] || 'rota'}` : 'rota';
+  const when = r.daysLeft <= 0 ? `${M1} has started` : r.daysLeft === 1 ? `${M1} starts tomorrow` : `${M1} starts in ${r.daysLeft} days`;
   const folder = G.knownFolderIds()[`${S().settings.driveFolder}/Rotas`];
-  return h('div', { class: 'banner' }, h('span', { class: 'grow' }, `${MONTHS[r.month.getMonth()]}'s rota isn't here yet. Drop the files in Drive › Rotas, share them from WhatsApp, or import them, and Opus picks them up.`),
-    folder ? h('a', { class: 'btn sm', href: `https://drive.google.com/drive/folders/${folder}`, target: '_blank', rel: 'noopener' }, 'Open Rotas') : h('button', { class: 'btn sm', onClick: () => show('calendar') }, 'Import'),
-    h('button', { class: 'btn sm ghost', 'aria-label': 'Dismiss', onClick: () => { try { localStorage.setItem(r.key, '1'); } catch {} render(); } }, '✕'));
+  return h('div', { class: `banner rota-nudge ${r.urgent ? 'urgent' : ''}`, role: 'status' },
+    h('span', { class: 'grow' }, h('b', {}, `${when} and its ${what} isn’t in Opus yet. `), r.others ? 'The schedule you loaded for it is not the one with your row. ' : '', 'Import the file (Excel or PDF) when it arrives.'),
+    h('button', { class: 'btn sm', onClick: () => show('calendar') }, 'Import'),
+    folder ? h('a', { class: 'btn sm ghost', href: `https://drive.google.com/drive/folders/${folder}`, target: '_blank', rel: 'noopener' }, 'Open Rotas') : null,
+    h('button', { class: 'btn sm ghost', title: `Ask again in ${r.snoozeDays} day${r.snoozeDays > 1 ? 's' : ''}`, onClick: () => { try { localStorage.setItem(r.key, String(Date.now() + r.snoozeDays * 86400000)); } catch {} toast(`I’ll remind you again ${r.snoozeDays === 1 ? 'tomorrow' : `in ${r.snoozeDays} days`}`, 'ok'); render(); } }, 'Later'));
 }
 // ───────── Customise: what shows and in which order (synced; the interface above is per device)
 const czOpen = new Set();   // open sections stay open when a tap re-renders Settings
@@ -1907,10 +1919,26 @@ function swapSheet(date) {
   const follow = () => {
     if (kind === 'cancel' || kind === 'got') code.value = '';
     else if (kind === 'leave' && kindOfCode(code.value) !== 'leave') code.value = leaveCode;
-    else if ((kind === 'swap' || kind === 'gave') && withSel.value) { const t = theirCode(); if (t && [...code.options].some(o => o.value === t)) code.value = t; }
+    else if ((kind === 'swap' || kind === 'gave') && withSel.value) { const t = theirCode(); if (t && [...code.options].some(o => o.value === t)) code.value = t; else if (kind === 'swap' && pairSel.value) code.value = ''; }
     withLab.textContent = { swap: 'Swapped with', gave: 'You covered', got: 'Covered by' }[kind] || 'With (optional)';
     withField.hidden = !['swap', 'gave', 'got', 'fix', ''].includes(kind);
+    paintPair();
   };
+  // a two-day swap in one step (2.7.0): pick the other day and both days are saved, each with the colleague's shift for that day
+  const pairSel = h('select', { 'aria-label': 'The other day of the swap' }), pairHint = h('div', { class: 'tiny dim' });
+  const pairField = h('div', { class: 'field', hidden: true }, h('label', {}, 'The other day (two-day swap)'), pairSel, pairHint);
+  const say = (c) => c ? `work ${c}` : 'are off';
+  let pairFor = null;
+  const paintPair = () => {
+    const on = kind === 'swap' && !!withSel.value; pairField.hidden = !on; if (!on) { pairSel.value = ''; return; }
+    if (pairFor !== withSel.value) {
+      pairFor = withSel.value; const keep = pairSel.value || (cur?.with === withSel.value ? SW.pairOf(s, k) : '');
+      pairSel.replaceChildren(h('option', { value: '' }, '— this day only —'), ...SW.pairDays(s, date, withSel.value).map(o => h('option', { value: o.key, selected: o.key === keep }, `${fmtDateShort(o.date)} · ${o.theirs && !o.mine ? `you take ${firstName(withSel.value)}’s ${o.theirs}` : o.mine && !o.theirs ? `${firstName(withSel.value)} takes your ${o.mine}` : `you work ${o.theirs}, ${firstName(withSel.value)} works ${o.mine}`}`)));
+    }
+    const here = SW.rotaPair(s, date, withSel.value);
+    pairHint.textContent = pairSel.value ? `Both days are saved together: on ${fmtDateShort(date)} you ${say(here.theirs)}, on ${fmtDateShort(fromKey(pairSel.value))} you ${say(SW.rotaPair(s, fromKey(pairSel.value), withSel.value).theirs)}.` : 'Gave this day and took another? Pick the other day and Opus fills both.';
+  };
+  pairSel.addEventListener('change', follow);
   const kinds = h('div', { class: 'chips sw-kinds', role: 'radiogroup', 'aria-label': 'What happened' });
   const paintKinds = () => kinds.replaceChildren(...SW.KINDS.map(([kk, l, tip]) => h('button', { type: 'button', role: 'radio', 'aria-checked': kind === kk ? 'true' : 'false', class: `chip ${kind === kk ? 'sel' : ''}`, title: tip || l, onClick: () => { kind = kk; paintKinds(); follow(); } }, l)));
   const withLab = h('label', {}, 'With'), withField = h('div', { class: 'field' }, withLab, withSel);
@@ -1930,22 +1958,31 @@ function swapSheet(date) {
   const { close } = sheet([h('h2', {}, `Correct ${fmtDateShort(date)}`), says,
     h('div', { class: 'field' }, h('label', {}, 'What happened'), kinds),
     h('div', { class: 'field' }, h('label', {}, 'Your shift that day'), code),
-    withField,
+    withField, pairField,
     h('div', { class: 'field' }, h('label', {}, 'Note'), note), err,
     h('div', { class: 'row' },
       h('button', { class: 'btn primary grow', onClick: () => {
+        if (kind === 'swap' && pairSel.value) {
+          const k2 = pairSel.value, d2 = fromKey(k2), made = SW.pairSwap(s, date, d2, withSel.value, note.value.trim()); if (made.error) { err.textContent = made.error; return; }
+          const rest = restWarning(date, made.recs[k], made.recs) || restWarning(d2, made.recs[k2], made.recs); if (rest && !err.dataset.ok) { err.textContent = `${rest} Save again to keep it.`; err.dataset.ok = '1'; return; }
+          const before = { [k]: s.swaps?.[k], [k2]: s.swaps?.[k2] };
+          store.update(x => { const deleted = { ...(x.deleted || {}) }; delete deleted[`swap:${k}`]; delete deleted[`swap:${k2}`]; return { ...x, swaps: { ...(x.swaps || {}), ...made.recs }, deleted }; });
+          close(); toast(`Swap saved for ${fmtDateShort(date)} and ${fmtDateShort(d2)}`, 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(store.revert(x, 'swaps', 'swap', k, before[k]), 'swaps', 'swap', k2, before[k2])) } }); render(); return;
+        }
         const rec = { code: kind === 'cancel' ? '' : code.value, with: withSel.value, note: note.value.trim().slice(0, 200), at: Date.now() }; rec.kind = kind || SW.kindOf(rec);
         const why = problem(rec); if (why) { err.textContent = why; return; }
         const rest = restWarning(date, rec); if (rest && !err.dataset.ok) { err.textContent = `${rest} Save again to keep it.`; err.dataset.ok = '1'; return; }
         store.update(x => { const deleted = { ...(x.deleted || {}) }; delete deleted[`swap:${k}`]; return { ...x, swaps: { ...(x.swaps || {}), [k]: rec }, deleted }; });
         close(); toast('Saved', 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(x, 'swaps', 'swap', k, cur)) } }); render();
       } }, 'Save'),
-      cur ? h('button', { class: 'btn danger', onClick: () => { store.update(x => store.revert(x, 'swaps', 'swap', k, undefined)); close(); toast('Correction removed', 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(x, 'swaps', 'swap', k, cur)) } }); render(); } }, 'Remove') : null)]);
+      cur ? (() => { const k2 = SW.pairOf(s, k), cur2 = k2 ? s.swaps[k2] : null;
+        return h('button', { class: 'btn danger', onClick: () => { store.update(x => { let y = store.revert(x, 'swaps', 'swap', k, undefined); if (k2) y = store.revert(y, 'swaps', 'swap', k2, undefined); return y; }); close();
+          toast(k2 ? 'Both days of the swap removed' : 'Correction removed', 'ok', { action: { label: 'Undo', run: () => store.update(x => { let y = store.revert(x, 'swaps', 'swap', k, cur); if (k2) y = store.revert(y, 'swaps', 'swap', k2, cur2); return y; }) } }); render(); } }, k2 ? 'Remove both days' : 'Remove'); })() : null)]);
   paintKinds(); follow();
 }
 /** Under 11 hours between this day's shift and the one before or after it (labour-law rest, beta T2-06): a sentence, or ''. */
-function restWarning(date, rec) {
-  const s = S(), trial = { ...s, swaps: { ...(s.swaps || {}), [keyOf(date)]: rec } };
+function restWarning(date, rec, also = {}) {
+  const s = S(), trial = { ...s, swaps: { ...(s.swaps || {}), ...also, [keyOf(date)]: rec } };
   const w = L.windows(trial, addDays(date, -2), addDays(date, 3)).sort((a, b) => a.start - b.start), mine = w.findIndex(x => sameDay(x.date, date)); if (mine < 0) return '';
   for (const j of [mine - 1, mine + 1]) { const o = w[j]; if (!o) continue; const gap = (j < mine ? w[mine].start - o.end : o.start - w[mine].end) / 3600000; if (gap < 11) return `Only ${Math.max(0, Math.round(gap * 10) / 10)}h between this shift and the ${j < mine ? 'one before' : 'next'} (the law asks for rest between shifts).`; }
   return '';

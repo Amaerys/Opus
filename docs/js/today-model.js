@@ -103,3 +103,22 @@ export function daysWithMe(state, personKey, { nursesWithMe = null } = {}) {
   }
   return out.sort((a, b) => a.date - b.date).filter((x, i, a) => !i || keyOf(a[i - 1].date) !== keyOf(x.date));
 }
+
+// ───────── next month's rota reminder (2.7.0)
+/** From the 22nd: is the rota YOU are in loaded for next month? (Until 2.7.0 any schedule for next month, the seniors' say,
+ *  silenced it, and a dismissal silenced it for good.) "Later" now sleeps it for 3 days, 1 day in the month's last 3 days.
+ *  → null, or { month: Date, daysLeft, kind, urgent, snoozeDays }. `snoozedUntil` is a time in ms (0 = never snoozed). */
+export function rotaNudge(state, now = new Date(), snoozedUntil = 0) {
+  const rotas = Object.values(state.rotas || {});
+  if (now.getDate() < 22 || !rotas.length) return null;
+  const y = now.getFullYear(), m = now.getMonth() + 1, nm = new Date(y, m, 1);
+  // the kind of rota your row is in this month (GP for a GP, FSED for a senior); with no row picked, any schedule counts
+  const mine = state.me ? rotas.filter(r => r.year === y && r.month === m && r.unitKind !== 'nurse').find(r => (r.people || []).some(p => isMe(state, p))) : null;
+  const kind = mine?.unitKind || '';
+  const next = rotas.filter(r => r.year === nm.getFullYear() && r.month === nm.getMonth() + 1);
+  if (kind ? next.some(r => r.unitKind === kind) : next.length) return null;
+  const daysLeft = Math.round((startOfDay(nm) - startOfDay(now)) / 86400000), urgent = daysLeft <= 3;
+  if (snoozedUntil && now.getTime() < snoozedUntil) return null;
+  return { month: nm, daysLeft, kind, urgent, snoozeDays: urgent ? 1 : 3, others: next.length };
+}
+

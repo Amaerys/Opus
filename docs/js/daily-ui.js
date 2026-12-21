@@ -17,7 +17,7 @@ export function todayCards(now = new Date()) {
   // Tonight is for the evening and the small hours, and steps back while a shift is running: you can't act on it then (beta T01-11)
   if (hr >= 18 || hr < D.NIGHT_ENDS) { const w = windCard(now, onShift); if (w) out.push({ el: w, score: onShift ? 28 : 90, label: 'Tonight' }); }
   // a shift rated from the card keeps its row for this session, so a mis-tap can be changed (T1-07)
-  const ask = SL.askNow(s, now) || [...ratedHere].map(k => lastAsk.get(k)).filter(Boolean).pop(); if (ask) out.push({ el: logCard(ask), score: now - ask.end < 3 * 3600000 ? 97 : 75, label: 'Shift log' });
+  const ask = SL.askNow(s, now) || [...ratedHere].map(k => lastAsk.get(k)).filter(Boolean).pop(); if (ask) out.push({ el: logCard(ask), score: now - ask.end < 3 * 3600000 ? 97 : 75, label: 'Shift log', key: ask.key, rated: ratedHere.has(ask.key) });
   const tt = T.tomorrowTeam(s, now); if (tt) out.push({ el: teamCard(tt), score: tt.tonight ? 85 : 88, label: 'Tomorrow’s team' });
   return out.filter(x => x.el);
 }

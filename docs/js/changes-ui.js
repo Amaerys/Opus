@@ -41,8 +41,10 @@ export function briefSheet(list) {
 }
 
 /** Card for Work → Calendar and Today while there are unseen updates (or the latest one, in Work). */
-export function updatesCard({ today = false } = {}) {
-  const s = S(), un = RC.unseen(s), last = RC.changeList(s)[0]; if (!last || (today && !un.length)) return null;
+export function updatesCard({ today = false, now = new Date() } = {}) {
+  // on Today an update is news for three days; after that it waits on Calendar with the rest (2.7.0: an unopened update from
+  // last week no longer sits on top of Today)
+  const s = S(), fresh = (d) => !today || now - new Date(d.at) < 3 * 86400000, un = RC.unseen(s).filter(fresh), last = RC.changeList(s)[0]; if (!last || (today && !un.length)) return null;
   const show = un.length ? un : [last], mine = show.reduce((a, d) => a + d.mine.filter(c => c.ahead).length, 0);
   return h('div', { class: `card rc-card ${un.length ? 'new' : ''}` }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, un.length ? `Schedule updated${un.length > 1 ? ` ×${un.length}` : ''}` : 'Last schedule update'),
     h('div', { class: 'small' }, un.length ? (mine ? `${mine} of your shifts changed` : 'Your shifts are the same') : RC.headline(last)), h('div', { class: 'tiny dim' }, show.map(d => `${UNIT[d.unitKind] || d.unitKind} ${MONTHS[d.month - 1].slice(0, 3)} · ${when(d.at)}`).join(' · '))),
