@@ -1695,3 +1695,20 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
   :root[data-skin="v3"][data-ui="paper"] nav.tabs button.active { background: var(--orange); color: #fff; }
   :root[data-skin="v3"][data-ui="paper"] nav.tabs button.active::after { background: #fff; }
 }
+/* 2026 look, second pass */
+:root[data-ui="paper"][data-skin="v3"] { --dial-day: var(--kD-solid); --dial-eve: var(--kE-solid); --dial-night: var(--kN-solid); --dial-fm: var(--kF-solid); }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.pad { background: transparent; border: 0; box-shadow: none; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day.past:not(.sel) { opacity: .62; }
+:root[data-skin="v3"][data-ui="paper"] .view > .card::after, :root[data-skin="v3"][data-ui="paper"] .view .cols > div > .card::after, :root[data-skin="v3"][data-ui="paper"] .view .grid3 > div > .card::after, :root[data-skin="v3"][data-ui="paper"] .view .col3 > div > .card::after { content: none; }
+:root[data-skin="v3"][data-ui="paper"] .lw-stats > div { background: var(--card2); padding: 9px 4px; } :root[data-skin="v3"][data-ui="paper"] .lw-stats b { font-size: 1.3rem; font-weight: 800; letter-spacing: -.02em; } :root[data-skin="v3"][data-ui="paper"] .lw-stats small { opacity: 1; color: var(--dim); font-weight: 600; }
+:root[data-skin="v3"][data-ui="paper"] .cr-key { background: var(--card2); border-radius: 12px; padding: 10px 12px; }
+:root[data-skin="v3"][data-ui="paper"] .cr-key.fm-month { background: var(--kF-bg); color: var(--kF); } :root[data-skin="v3"][data-ui="paper"] .cr-key.fm-month .dim { color: inherit; opacity: .85; }
+:root[data-skin="v3"][data-ui="paper"] .cal-hint { margin-top: 8px; }
+:root[data-skin="v3"][data-ui="paper"] textarea, :root[data-skin="v3"][data-ui="paper"] .card input:not([type=checkbox]):not([type=radio]):not([type=file]), :root[data-skin="v3"][data-ui="paper"] .card select { border: 1px solid var(--line2); border-radius: 10px; background: var(--card); }
+:root:not([data-skin="v3"]) .ck-head.ck-new, :root:not([data-ui="paper"]) .ck-head.ck-new, :root:not([data-skin="v3"]) .cal-hint { display: none; }
+/* phones: the tab you are on is clear in the bottom bar too */
+@media (max-width: 899px) {
+  :root[data-skin="v3"][data-ui="paper"] nav.tabs { background: color-mix(in srgb, var(--card) 94%, transparent); }
+  :root[data-skin="v3"][data-ui="paper"] nav.tabs button { font-weight: 700; }
+  :root[data-skin="v3"][data-ui="paper"] nav.tabs button.active { color: var(--orange); }
+}

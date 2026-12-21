@@ -983,9 +983,9 @@ function renderToday() {
   { const ic = iosCard(loaded); if (ic) (loaded ? side : main).push(ic); }   // after the day's own cards, never above them
   if (!cz.today.hidden.includes('Calendar')) side.push(eventsCard(now));
   { const fv = favCard(now); if (fv) side.push(fv); }
-  if (wide) return h('div', { class: 'cockpit' }, h('div', { class: 'ck-col' }, ...main),
+  if (wide) return h('div', { class: 'cockpit' }, h('div', { class: 'ck-col' }, h('div', { class: 'ck-head ck-new' }, h('h2', {}, 'Today')), ...main),
     h('div', { class: 'ck-col' }, h('div', { class: 'ck-head' }, h('h2', {}, 'Calendar'), h('button', { class: 'btn sm ghost', onClick: () => show('calendar') }, 'Open')), ...[renderRota({ compact: true })].flat().filter(Boolean)),
-    h('div', { class: 'ck-col' }, ...col3.map(r => r.el), ...side, ...[TV.renderTeam({ compact: true })].flat().filter(Boolean)));
+    h('div', { class: 'ck-col' }, h('div', { class: 'ck-head ck-new' }, h('h2', {}, 'Team'), h('button', { class: 'btn sm ghost', onClick: () => show('team') }, 'Open')), ...col3.map(r => r.el), ...side, ...[TV.renderTeam({ compact: true })].flat().filter(Boolean)));
   return h('div', { class: 'cols' }, h('div', {}, ...main), h('div', {}, ...side));
 }
 // ── calm Today (Zest 1.2.0): after "what's next" (the hero), how today stands as rings, then at most three things that need you,
@@ -1238,7 +1238,7 @@ function dayDial(date) {
   // base ring
   paths.push(el('circle', { cx: C, cy: C, r: rOuter, fill: 'none', stroke: 'var(--line)', 'stroke-width': w }));
   for (const b of busy) {
-    const color = b.kind === 'shift' ? (today?.shift.type === 'N' || overnightTail && b.start === 0 ? 'var(--night)' : 'var(--day)') : b.kind === 'sleep' ? 'var(--line2)' : b.kind === 'event' ? 'var(--blue)' : b.kind === 'protected' ? 'var(--dim)' : 'var(--orange)';
+    const color = b.kind === 'shift' ? (today?.shift.type === 'N' || overnightTail && b.start === 0 ? 'var(--dial-night, var(--night))' : today?.field ? 'var(--dial-fm, var(--cyan))' : today?.shift.type === 'E' ? 'var(--dial-eve, var(--day))' : 'var(--dial-day, var(--day))') : b.kind === 'sleep' ? 'var(--line2)' : b.kind === 'event' ? 'var(--blue)' : b.kind === 'protected' ? 'var(--dim)' : 'var(--orange)';
     push(rOuter, b.start, Math.min(1440, b.end), color, b.kind === 'sleep' ? { 'stroke-dasharray': '2 3' } : {});
   }
   // commute = thin inner marks around shift
@@ -1565,7 +1565,8 @@ function renderRota({ compact = false } = {}) {
   const used = new Set([...grid.querySelectorAll('.code')].map(c => c.classList[1]));
   const key = [['D', 'D day'], ['N', 'N night'], ['E', 'E evening'], ['other', 'other', 'SF'], ['fm', 'overtime'], ['leave', 'L leave'], ['unk', '? unknown']].filter(([c]) => (c !== 'unk' || used.has('unk')) && (c !== 'fm' || Object.keys(S().field || {}).length));
   const calCard = h('div', { class: 'card cal-card' }, banner, h('div', { class: 'cal-head' }, ...DAY_SHORT.map(x => h('span', {}, x))), grid,
-    h('div', { class: 'chips cal-key', style: { marginTop: '10px' } }, ...key.map(([c, l, chipCls]) => h('span', { class: `chip ${chipCls || c}` }, l)), h('span', { class: 'chip mci' }, '🚨 MCI 2nd'), known ? h('span', { class: 'chip tail-key' }, h('i'), 'after a night') : null, Object.keys(S().swaps || {}).length ? h('span', { class: 'chip swap-key' }, h('i', { class: 'sk-swap' }), 'swap ', h('i', { class: 'sk-gave' }), 'I covered ', h('i', { class: 'sk-got' }), 'covered for me ', h('i', { class: 'sk-fix' }), 'other change') : null));
+    h('div', { class: 'chips cal-key', style: { marginTop: '10px' } }, ...key.map(([c, l, chipCls]) => h('span', { class: `chip ${chipCls || c}` }, l)), h('span', { class: 'chip mci' }, '🚨 MCI 2nd'), known ? h('span', { class: 'chip tail-key' }, h('i'), 'after a night') : null, Object.keys(S().swaps || {}).length ? h('span', { class: 'chip swap-key' }, h('i', { class: 'sk-swap' }), 'swap ', h('i', { class: 'sk-gave' }), 'I covered ', h('i', { class: 'sk-got' }), 'covered for me ', h('i', { class: 'sk-fix' }), 'other change') : null),
+    known ? h('div', { class: 'tiny dim cal-hint' }, 'Tap a day to see who is on, add overtime or correct it.') : null);
   const out = [];
   if (compact) return [head, calCard];
   if (!rotas.length) {
