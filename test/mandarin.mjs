@@ -101,11 +101,17 @@ await t('.ics: one event per shift with stable UIDs, folded lines, optional alar
   const { text, count } = ICS.shiftsIcs(base, new Date(2026, 10, 1), 30, { alarmMin: 60 });
   assert.equal(count, 22); assert.ok(text.includes('UID:mandarin-2026-11-09@')); assert.ok(text.includes('TRIGGER:-PT60M')); assert.ok(text.split('\r\n').every(l => l.length <= 75)); assert.ok(text.startsWith('BEGIN:VCALENDAR'));
 });
-await t('Claude inbox: posting/swap/nurse only, decided ones never offered again, past dates dropped', () => {
-  const claude = { app: 'claude', updatedAt: '2026-11-16T05:00:00Z', inbox: [{ id: 's1', type: 'swap', date: '2026-11-21', code: 'D1', with: 'Dr Bo Bright' }, { id: 't1', type: 'task', title: 'Not for Mandarin' }, { id: 'old', type: 'swap', date: '2026-11-01', code: '' }] };
-  const p = IN.pending(base, { claude }, new Date(2026, 10, 16)); assert.deepEqual(p.map(x => x.item.id), ['s1']);
+await t('Claude inbox: posting/swap/nurse only, decided ones never offered again, stale dates dropped', () => {
+  // a swap you already did (yesterday, last week) is still offered for a month: it changes your hours and who owes whom (2.4.1);
+  // a posting for a past day and a swap older than that are stale
+  const claude = { app: 'claude', updatedAt: '2026-11-16T05:00:00Z', inbox: [{ id: 's1', type: 'swap', date: '2026-11-21', code: 'D1', with: 'Dr Bo Bright' }, { id: 't1', type: 'task', title: 'Not for Mandarin' }, { id: 'old', type: 'swap', date: '2026-10-01', code: '' },
+    { id: 'yday', type: 'swap', date: '2026-11-15', code: '', with: 'Dr Bo Bright' }, { id: 'oldpost', type: 'posting', date: '2026-11-15', postings: [{ nurse: 'Ann' }] }] };
+  const p0 = IN.pending(base, { claude }, new Date(2026, 10, 16)); assert.deepEqual(p0.map(x => x.item.id).sort(), ['s1', 'yday']);
+  const y = IN.accept(base, p0.find(x => x.item.id === 'yday')); assert.equal(y.state.swaps['2026-11-15'].code, ''); assert.equal(y.state.swaps['2026-11-15'].kind, 'swap');
+  const p = p0.filter(x => x.item.id === 's1');
   const r = IN.accept(base, p[0]); assert.equal(r.state.swaps['2026-11-21'].with, 'Dr Bo Bright'); assert.equal(r.state.swaps['2026-11-21'].kind, 'swap');
-  assert.equal(IN.pending(r.state, { claude }, new Date(2026, 10, 16)).length, 0); assert.equal(IN.pending(IN.dismiss(base, 'claude:s1'), { claude }, new Date(2026, 10, 16)).length, 0);
+  const left = (st) => IN.pending(st, { claude }, new Date(2026, 10, 16)).map(x => x.item.id);
+  assert.deepEqual(left(r.state), ['yday']); assert.deepEqual(left(IN.dismiss(base, 'claude:s1')), ['yday']); assert.deepEqual(left(y.state), ['s1']);
 });
 await t('contact cards are read only, from Clementine or Citrus; reach links prefer the card’s number', () => {
   DIR.ingest({ contacts: { 'id:2': { phone: '0555555555', insta: '@ann' } }, friends: { f: { rotaKey: 'id:2', nick: 'Annie' } } }, 'citrus');

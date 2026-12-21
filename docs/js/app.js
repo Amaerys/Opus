@@ -38,7 +38,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.4.0';
+export const VERSION = '2.4.1';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -1042,7 +1042,7 @@ function proposalsCard() {
   const list = inboxItems(); if (!list.length) return null;
   const line = (p) => { const it = p.item;
     return h('div', { class: 'item inbox-row' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, it.title),
-      h('div', { class: 'tiny dim' }, it.type === 'posting' ? `${it.postings.map(x => x.nurse).join(', ')}${it.from ? ` · from ${it.from}` : ''}` : it.type === 'swap' ? `${fmtDateShort(fromKey(it.date))}: you work ${it.code || 'nothing (off)'}${it.with ? ` · with ${it.with}` : ''}` : it.type === 'nurse' ? `${it.nurse}: ${it.canLead ? 'can lead' : 'not a leader'}` : '')),
+      h('div', { class: 'tiny dim' }, it.type === 'posting' ? `${it.postings.map(x => x.nurse).join(', ')}${it.from ? ` · from ${it.from}` : ''}` : it.type === 'swap' ? `${fmtDateShort(fromKey(it.date))}: ${it.code ? `you work ${it.code}` : 'you are off'}${it.with ? ` · with ${it.with}` : ''}` : it.type === 'nurse' ? `${it.nurse}: ${it.canLead ? 'can lead' : 'not a leader'}` : '')),
       h('button', { class: 'btn sm primary', onClick: () => acceptInbox(p) }, it.type === 'posting' ? 'Add as heard' : it.type === 'swap' ? 'Apply swap' : 'Apply'),
       h('button', { class: 'btn sm ghost', 'aria-label': `Dismiss ${it.title}`, onClick: () => store.update(s => IN.dismiss(s, p.ref)) }, '✕')); };
   return h('div', { class: 'card inbox-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Proposals'), h('span', { class: 'tiny dim' }, 'from Claude')), h('div', { class: 'list' }, list.slice(0, 5).map(line)), list.length > 5 ? h('div', { class: 'tiny dim' }, `+${list.length - 5} more`) : null);

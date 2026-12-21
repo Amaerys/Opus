@@ -6,12 +6,13 @@ import * as N from './nurses.js';
 import { parsePostingList } from './nurse-board.js';
 import { dayInfo } from './model.js';
 import { interpretCode } from './rota-parser.js';
-import { keyOf, fromKey } from './util.js';
+import { keyOf, fromKey, addDays } from './util.js';
 
 export const TYPES = new Set(['posting', 'swap', 'nurse']);
+export const SWAP_PAST_DAYS = 31;   // how far back a proposed swap is still offered
 /** Proposals for Opus from the given statuses ({app: status json}) that you have not decided on and are not stale. */
 export function pending(s, statuses, now = new Date()) {
-  const today = keyOf(now), out = [];
+  const today = keyOf(now), swapFrom = keyOf(addDays(now, -SWAP_PAST_DAYS)), out = [];
   for (const [name, raw] of Object.entries(statuses || {})) {
     const st = normalizeStatus(raw, name); if (!st) continue;
     for (const it of st.inbox || []) {
@@ -19,7 +20,8 @@ export function pending(s, statuses, now = new Date()) {
       const ref = refOf(st.app || name, it.id);
       if (s.inboxLog?.[ref]) continue;
       if (it.expires && it.expires < today) continue;
-      if (it.date && it.date < today) continue;
+      // a posting for a past day is stale; a swap you already did is still worth recording (hours, who owes whom), for a month
+      if (it.date && it.date < today && !(it.type === 'swap' && it.date >= swapFrom)) continue;
       out.push({ ref, app: st.app || name, item: it, at: st.updatedAt || '' });
     }
   }
