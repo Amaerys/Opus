@@ -24,3 +24,24 @@ export async function pdfText(file, { maxPages = 8 } = {}) {
   } finally { doc.destroy(); }
   return out.join('\n').normalize('NFKC');
 }
+
+/** File | ArrayBuffer → the text pieces of each page with their place on it: [[{ x, y, w, h, s }, …], …], y growing downwards
+ *  (a turned page is read the way it is shown). For tables: pdf-grid.js rebuilds a schedule from these. */
+export async function pdfItems(file, { maxPages = 6 } = {}) {
+  const P = await pdfjs();
+  const data = new Uint8Array(file instanceof ArrayBuffer ? file.slice(0) : await file.arrayBuffer());
+  const doc = await P.getDocument({ data, disableFontFace: true, isEvalSupported: false }).promise;
+  const pages = [];
+  try {
+    for (let i = 1; i <= Math.min(doc.numPages, maxPages); i++) {
+      const page = await doc.getPage(i), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent(), items = [];
+      for (const it of tc.items) {
+        if (!it.str?.trim()) continue;
+        const t = P.Util.transform(vp.transform, it.transform);
+        items.push({ x: t[4], y: t[5], w: it.width || 0, h: it.height || Math.hypot(t[2], t[3]) || 0, s: it.str.normalize('NFKC') });
+      }
+      pages.push(items);
+    }
+  } finally { doc.destroy(); }
+  return pages;
+}

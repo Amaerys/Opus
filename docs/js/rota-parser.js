@@ -433,6 +433,20 @@ export async function parseRotaFile(arrayBuffer, sourceName = '', force = null) 
   throw lastErr;
 }
 
+/** A schedule sent as a PDF (the sheet printed to PDF): the table is rebuilt from where the text sits on the page (pdf-grid.js)
+ *  and read by the same parser as the Excel file. Read on this device; the file goes nowhere. The nurses' sheet (sections, a
+ *  clinic column) is not read from a PDF: its Excel file is asked for instead. */
+export async function parseRotaPdf(arrayBuffer, sourceName = '', force = null) {
+  const [{ pdfItems }, { pdfGrid }] = await Promise.all([import('./pdftext.js'), import('./pdf-grid.js')]);
+  let pages; try { pages = await pdfItems(arrayBuffer); } catch (e) { throw new Error('This PDF could not be opened on this device'); }
+  const g = pdfGrid(pages);
+  if (!g) throw new Error('No schedule table found in this PDF (a scan or a photo has no text to read). Import the Excel file instead');
+  const rota = parseRotaGrid(g.grid, { sourceName, ...(force ? { force } : {}) });
+  if (rota.unitKind === 'nurse') throw new Error('The nurses’ schedule is read from its Excel file, not from a PDF');
+  if (!rota.people.length) throw new Error('No names found in this PDF. Import the Excel file instead');
+  return rota;
+}
+
 // Strip legend (functions) for JSON storage, keep what the app needs.
 /** Rotas imported before 16/11/2026 kept the planned-staffing rows as people: move them to rota.coverage (same rule as the
  *  parser). Returns the same object when there is nothing to move, so it is cheap to run on every load. */

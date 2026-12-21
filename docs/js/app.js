@@ -4,7 +4,7 @@
 import * as store from './store.js';
 import { mergeStates } from './store.js';
 import * as G from './google.js';
-import { parseRotaFile, serializeRota, interpretCode, fileGrids, monthFromText } from './rota-parser.js';
+import { parseRotaFile, parseRotaPdf, serializeRota, interpretCode, fileGrids, monthFromText } from './rota-parser.js';
 import { dayInfo, myDay, allPeople, isMe, isNurseRota, sharedShifts, monthSummary, shiftWindow, UNIT_LABEL } from './model.js';
 import { legendRows, codeOptions, codeText, hoursShort } from './rota-codes.js';
 import { dayBusy } from './daymap.js';
@@ -39,7 +39,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.5.1';
+export const VERSION = '2.6.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -225,10 +225,10 @@ async function takeSharedFiles() {
   try {
     const c = await caches.open('mandarin-share'), keys = await c.keys(), files = [];
     for (const k of keys) { const r = await c.match(k); if (r) { const b = await r.blob(); files.push(new File([b], decodeURIComponent(new URL(k.url).pathname.split('/').pop() || 'rota.xlsx'), { type: b.type })); } await c.delete(k); }
-    const xlsx = files.filter(f => /\.xlsx$/i.test(f.name) || /spreadsheet/.test(f.type));
+    const xlsx = files.filter(f => /\.(xlsx|pdf)$/i.test(f.name) || /spreadsheet|application\/pdf/.test(f.type));
     const text = rt.sharedText; rt.sharedText = '';
     if (!files.length && text && /\b(UPV|LPV|UPO|LPO|upper|lower|village|office clinic|posting|posted)\b/i.test(text)) { go('nurses'); PU.pasteFromShare(text); return; }
-    if (xlsx.length) { go('calendar'); importFiles(xlsx); } else if (files.length) toast('Only .xlsx rota files can be shared to Opus', 'err');
+    if (xlsx.length) { go('calendar'); importFiles(xlsx); } else if (files.length) toast('Only Excel (.xlsx) or PDF rota files can be shared to Opus', 'err');
   } catch (e) { console.warn('shared files', e); toast('Could not read the shared file', 'err'); }
 }
 
@@ -300,7 +300,7 @@ function setUi(patch) {
   // the control you just tapped stays where your finger is, even when a bigger text size grows the page (beta T09-18)
   if (rt.view === 'more') document.querySelector('#view-more .ui-pick')?.scrollIntoView({ block: 'nearest' });
 }
-const SKIN_DEFAULT = 'classic';   // 'v3' once the 2026 look is released to everyone
+const SKIN_DEFAULT = 'v3';   // the 2026 look for Silver (2.6.0): one colour per kind of day on every screen; 'classic' in Settings brings the old one back
 function applyTheme() { const u = getUi(), r = document.documentElement; r.dataset.ui = u.ui; r.dataset.skin = (u.skin || SKIN_DEFAULT) === 'v3' ? 'v3' : ''; r.dataset.size = u.size; r.dataset.theme = u.ui === 'paper' ? 'light' : 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = u.ui === 'paper' ? '#F3F4F9' : u.ui === 'arcade' ? '#12141F' : '#0e0f13'; }
 
 // ---------------- sync ----------------
@@ -751,15 +751,27 @@ async function importFieldSheet(buf, name) {
   toast(n ? `Overtime: ${n} shift${n === 1 ? '' : 's'} for ${MONTHS[ym.month - 1]} read from your line (${r.row}). Nothing else on the sheet was kept.` : `Your line has no overtime shifts in ${MONTHS[ym.month - 1]}.`, 'ok', { ms: 6000 });
   return true;
 }
+const isPdf = (f) => /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf';
+/** A rota read from a PDF replaces the stored one for that unit and month. A PDF's text has no cell outlines, so the MCI marks
+ *  are carried over for every day whose code did not change; it also keeps the link to the Excel copy on Drive, so that older
+ *  copy is not pulled back over this newer one. A PDF that reads far fewer people than the stored rota is refused. */
+function fromPdfOver(rota, prev) {
+  if (!prev) return rota;
+  if (rota.people.length < prev.people.length * 0.6) throw new Error(`only ${rota.people.length} of ${prev.people.length} people could be read from this PDF, so nothing was changed. Import the Excel file instead`);
+  const key = (p) => p.id || p.name.toLowerCase(), old = new Map(prev.people.map(p => [key(p), p]));
+  const people = rota.people.map(p => { const o = old.get(key(p)); if (!o?.flags) return p; const flags = { ...p.flags }; for (const [d, v] of Object.entries(o.flags)) if (o.days?.[d] && o.days[d] === p.days?.[d]) flags[d] = v; return { ...p, flags }; });
+  return { ...rota, people, ...(prev.driveId ? { driveId: prev.driveId, driveModified: prev.driveModified } : {}) };
+}
 async function importFiles(fileList) {
   let ok = 0, ot = 0; const briefs = [], stored = [];
   for (const f of fileList) {
     try {
-      const buf = await f.arrayBuffer();
-      if (await importFieldSheet(buf, f.name)) { ot++; continue; }
-      const rota = await settleMonth(serializeRota(await parseRotaFile(buf, f.name)), f.name, (force) => parseRotaFile(buf, f.name, force));
-      stored.push({ f, rota });
-      const prev = S().rotas[rota.id], diff = prev ? RC.diffRota(S(), prev, rota) : null;
+      const buf = await f.arrayBuffer(), pdf = isPdf(f), read = pdf ? parseRotaPdf : parseRotaFile;
+      if (!pdf && await importFieldSheet(buf, f.name)) { ot++; continue; }
+      let rota = await settleMonth(serializeRota(await read(buf, f.name)), f.name, (force) => read(buf, f.name, force));
+      const prev = S().rotas[rota.id];
+      if (pdf) rota = fromPdfOver(rota, prev); else stored.push({ f, rota });
+      const diff = prev ? RC.diffRota(S(), prev, rota) : null;
       store.update(s => { const deleted = { ...(s.deleted || {}) }; delete deleted[`rota:${rota.id}`]; const st = { ...s, rotas: { ...s.rotas, [rota.id]: rota }, deleted }; return diff ? RC.recordChanges(st, diff) : st; }, { silent: true });
       if (diff) briefs.push(diff.rotaId);
       ok++;
@@ -788,7 +800,7 @@ async function uploadRotas(stored) {
 }
 
 function importButton(label = 'Import rota files') {
-  const input = h('input', { type: 'file', accept: '.xlsx', multiple: true, style: { display: 'none' }, onChange: (e) => importFiles([...e.target.files]) });
+  const input = h('input', { type: 'file', accept: '.xlsx,.pdf,application/pdf', multiple: true, style: { display: 'none' }, onChange: (e) => importFiles([...e.target.files]) });
   return h('span', {}, input, h('button', { class: 'btn', onClick: () => input.click() }, '📄 ', label));
 }
 
@@ -1445,14 +1457,14 @@ function iosCard(loaded) {
 /** First run: one card, three steps (import → pick your row → sign in), instead of four "import" calls on one screen (beta T10-17). */
 function onboardingCard() {
   const touch = matchMedia('(pointer: coarse)').matches;
-  const dz = h('div', { class: 'dropzone' }, h('div', {}, touch ? 'Your rota file (.xlsx)' : 'Drop your rota .xlsx files here'), h('div', { class: 'small', style: { marginTop: '8px' } }, importButton()));
+  const dz = h('div', { class: 'dropzone' }, h('div', {}, touch ? 'Your rota file (Excel or PDF)' : 'Drop your rota files here (Excel or PDF)'), h('div', { class: 'small', style: { marginTop: '8px' } }, importButton()));
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); importFiles([...e.dataTransfer.files]); });
   const step = (n, title, sub, done = false) => h('li', { class: `ob-step ${done ? 'done' : ''}` }, h('span', { class: 'ob-n' }, done ? '✓' : n), h('div', {}, h('b', {}, title), h('div', { class: 'tiny dim' }, sub)));
   return h('div', { class: 'card onboard' },
     h('div', { class: 'ob-hero' }, h('div', { class: 'ob-mark', 'aria-hidden': 'true' }), h('div', {}, h('h2', {}, 'Welcome to Opus'), h('p', { class: 'small muted' }, 'Your shifts, your team, your month and your career, all from the rota you already get.'))),
-    h('ol', { class: 'ob-steps' }, step(1, 'Import your rota', 'The monthly rota .xlsx, as it comes on WhatsApp. Add the nurses’ and specialists’ sheets too if you have them.'), step(2, 'Pick your row', 'Opus asks which person in the rota is you.'), step(3, 'Sign in with Google (optional)', family() ? 'Settings › Google: rotas dropped in Drive import by themselves, and your work from Citrus comes over.' : 'Settings › Google: your shifts in your calendar, and your data kept safe in your own Drive.', G.isSignedIn())),
+    h('ol', { class: 'ob-steps' }, step(1, 'Import your rota', 'The monthly rota (Excel or PDF), as it comes on WhatsApp. Add the nurses’ and specialists’ sheets too if you have them.'), step(2, 'Pick your row', 'Opus asks which person in the rota is you.'), step(3, 'Sign in with Google (optional)', family() ? 'Settings › Google: rotas dropped in Drive import by themselves, and your work from Citrus comes over.' : 'Settings › Google: your shifts in your calendar, and your data kept safe in your own Drive.', G.isSignedIn())),
     h('p', { class: 'tiny dim ob-privacy' }, '🔒 Your data stays on this device and, if you sign in, in your own Google Drive. Nobody else, not even the person who made Opus, can see it.'),
     // after "Not now" the work may still be in Citrus: one line to bring it over (T5-15)
     S().migrated?.from === 'skipped' && (rt.signedIn || S().google?.connected) ? h('div', { class: 'small', style: { margin: '6px 0' } }, 'Your rotas may still be in Citrus. ', h('button', { class: 'linkish', onClick: () => migrateNow() }, 'Bring them over')) : null,
@@ -1587,7 +1599,7 @@ function renderRota({ compact = false } = {}) {
     h('div', { class: 'list' }, ...rotas.map(r => h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, UNIT_LABEL[r.unitKind] || r.unit), h('div', { class: 'meta' }, `${r.people.length} people · ${r.sourceName || 'imported'} · ${new Date(r.importedAt).toLocaleDateString('en-GB')}`)),
       h('button', { class: 'btn sm ghost danger', onClick: () => { if (confirm(`Remove ${UNIT_LABEL[r.unitKind]} ${MONTHS[r.month - 1]}?`)) store.update(x => { const rotas = { ...x.rotas }; delete rotas[r.id]; let deleted = store.tombstone(x, `rota:${r.id}`); if (r.driveId) deleted = { ...deleted, [`drive:${r.driveId}`]: Date.now() }; return { ...x, rotas, deleted }; }); } }, 'Remove')))),
     h('div', { class: 'row wrap', style: { marginTop: '10px' } }, importButton('Import / update files'), G.isSignedIn() ? h('button', { class: 'btn', onClick: () => refreshAll(true) }, '☁ Pull from Drive') : null, known ? h('button', { class: 'btn', onClick: () => exportIcs(new Date(y, mo - 1, 1)) }, '📅 Export .ics') : null),
-    h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Got the files on WhatsApp? Share them to Opus from WhatsApp (with Opus installed on your phone), or import them here.')));
+    h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Excel (.xlsx) or PDF. Got the files on WhatsApp? Share them to Opus from WhatsApp (with Opus installed on your phone), or import them here.')));
   const gp = rotas.find(r => r.unitKind === 'gp');
   if (gp) { const lg = legendRows(gp); out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Shift codes'),
     h('div', { class: 'lg-rows' }, ...lg.rows.map(r => h('div', { class: `lg-row ${r.kind}` }, h('b', {}, r.codes), h('span', { class: 'grow' }, r.what), r.hours ? h('span', { class: 'tiny dim lg-h' }, r.hours) : null))),
@@ -1784,6 +1796,7 @@ function uiPicker() {
   const u = getUi(), opt = (id, name, note) => h('button', { class: `ui-opt ${u.ui === id ? 'sel' : ''}`, 'aria-pressed': u.ui === id ? 'true' : 'false', onClick: () => setUi({ ui: id }) }, h('span', { class: `ui-thumb ui-${id}` }, h('i'), h('i'), h('b', {}, 'Aa')), h('b', {}, name), h('small', {}, note));
   return h('div', { class: 'ui-pick' }, h('div', { class: 'title' }, 'Interface on this device'), h('div', { class: 'ui-opts' }, opt('arcade', 'Arcade', '8-bit, the family look'), opt('clean', 'Clean', 'Calm, rounded, dark'), opt('paper', 'Silver', 'Light silver, grey and orange')),
     h('div', { class: 'row', style: { marginTop: '10px' } }, h('span', { class: 'small grow' }, 'Text size'), h('div', { class: 'seg ui-size' }, [['small', 'S'], ['normal', 'M'], ['large', 'L']].map(([k, l]) => h('button', { class: u.size === k ? 'active' : '', 'aria-label': `Text size ${k}`, 'aria-pressed': String(u.size === k), onClick: () => setUi({ size: k }) }, l)))),
+    u.ui === 'paper' ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'small grow' }, 'New Silver look (one colour per kind of day). Untick for the old look'), h('input', { type: 'checkbox', 'aria-label': 'New Silver look', checked: (u.skin || SKIN_DEFAULT) === 'v3', onChange: (e) => setUi({ skin: e.target.checked ? 'v3' : 'classic' }) })) : null,
     h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'small grow' }, 'Wide-screen cockpit (Today, Calendar and Team side by side)'), h('input', { type: 'checkbox', 'aria-label': 'Wide-screen cockpit', checked: u.cockpit !== false, onChange: (e) => setUi({ cockpit: e.target.checked }) })));
 }
 /** Wide screens (27" monitor, Steam Deck docked) show Today, the month and the team side by side. */

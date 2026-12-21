@@ -1712,3 +1712,7 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
   :root[data-skin="v3"][data-ui="paper"] nav.tabs button { font-weight: 700; }
   :root[data-skin="v3"][data-ui="paper"] nav.tabs button.active { color: var(--orange); }
 }
+
+/* 2.6.0: the month's numbers sit three to a row on a phone, six on a wide card */
+:root[data-skin="v3"][data-ui="paper"] .lw-stats { grid-template-columns: repeat(3, 1fr); }
+@media (min-width: 900px) { :root[data-skin="v3"][data-ui="paper"] .lw-stats { grid-template-columns: repeat(6, 1fr); } }
