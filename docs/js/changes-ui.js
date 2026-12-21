@@ -1,11 +1,11 @@
 // "What changed" brief after a schedule is uploaded again, plus the card that keeps unseen updates in view.
-import { h, fromKey, DAY_SHORT, MONTHS } from './util.js';
+import { h, fromKey, fmtDate, DAY_SHORT, MONTHS } from './util.js';
 import * as RC from './changes.js';
 let ctx = null;
 export function initChanges(c) { ctx = c; }
 const S = () => ctx.S(), UNIT = { gp: 'GP rota', fsed: 'FSED', uv: 'Upper Village', lv: 'Lower Village', nurse: 'Nurses' };
 const fd = (k) => { const d = fromKey(k); return `${DAY_SHORT[d.getDay()]} ${d.getDate()}`; };
-const when = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : new Date(t).toLocaleDateString(); };
+const when = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : fmtDate(new Date(t)); };   // dd/mm/yyyy on every device (a US-set browser wrote 11/23/2026)
 const chRow = (c) => h('div', { class: `rc-row ${c.ahead ? '' : 'past'}` }, h('b', {}, fd(c.date)), h('span', { class: 'rc-ch' }, h('span', { class: 'rc-from' }, c.from), h('span', { class: 'rc-arr' }, ' → '), h('span', { class: 'rc-to' }, c.to)));
 
 const ppl = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;

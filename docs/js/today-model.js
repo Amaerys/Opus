@@ -2,10 +2,10 @@
 import { overlapModel } from './board.js';
 import { dayInfo, isMe } from './model.js';
 import { interpretCode, specKind } from './rota-parser.js';
-import { addDays, startOfDay, keyOf } from './util.js';
+import { addDays, startOfDay, keyOf, capName } from './util.js';
 
 const pkey = (p) => p.id ? `id:${p.id}` : `name:${String(p.name).toLowerCase()}`;
-const words = (name) => String(name || '').replace(/^Dr\.?\s*/i, '').trim().split(/\s+/).filter(Boolean);
+const words = (name) => String(name || '').replace(/^Dr\.?\s*/i, '').trim().split(/\s+/).filter(Boolean).map(capName);
 
 /**
  * Which shift the hero should describe at `now`. A night that started yesterday wins until it ends (00:00–08:00 you are still at work);

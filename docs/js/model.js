@@ -50,7 +50,8 @@ export function dayInfo(state, date) {
   if (swap && mine) {
     // a swap: the colleague takes what you were rostered for, you take swap.code (often their shift, or off)
     const other = swap.with ? entries.find(e => e.rota === mine.rota && e.person.name === swap.with) : null;
-    if (other) { other.code = mine.code; other.shift = interpretCode(other.code, other.rota.legend, other.rota.unitKind); other.swap = swap; }
+    // ("I covered" is different: they did not work at all, so they are off, whatever you were rostered for yourself)
+    if (other) { other.code = swap.kind === 'gave' ? '' : mine.code; other.shift = interpretCode(other.code, other.rota.legend, other.rota.unitKind); other.swap = swap; }
     // a cancelled shift is off whatever code was saved with it (beta T2-03); the MCI 2nd duty stays with the rostered shift,
     // so it goes to the colleague who took it, not with you to another shift (beta T1-17)
     const before = mine.code;

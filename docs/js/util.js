@@ -78,8 +78,17 @@ export function telLink(mobile) {
   return { tel: `tel:${intl}`, wa: `https://wa.me/${intl.replace('+', '')}`, display: intl };
 }
 
+/** A name word the rota typed in lower case ("zed") gets its capital back; anything else is left exactly as written. */
+export const capName = (w) => typeof w === 'string' && /^[a-z]/.test(w) && w === w.toLowerCase() ? w[0].toUpperCase() + w.slice(1) : w;
+/** A site name short enough for a chip: "Upper office clinic 242" → "Upper clinic", "SABIC Compound - Morning Shift" → "SABIC Morning",
+ *  "SF shift (13:00–01:00)" → "SF shift"; anything still long is cut at a word, never mid-word. */
+export function siteShort(name, max = 20) {
+  let t = String(name || '').replace(/\s*\(\d\d:\d\d\s*[–-]\s*\d\d:\d\d\)/, '').replace(/ office clinic(\s+\d+)?/i, ' clinic').replace(/\s+shift$/i, (m, i, all) => /^SF\b/i.test(all) ? m : '').replace(/^SABIC Compound\s*-\s*/i, 'SABIC ').replace(/\s+-\s+/g, ' · ').trim();
+  if (t.length > max) { const cut = t.slice(0, max), sp = cut.lastIndexOf(' '); t = (sp >= 8 ? cut.slice(0, sp) : cut).replace(/[\s·&-]+$/, '') + '…'; }
+  return t;
+}
 export function firstName(name) {
-  return String(name || '').replace(/^Dr\.?\s*/i, '').split(/\s+/)[0] || name;
+  return capName(String(name || '').replace(/^Dr\.?\s*/i, '').split(/\s+/)[0] || name);
 }
 
 // Safety net: the DOM prints null/undefined/false as the words "null"/"undefined"/"false" when passed to append(), prepend() or replaceChildren().

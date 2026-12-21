@@ -78,7 +78,7 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   const cap = L.settings(s).weeklyH || 48, weekH = Math.round(mins / 6) / 10;
   // nights this month, shifts left this month
   let nights = 0, left = 0; const y = now.getFullYear(), m = now.getMonth(), dim = new Date(y, m + 1, 0).getDate();
-  for (let d = 1; d <= dim; d++) { const x = dayOut(s, new Date(y, m, d)); if (x?.kind === 'work') { if (x.type === 'N') nights++; if (x.date >= keyOf(now)) left++; } }
+  for (let d = 1; d <= dim; d++) { const x = dayOut(s, new Date(y, m, d)); if (x?.kind === 'work') { if (x.type === 'N') nights++; if (x.date > keyOf(now) || (x.date === keyOf(now) && !(md.today && now >= md.today.window.end))) left++; } }   // today's shift is no longer "left" once it has ended
   const pending = [], inbox = [];
   const unlogged = SL.unlogged(s, now, 3); if (unlogged.length) pending.push(`${unlogged.length} shift${unlogged.length > 1 ? 's' : ''} to log`);
   for (const c of K.dueSoon(s, now, K.WARN_DAYS)) pending.push(`${c.name} ${K.dueWords(c.days)}`);

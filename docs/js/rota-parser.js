@@ -72,6 +72,37 @@ function parseLegend(grid, stopRow = grid.length) {
   return { legend, entries };
 }
 
+// ---------- which month ----------
+const MONTH_RE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\b\.?(?:[\s,._-]*((?:20)?\d\d)(?!\d))?/i;
+/** A month and year from loose text: "January 2027", "Jan-27", "2027-01", "01/2027", or a file name such as "1-January Emergency
+ *  Schedule.xlsx" (no year: the one nearest to `now`, so "January" read in December is next year's). → { year, month } or null. */
+export function monthFromText(text, now = new Date()) {
+  const t = str(text); if (!t) return null; let m;
+  if ((m = /\b(20\d\d)[-_. /](0?[1-9]|1[0-2])\b/.exec(t))) return { year: +m[1], month: +m[2] };
+  if ((m = /\b(0?[1-9]|1[0-2])[-_. /](20\d\d)\b/.exec(t))) return { year: +m[2], month: +m[1] };
+  if ((m = MONTH_RE.exec(t))) {
+    const month = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1].toLowerCase()) + 1;
+    if (m[2]) return { year: +m[2] < 100 ? 2000 + +m[2] : +m[2], month };
+    let year = now.getFullYear(); const gap = month - (now.getMonth() + 1); if (gap < -6) year++; else if (gap > 6) year--;
+    return { year, month };
+  }
+  return null;
+}
+/** The month a schedule is for: its "Month & Year" cell (a date, an Excel serial or text), else the file's name. A file whose month
+ *  cannot be read is refused with a plain reason: it used to be stored as "undefined-undefined" and never show (2.4.0).
+ *  meta.force = { year, month } wins (a file with last month's cell left in, see app.js settleMonth). */
+function monthOf(monthVal, meta) {
+  if (meta.force) return { year: meta.force.year, month: meta.force.month };
+  let year = meta.year, month = meta.month;
+  if (monthVal instanceof Date) { year = monthVal.getUTCFullYear(); month = monthVal.getUTCMonth() + 1; }
+  else if (typeof monthVal === 'number' && monthVal > 30000) { const d = new Date(Math.round((monthVal - 25569) * 86400000)); year = d.getUTCFullYear(); month = d.getUTCMonth() + 1; }
+  else { const g = monthFromText(monthVal); if (g) ({ year, month } = g); }
+  const ok = () => Number.isInteger(year) && year >= 2000 && year < 2100 && Number.isInteger(month) && month >= 1 && month <= 12;
+  if (!ok()) { const g = monthFromText(meta.sourceName); if (g) ({ year, month } = g); }
+  if (!ok()) throw new Error('Could not tell which month this schedule is for: check its “Month & Year” cell');
+  return { year, month };
+}
+
 // ---------- header / people ----------
 function findHeader(grid) {
   for (let r = 1; r < grid.length; r++) {
@@ -219,14 +250,7 @@ export function parseRotaGrid(grid, meta = {}, outlineGrid = []) {
   if (header.clinicCol >= 0) return parseNurseGrid(grid, header, meta);   // the nurses' schedule has its own layout (sections, a clinic column, a legend below the names)
   const { legend, entries } = parseLegend(grid, header.row);
   const unit = str(cellMeta(grid, 'unit/department')) || meta.unit || '';
-  let monthVal = cellMeta(grid, 'month&year');
-  let year = meta.year, month = meta.month;
-  if (monthVal instanceof Date) { year = monthVal.getUTCFullYear(); month = monthVal.getUTCMonth() + 1; }
-  else if (typeof monthVal === 'number') { const d = new Date(Math.round((monthVal - 25569) * 86400000)); year = d.getUTCFullYear(); month = d.getUTCMonth() + 1; }
-  else if (monthVal) {
-    const m = /([A-Za-z]{3,})\w*[\s-]*(\d{2,4})/.exec(str(monthVal));
-    if (m) { month = new Date(`${m[1]} 1, 2000`).getMonth() + 1; year = +m[2] < 100 ? 2000 + +m[2] : +m[2]; }
-  }
+  const { year, month } = monthOf(cellMeta(grid, 'month&year'), meta);
   const dayNums = Object.keys(header.dayCols).map(Number).sort((a, b) => a - b);
   const daysInMonth = (year && month) ? new Date(year, month, 0).getDate() : dayNums[dayNums.length - 1];
   const weekdayRow = grid[header.row + 1] || [];
@@ -276,11 +300,12 @@ export function parseRotaGrid(grid, meta = {}, outlineGrid = []) {
     const w1 = str(weekdayRow[header.dayCols[1]]).slice(0, 3);
     weekdayOk = !w1 || names[d1].toLowerCase() === w1.toLowerCase();
   }
+  const weekday1 = str(weekdayRow[header.dayCols[1]]).slice(0, 3);
   const seen = new Set();
   const legendList = entries.filter(e => { const k = `${e.code}|${e.desc}|${e.hoursText}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .map(e => ({ code: e.code, desc: e.desc, hoursText: e.hoursText, raw: e.raw, ...(e.site ? { site: e.site } : {}) }));
   return {
-    unit, unitKind, ...(covers ? { covers } : {}), year, month, daysInMonth, people, legend, legendList, weekdayOk, ...(Object.keys(coverage).length ? { coverage } : {}),
+    unit, unitKind, ...(covers ? { covers } : {}), year, month, daysInMonth, people, legend, legendList, weekdayOk, ...(weekdayOk ? {} : { weekday1 }), ...(Object.keys(coverage).length ? { coverage } : {}),
     id: `${unitKind}-${year}-${String(month).padStart(2, '0')}`,
     importedAt: new Date().toISOString(),
     sourceName: meta.sourceName || '',
@@ -314,10 +339,7 @@ const pullDest = (v) => clean(v.replace(/^pull\s*out\s*[-–:]?\s*/i, '').replac
 const titleCase = (t) => t.toLowerCase().replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase());
 function parseNurseGrid(grid, header, meta) {
   const unit = clean(cellMeta(grid, 'unit/department')) || meta.unit || '';
-  let monthVal = cellMeta(grid, 'month&year'), year = meta.year, month = meta.month;
-  if (monthVal instanceof Date) { year = monthVal.getUTCFullYear(); month = monthVal.getUTCMonth() + 1; }
-  else if (typeof monthVal === 'number') { const d = new Date(Math.round((monthVal - 25569) * 86400000)); year = d.getUTCFullYear(); month = d.getUTCMonth() + 1; }
-  else if (monthVal) { const m = /([A-Za-z]{3,})\w*[\s-]*(\d{2,4})/.exec(str(monthVal)); if (m) { month = new Date(`${m[1]} 1, 2000`).getMonth() + 1; year = +m[2] < 100 ? 2000 + +m[2] : +m[2]; } }
+  const { year, month } = monthOf(cellMeta(grid, 'month&year'), meta);
   const dayNums = Object.keys(header.dayCols).map(Number).sort((a, b) => a - b);
   const daysInMonth = (year && month) ? new Date(year, month, 0).getDate() : dayNums[dayNums.length - 1];
   const people = [], groups = {}, pulls = {}; let section = null, banner = '', legendRow = -1;
@@ -394,7 +416,8 @@ function nurseWarnings(grid, header, legendRow, people, legend, days) {
   return out;
 }
 
-export async function parseRotaFile(arrayBuffer, sourceName = '') {
+/** force = { year, month }: read the file as that month, whatever its own month cell says. */
+export async function parseRotaFile(arrayBuffer, sourceName = '', force = null) {
   const wb = await readXlsx(arrayBuffer);
   if (!wb.sheets.length) throw new Error('Workbook has no sheets');
   // pick the sheet with a header
@@ -402,7 +425,7 @@ export async function parseRotaFile(arrayBuffer, sourceName = '') {
   for (const sh of wb.sheets) {
     try {
       const { grid, outlineGrid } = sheetToGrid(sh);
-      return parseRotaGrid(grid, { sourceName }, outlineGrid);
+      return parseRotaGrid(grid, { sourceName, ...(force ? { force } : {}) }, outlineGrid);
     } catch (e) { lastErr = e; }
   }
   throw lastErr;

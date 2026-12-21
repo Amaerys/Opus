@@ -33,4 +33,4 @@ bash test/all.sh      # every test; deploy only when it passes
 sh scripts-bump.sh    # before each deploy: module list and cache name in the service worker
 ```
 
-Browser tests use Playwright and an in-memory Google (`test/fake-google.mjs`). Tests that need the real rota files read `test/data/*.xlsx`, which is git-ignored and never committed; they skip themselves without it. No real names, phone numbers or pay in the repo.
+Without a browser, `tools/screens.mjs` prints every tab as text from a saved state (see its header). Browser tests use Playwright and an in-memory Google (`test/fake-google.mjs`). Tests that need the real rota files read `test/data/*.xlsx`, which is git-ignored and never committed; they skip themselves without it. No real names, phone numbers or pay in the repo.

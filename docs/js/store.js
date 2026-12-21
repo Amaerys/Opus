@@ -223,12 +223,20 @@ function idbQueue(raw) { if (!dev.ok) return; idbRaw = raw; clearTimeout(idbTime
 /** Write the waiting copy to IndexedDB now (on leaving the page, before a risky step). */
 export async function flushDevice() {
   clearTimeout(idbTimer); if (idbWriting) await idbWriting.catch(() => {});
-  if (idbRaw == null || !dev.ok) return;
+  if (idbRaw == null || !dev.ok || erased) return;
   const raw = idbRaw; idbRaw = null;
   idbWriting = dev.write(raw, highestSeen(state)).then(slot => { device.idb = true; device.idbError = ''; device.lastIdbSave = Date.now(); device.slot = slot; device.bytes = raw.length * 2; tabs.post({ type: 'saved', hi: highestSeen(state) }); refreshOk(); })
     .catch(e => { device.idb = false; device.idbError = e?.message || 'IndexedDB save failed'; refreshOk(); })
     .finally(() => { idbWriting = null; });
   return idbWriting;
+}
+let erased = false;
+/** "Erase this device": empty IndexedDB too and stop saving. Before 2.4.0 only localStorage was cleared, so start-up found the
+ *  IndexedDB copy and put everything back. The caller removes the localStorage keys and reloads. */
+export async function eraseDevice() {
+  erased = true; clearTimeout(idbTimer); idbRaw = null;
+  if (idbWriting) await idbWriting.catch(() => {});
+  if (dev.ok) await dev.clear().catch(() => {});
 }
 let lsSaved = true;
 function refreshOk() {
@@ -237,6 +245,7 @@ function refreshOk() {
   if (was !== persistence.ok) { for (const fn of persistListeners) try { fn(persistence); } catch {} alerts(); }
 }
 function persist() {
+  if (erased) return false;   // erasing this device: nothing is written back before the reload
   const raw = JSON.stringify(state);
   const was = persistence.ok;
   persistence.bytes = raw.length * 2;

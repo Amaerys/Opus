@@ -36,9 +36,9 @@ import * as MV from './month-ui.js';
 import * as TV from './team-ui.js';
 import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
-import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, atMin, minsOf, uid } from './util.js';
+import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.3.0';
+export const VERSION = '2.4.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -592,9 +592,8 @@ async function pullRotasFromDrive() {
     if (removedAt && removedAt >= Date.parse(f.modifiedTime)) continue;   // you removed this rota; only a newer version of the file brings it back
     try {
       const buf = await G.downloadRota(f);
-      const rota = serializeRota(await parseRotaFile(buf, f.name));
+      const rota = await settleMonth(serializeRota(await parseRotaFile(buf, f.name)), f.name, (force) => parseRotaFile(buf, f.name, force));
       rota.driveId = f.id; rota.driveModified = f.modifiedTime;
-      if (!rota.weekdayOk) toast(`${f.name}: the weekdays don't match ${MONTHS[rota.month - 1]} ${rota.year} — check the month cell`, 'err');
       const prev = S().rotas[rota.id], diff = prev ? RC.diffRota(S(), prev, rota) : null;
       store.update(s => { const st = { ...s, rotas: { ...s.rotas, [rota.id]: rota } }; return diff ? RC.recordChanges(st, diff) : st; }, { silent: true });
       if (diff && (diff.total || diff.added.length || diff.removed.length)) toast(`${f.name} updated: ${RC.headline(diff)}`, 'ok');
@@ -702,12 +701,31 @@ function meMissing(info) {
 }
 
 // ---------------- import ----------------
+/**
+ * A schedule whose weekdays don't match its own "Month & Year" cell. The usual cause is next month's schedule made from this
+ * month's file with the cell left as it was: read as written, it would replace the month you already have. So when the stated
+ * month is already loaded and the weekdays are exactly next month's, it is read as next month and says so. Anything else is
+ * imported as before, with the warning. read(force) parses the file again as that month. → the rota to store.
+ */
+async function settleMonth(rota, name, read) {
+  if (rota.weekdayOk) return rota;
+  const nx = new Date(rota.year, rota.month, 1), w1 = String(rota.weekday1 || '').toLowerCase();
+  if (rota.unitKind !== 'nurse' && S().rotas[rota.id] && w1 && DAY_SHORT[nx.getDay()].toLowerCase() === w1) {
+    try {
+      const moved = serializeRota(await read({ year: nx.getFullYear(), month: nx.getMonth() + 1 }));
+      if (moved.weekdayOk) { toast(`${name}: its month cell still says ${MONTHS[rota.month - 1]} ${rota.year}, but the weekdays are ${MONTHS[nx.getMonth()]}’s. Read as ${MONTHS[nx.getMonth()]} ${nx.getFullYear()}; your ${MONTHS[rota.month - 1]} is untouched.`, 'ok', { ms: 9000 }); return { ...moved, monthFrom: 'weekdays' }; }
+    } catch (e) { console.warn('month fix', e); }
+  }
+  toast(`${name}: the weekdays don't match ${MONTHS[rota.month - 1]} ${rota.year} — check the month cell`, 'err');
+  return rota;
+}
 async function importFiles(fileList) {
-  let ok = 0; const briefs = [];
+  let ok = 0; const briefs = [], stored = [];
   for (const f of fileList) {
     try {
-      const rota = serializeRota(await parseRotaFile(await f.arrayBuffer(), f.name));
-      if (!rota.weekdayOk) toast(`${f.name}: the weekdays don't match ${MONTHS[rota.month - 1]} ${rota.year} — check the month cell`, 'err');
+      const buf = await f.arrayBuffer();
+      const rota = await settleMonth(serializeRota(await parseRotaFile(buf, f.name)), f.name, (force) => parseRotaFile(buf, f.name, force));
+      stored.push({ f, rota });
       const prev = S().rotas[rota.id], diff = prev ? RC.diffRota(S(), prev, rota) : null;
       store.update(s => { const deleted = { ...(s.deleted || {}) }; delete deleted[`rota:${rota.id}`]; const st = { ...s, rotas: { ...s.rotas, [rota.id]: rota }, deleted }; return diff ? RC.recordChanges(st, diff) : st; }, { silent: true });
       if (diff) briefs.push(diff.rotaId);
@@ -716,14 +734,15 @@ async function importFiles(fileList) {
   }
   if (ok) { toast(`Imported ${ok} rota${ok > 1 ? 's' : ''}`, 'ok'); autoPickMe(); render(); }
   if (briefs.length) { const list = RC.unseen(S()).filter(d => briefs.includes(d.rotaId)); if (list.length) CHU.briefSheet(list); else toast('Same schedule as before: nothing changed', 'ok'); }
-  if (ok && G.isSignedIn() && rt.online) uploadRotas(fileList).catch(e => console.warn('rota upload', e.message));
+  if (ok && G.isSignedIn() && rt.online) uploadRotas(stored).catch(e => console.warn('rota upload', e.message));
 }
 // Rotas imported on this device go to Drive › My Apps › Rotas too, named "YYYY-MM Unit.xlsx", so every device and app gets them
-async function uploadRotas(fileList) {
+/** stored: [{ f, rota }] as importFiles kept them (the month a file was read as names its Drive copy, never a second guess). */
+async function uploadRotas(stored) {
   const existing = await G.listRotaFiles(S().settings.driveFolder);
   let up = 0;
-  for (const f of fileList) {
-    let rota; try { rota = await parseRotaFile(await f.arrayBuffer(), f.name); } catch { continue; }
+  for (const { f, rota } of stored) {
+    if (!S().rotas[rota.id]) continue;
     const name = `${rota.year}-${pad2(rota.month)} ${({ gp: 'GP rota', fsed: 'FSED', uv: 'Upper Village', lv: 'Lower Village', nurse: 'Nurses' })[rota.unitKind] || rota.unit}.xlsx`;
     const same = existing.find(x => x.name === name || x.name === f.name);
     if (same && +same.size === f.size) continue;   // already there
@@ -948,8 +967,9 @@ function todayRings(now) {
   const m = Object.fromEntries((st.metrics || []).map(x => [x.key, x]));
   const out = [];
   if (m['week-hours']) { const w = m['week-hours'], g = w.goal || 48; out.push(ring(w.value, g, 'This week', w.value > g ? `${Math.round(w.value - g)} h over ${g}` : `${Math.round(w.value)} of ${g} h`, w.value > g ? 'over' : '')); }
-  if (m['shifts-left']) { const y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate(); let total = 0; for (let d = 1; d <= dim; d++) if (myDay(S(), new Date(y, mo, d, 12)).today?.window) total++; const left = m['shifts-left'].value; out.push(ring(total - left, Math.max(1, total), 'Month', `${total - left} of ${total} shifts done`)); }
-  if (m['nights-month']) out.push(ring(m['nights-month'].value, Math.max(8, m['nights-month'].value), 'Nights', `${m['nights-month'].value} this month`, 'night'));
+  const monthKnown = TM.hasGpRota(dayInfo(S(), now));   // a month with no rota has no "0 of 0 shifts" and no "0 nights" to show
+  if (m['shifts-left'] && monthKnown) { const y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate(); let total = 0; for (let d = 1; d <= dim; d++) if (myDay(S(), new Date(y, mo, d, 12)).today?.window) total++; const left = m['shifts-left'].value; if (total) out.push(ring(total - left, Math.max(1, total), 'Month', `${total - left} of ${total} shift${total === 1 ? '' : 's'} done`)); }
+  if (m['nights-month'] && monthKnown) out.push(ring(m['nights-month'].value, Math.max(8, m['nights-month'].value), 'Nights', `${m['nights-month'].value} this month`, 'night'));
   if (m['shift-rating']) out.push(ring(m['shift-rating'].value, 5, 'How shifts felt', `${m['shift-rating'].value} of 5 this month`, 'mood'));
   return out.length ? h('div', { class: 'card rings-card', 'aria-label': 'How today stands' }, h('div', { class: 'rings' }, out.slice(0, 4))) : null;
 }
@@ -959,7 +979,10 @@ function needsYou(now) {
   try { const n = inboxItems().length; if (n) add(95, `${n} proposal${n > 1 ? 's' : ''} from Claude`, 'Postings, swaps or nurse notes to take or dismiss', 'Review', () => document.querySelector('.inbox-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) || (getUi()[UI_MORE] || setUi({ [UI_MORE]: true }), render())); } catch {}
   try { const u = SL.unlogged(s, now, 3)[0]; if (u) add(70, 'How was your last shift?', `${u.entry?.code || ''} · ${fmtDateShort(fromKey(u.key.slice(0, 10)))}`.trim(), 'Rate', () => DU.logSheet(u.key)); } catch {}
   try { const due = CRED.dueSoon(s, now, 30); if (due.length) add(due[0].days < 0 ? 99 : 80, due[0].days < 0 ? `${due[0].name || due[0].kind} has expired` : `${due[0].name || due[0].kind} expires in ${due[0].days} days`, due.length > 1 ? `and ${due.length - 1} more` : 'Renew before it lapses', 'Open', () => go('career', 'licences')); } catch {}
-  try { if (PU.todayScore(false) >= 80) add(85, 'Nurses not posted yet', 'Your site still needs its postings', 'Post', () => go('nurses')); } catch {}
+  // nurses: only when postings are really open for the shift you are on (or tomorrow's, in the evening), and never when you have
+  // switched Nurses off (tab and Today card both hidden): Simple shows no nurse nudges at all
+  try { const cz = CZ.custom(s), pn = cz.tabs.hidden.includes('nurses') && cz.today.hidden.includes('Nurses') ? null : PU.postingNeed(now);
+    if (pn) add(85, pn.when === 'tomorrow' ? 'Tomorrow’s nurses are not posted yet' : 'Nurses not posted yet', `${pn.n} could be sent to ${N.siteLabel(pn.site) || 'your site'}`, 'Post', () => go('nurses', pn.date)); } catch {}
   try { const w = HUB.buildStatus(s, now).metrics.find(x => x.key === 'week-hours'); if (w && w.goal && w.value > w.goal) add(60, `${Math.round(w.value - w.goal)} h over ${w.goal} h this week`, 'The labour-law check has the details', 'See', () => go('month')); } catch {}
   if (!items.length) return null;
   items.sort((a, b) => b.rank - a.rank);
@@ -1036,12 +1059,14 @@ function shiftChip(shift, code) {
   const cls = shift.kind === 'leave' ? 'leave' : shift.kind === 'off' ? 'off' : (shift.type || 'other');
   return h('span', { class: `chip ${cls}` }, code || shift.label);
 }
-function personPill(entry, onClick) {
+/** nm: a namer from namerFor(info), so two people with one first name read "Ahmed A." / "Ahmed E." (the full name is the tooltip). */
+const pillOf = (...a) => personPill(...a);
+function personPill(entry, onClick, nm = null) {
   const p = entry.person;
-  return h('button', { class: `pill ${isMe(S(), p) ? 'me' : ''}`, onClick: () => onClick ? onClick(entry) : personSheet(p) },
-    h('span', { class: 'av' }, initials(p.name)), firstName(p.name), entry.code ? h('span', { class: 'dim tiny' }, entry.code) : null);
+  return h('button', { class: `pill ${isMe(S(), p) ? 'me' : ''}`, title: p.name, onClick: () => onClick ? onClick(entry) : personSheet(p) },
+    h('span', { class: 'av' }, initials(p.name)), nm ? nm(p) : firstName(p.name), entry.code ? h('span', { class: 'dim tiny' }, entry.code) : null);
 }
-function initials(name) { const parts = String(name).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean); return (parts[0]?.[0] || '') + (parts[1]?.[0] || ''); }
+function initials(name) { const parts = String(name).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).map(capName); return (parts[0]?.[0] || '') + (parts[1]?.[0] || ''); }
 function personKeyOf(p) { return p.id ? `id:${p.id}` : `name:${p.name.toLowerCase()}`; }
 
 
@@ -1240,7 +1265,9 @@ function heroTeam(f) {
   const docs = team.rows.slice(0, MAX).map(r => pill((T.isFav(s, personKeyOf(r.entry.person)) ? '⭐ ' : '') + nm(r.entry.person), r.same ? '' : span(r.entry), () => personSheet(r.entry.person), r.same ? 'same' : '', `${r.entry.person.name}, ${r.entry.shift.label} ${span(r.entry)}`));
   if (team.rows.length > MAX) docs.push(pill(`+${team.rows.length - MAX}`, '', () => daySheet(f.date), 'more', 'Everyone at your site'));
   if (!team.rows.length) docs.push(h('span', { class: 'tm-alone' }, site ? `Alone at ${shortSite}` : `${mine.shift.label}: no site team`));   // Admin day, HQ, SF: no clinical team (beta T1-11)
-  const elsewhere = (team.others || []).map(o => pill(o.site.replace(/ office clinic/i, ' clinic'), `${o.n} doctor${o.n > 1 ? 's' : ''}`, () => daySheet(f.date), 'ghost', `${o.n} at ${o.site}: see them in the day sheet`));
+  const others = team.others || [], shownElse = others.slice(0, 3), restElse = others.slice(3), restN = restElse.reduce((a, o) => a + o.n, 0);
+  const elsewhere = shownElse.map(o => pill(siteShort(o.site), `${o.n} doctor${o.n > 1 ? 's' : ''}`, () => daySheet(f.date), 'ghost', `${o.n} at ${o.site}: see them in the day sheet`));
+  if (restElse.length) elsewhere.push(pill(`+${restElse.length} more place${restElse.length > 1 ? 's' : ''}`, `${restN} doctor${restN > 1 ? 's' : ''}`, () => daySheet(f.date), 'ghost', `${restN} more at ${restElse.map(o => o.site).join(', ')}: see them in the day sheet`));
   // nurses: a 25% guess on three of fourteen nurses is noise; show who is confirmed (or heard), and the rest as one count (beta T01-16)
   let nurses = [];
   if (N.nurseRotas(s).length) {
@@ -1341,7 +1368,7 @@ function shiftBoard(info, md = null) {
   const hmm = (t) => `${hh24(t)}:${pad2(((t % 60) + 60) % 60)}`;
   const summary = m.now == null ? `${m.rows.length} doctor${m.rows.length === 1 ? '' : 's'} across the day` : `${m.nowCount} in now${m.next ? ` · ${hmm(m.next.t)}: ${[m.next.arrive ? `${m.next.arrive} arrive${m.next.arrive === 1 ? 's' : ''}` : '', m.next.leave ? `${m.next.leave} leave${m.next.leave === 1 ? 's' : ''}` : ''].filter(Boolean).join(', ')}` : ''}`;
   return h('div', { class: 'card board' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Who’s in'), h('span', { class: 'dim tiny' }, summary)),
-    sites.length > 1 ? h('div', { class: 'bd-sites' }, sites.map(x => h('button', { class: `c-chip ${x === site ? 'on' : ''}`, 'aria-pressed': x === site ? 'true' : 'false', style: { '--c': 'var(--orange)' }, onClick: () => { boardPick = x; render(); } }, x.length > 18 ? x.slice(0, 17) + '…' : x, h('small', {}, bySite[x].length)))) : null,
+    sites.length > 1 ? h('div', { class: 'bd-sites' }, sites.map(x => h('button', { class: `c-chip ${x === site ? 'on' : ''}`, 'aria-pressed': x === site ? 'true' : 'false', style: { '--c': 'var(--orange)' }, title: x, onClick: () => { boardPick = x; render(); } }, siteShort(x), h('small', {}, bySite[x].length)))) : null,
     h('div', { class: 'bd-plot' },
       h('div', { class: 'bd-axis' }, h('div', { class: 'bd-name' }), h('div', { class: 'bd-track bd-top' }, heat, ...grid)),
       ...rows.map(r => { const w = (r.x1 - r.x0) / span, wide = w > 0.2, txt = `${r.code || r.type} ${hh24(r.start)}–${hh24(r.end)}`;
@@ -1385,8 +1412,8 @@ function onboardingCard() {
     dz);
 }
 
-function onCallCard(info, { now = null } = {}) {
-  const groups = [];
+function onCallCard(info, { now = null, nm = namerFor(info) } = {}) {
+  const groups = [], personPill = (e) => pillOf(e, null, nm);
   // with `now` (a night's tail), only who is on at this minute: the day crew of the shift's date has gone home
   const on = (e) => { if (!now) return true; const w = shiftWindow(info.date, e.shift); return !!w && w.start <= now && now < w.end; };
   info = now ? { ...info, fsed: info.fsed.filter(on), uv: info.uv.filter(on), lv: info.lv.filter(on) } : info;
@@ -1396,7 +1423,7 @@ function onCallCard(info, { now = null } = {}) {
   if (info.uv.length) groups.push(h('div', { class: 'site-group' }, h('h3', {}, 'Upper Village specialist'), h('div', { class: 'people' }, ...info.uv.map(e => personPill(e)))));
   if (info.lv.length) groups.push(h('div', { class: 'site-group' }, h('h3', {}, 'Lower Village specialist'), h('div', { class: 'people' }, ...info.lv.map(e => personPill(e)))));
   if (!groups.length) groups.push(h('div', { class: 'muted small' }, 'No specialist rota loaded for this month'));
-  if (info.mci.length) groups.push(h('div', { class: 'mci-line' }, h('span', { class: 'dim tiny', title: 'Moved to the incident site if a mass-casualty incident happens near FSED' }, 'MCI 2nd: '), info.mci.map(e => h('button', { class: 'mci-name', onClick: () => personSheet(e.person) }, firstName(e.person.name)))));
+  if (info.mci.length) groups.push(h('div', { class: 'mci-line' }, h('span', { class: 'dim tiny', title: 'Moved to the incident site if a mass-casualty incident happens near FSED' }, 'MCI 2nd: '), info.mci.map(e => h('button', { class: 'mci-name', title: e.person.name, onClick: () => personSheet(e.person) }, nm(e.person)))));
   return h('div', { class: 'card' }, h('div', { class: 'title' }, now ? 'On call now' : 'On call'), ...groups);
 }
 
@@ -1582,17 +1609,19 @@ function daySheet(date) {
   else if (s.me && !known) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, 'You’re not in these rotas'), h('div', { class: 'sub' }, `Loaded for ${MONTHS[date.getMonth()]}: ${info.rotas.map(r => UNIT_LABEL[r.unitKind] || r.unit).join(', ')}. Import the GP rota or pick your row; until then this day is unknown, not off.`), h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn sm', onClick: () => { topSheet()?.remove(); mePicker(); } }, 'Pick your row'))));
   else if (noHours) content.push(h('div', { class: 'card hero' }, h('div', { class: 'title' }, 'Your day'), h('div', { class: 'big' }, noHours.shift.label || noHours.code), h('div', { class: 'sub' }, `Working (${noHours.code}); the rota gives no hours for it.`)));
   else if (s.me) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, overnightTail ? (overnightTail.window.end > new Date() ? `On ${overnightTail.code} until ${fmtTime(overnightTail.window.end)}` : 'Off after night') : 'Day off'), overnightTail ? h('div', { class: 'sub' }, `Your ${overnightTail.code} ends ${fmtTime(overnightTail.window.end)}; the rest of the day is yours`) : null));
-  // all sites
-  const siteOrder = Object.keys(info.bySite).sort();
+  // all sites: yours first, then the places with a site name by how many are there, then the rest (Admin day, SF…) by name
+  const nm = namerFor(info), pill = (e) => personPill(e, null, nm), mySite = info.mine?.shift.kind === 'work' ? (info.mine.shift.site || info.mine.shift.label) : '';
+  const realSite = (k) => info.bySite[k].some(e => e.shift.site) ? 1 : 0;
+  const siteOrder = Object.keys(info.bySite).sort((a, b) => (b === mySite) - (a === mySite) || realSite(b) - realSite(a) || (realSite(a) ? info.bySite[b].length - info.bySite[a].length : 0) || a.localeCompare(b));
   if (siteOrder.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'GP coverage'),
     ...siteOrder.map(site => {
       const list = info.bySite[site].sort((a, b) => (a.shift.type > b.shift.type ? 1 : -1)), plan = plannedCover(info, site);
-      return h('div', { class: 'site-group' }, h('h3', {}, site, h('span', { class: 'tiny dim' }, `${list.length}`), plan ? h('span', { class: `tiny cov-plan ${plan.short ? 'late' : 'dim'}`, title: 'Planned in the rota’s own staffing rows' }, ` · planned ${plan.text}`) : null), h('div', { class: 'people' }, ...list.map(e => personPill(e))));
+      return h('div', { class: 'site-group' }, h('h3', {}, site, h('span', { class: 'tiny dim' }, `${list.length}`), plan ? h('span', { class: `tiny cov-plan ${plan.short ? 'late' : 'dim'}`, title: 'Planned in the rota’s own staffing rows' }, ` · planned ${plan.text}`) : null), h('div', { class: 'people' }, ...list.map(pill)));
     })));
-  if (info.away?.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Elsewhere (${info.away.length})`), h('div', { class: 'tiny dim' }, 'Working, on a posting the rota gives no hours for.'), h('div', { class: 'people' }, ...info.away.map(e => personPill(e)))));
-  if (info.fsed.length || info.uv.length || info.lv.length) content.push(onCallCard(info));
-  if (info.leave.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'On leave'), h('div', { class: 'people' }, ...info.leave.map(e => personPill(e)))));
-  if (info.off.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Off today (${info.off.length})`), h('div', { class: 'people' }, ...info.off.map(e => personPill(e)))));
+  if (info.away?.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Elsewhere (${info.away.length})`), h('div', { class: 'tiny dim' }, 'Working, on a posting the rota gives no hours for.'), h('div', { class: 'people' }, ...info.away.map(pill))));
+  if (info.fsed.length || info.uv.length || info.lv.length) content.push(onCallCard(info, { nm }));
+  if (info.leave.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'On leave'), h('div', { class: 'people' }, ...info.leave.map(pill))));
+  if (info.off.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Off today (${info.off.length})`), h('div', { class: 'people' }, ...info.off.map(pill))));
   const evs = rt.events[k] || [];
   const plan = citrusBlocks(date);
   if (evs.length || plan.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, plan.length ? 'Calendar and plan' : 'Calendar'),
@@ -1634,7 +1663,7 @@ function swapHelper(date) {
     sw,
     h('div', { class: 'title', style: { margin: '10px 0 4px' } }, 'Anyone who is off'),
     h('div', { class: 'list' }, ...candidates.map(e => h('div', { class: 'item clickable', onClick: () => personSheet(e.person) },
-      h('div', { class: 'avatar' }, initials(e.person.name)), h('div', { class: 'grow' }, h('div', { class: 'name' }, e.person.name), h('div', { class: 'meta' }, [e.person.title, prevN.includes(personKeyOf(e.person)) ? '⚠ night before' : '', sharedShifts(s, personKeyOf(e.person)).length + ' shared shifts'].filter(Boolean).join(' · '))),
+      h('div', { class: 'avatar' }, initials(e.person.name)), h('div', { class: 'grow' }, h('div', { class: 'name' }, e.person.name), h('div', { class: 'meta' }, [e.person.title, prevN.includes(personKeyOf(e.person)) ? '⚠ night before' : '', ((n) => `${n} shared shift${n === 1 ? '' : 's'}`)(sharedShifts(s, personKeyOf(e.person)).length)].filter(Boolean).join(' · '))),
       telLink(e.person.mobile) ? h('a', { class: 'btn sm', href: telLink(e.person.mobile).wa, target: '_blank', onClick: ev => ev.stopPropagation() }, '💬') : null)))]);
 }
 
@@ -1870,13 +1899,13 @@ function alarmsCard() {
     G.isSignedIn() ? toggleRow('Mirror my shifts into "Opus Shifts"', !!s.settings.pushShifts, (on) => { store.update(x => ({ ...x, settings: { ...x.settings, pushShifts: on } })); if (on) refreshAll(true); }) : h('div', { class: 'tiny dim' }, 'Sign in with Google to mirror shifts.'),
     h('div', { class: 'field' }, h('label', {}, 'Alarm before each shift (mirror and .ics)'), sel('alarmShift', [[0, 'No alarm'], [60, '1 hour'], [90, '90 minutes'], [120, '2 hours'], [180, '3 hours']], 0)),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onClick: () => exportIcs(startOfDay(new Date())) }, '📅 Export the next 2 months (.ics)')),
-    s.settings.pushShifts && s.settings.shiftCalendarId === '' ? null : null);
+  );
 }
 /** Your shifts as an .ics file (no Google needed). */
 function exportIcs(from) {
   const { text, count } = shiftsIcs(S(), from, 62, { alarmMin: S().settings.alarmShift || 0 });
   if (!count) return toast('No shifts in the loaded rotas from that day');
-  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/calendar' })), download: `mandarin-shifts-${keyOf(from)}.ics` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/calendar' })), download: `opus-shifts-${keyOf(from)}.ics` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   toast(`${count} shift${count === 1 ? '' : 's'} exported`, 'ok');
 }
 function renderMore() {
@@ -1915,14 +1944,14 @@ function renderMore() {
   out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Backup and data'),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn', onClick: downloadBackup }, '⬇ Backup'),
-      (() => { const inp = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onChange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch { return toast(`${f.name} is not a backup file (it isn’t JSON)`, 'err'); } if (j?.app !== 'mandarin' && MIG.looksLikeCitrus(j)) { migrationOffered = false; offerMigration(j, f.name); return; } restoreSheet(j, { source: f.name }); } }); return h('span', {}, inp, h('button', { class: 'btn', title: 'A Opus backup, or a Citrus backup to bring your work over', onClick: () => inp.click() }, '⬆ Restore or import')); })(),
+      (() => { const inp = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onChange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch { return toast(`${f.name} is not a backup file (it isn’t JSON)`, 'err'); } if (j?.app !== 'mandarin' && MIG.looksLikeCitrus(j)) { migrationOffered = false; offerMigration(j, f.name); return; } restoreSheet(j, { source: f.name }); } }); return h('span', {}, inp, h('button', { class: 'btn', title: 'An Opus backup, or a Citrus backup to bring your work over', onClick: () => inp.click() }, '⬆ Restore or import')); })(),
       preRestore() ? h('button', { class: 'btn', title: `Your data as it was before the restore on ${new Date(preRestore().at).toLocaleString('en-GB')}`, onClick: undoRestore }, '↶ Undo restore') : null,
       signed && family() ? h('button', { class: 'btn', onClick: migrateNow }, '🍊 Bring work over from Citrus') : null,
       h('button', { class: 'btn danger', onClick: eraseSheet }, 'Erase this device…')),
     h('div', { class: 'tiny dim', style: { marginTop: '10px' } }, `Opus ${VERSION} · Scheduler & Work · your data lives in this browser and your own Google Drive.`)));
   return out;
 }
-function downloadBackup() { const blob = new Blob([store.exportJSON()], { type: 'application/json' }); const a = h('a', { href: URL.createObjectURL(blob), download: `mandarin-backup-${keyOf(new Date())}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+function downloadBackup() { const blob = new Blob([store.exportJSON()], { type: 'application/json' }); const a = h('a', { href: URL.createObjectURL(blob), download: `opus-backup-${keyOf(new Date())}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 /** Opus's own keys on this origin. */
 const ownKeys = () => { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('mandarin.')) out.push(k); } } catch {} return out; };
 function eraseSheet() {
@@ -1932,7 +1961,7 @@ function eraseSheet() {
     h('p', { class: 'small muted' }, signed ? 'Your Google Drive copy is not touched. If you sign in again here, the next sync brings everything back from Drive.' : 'You are not using Google sync, so nothing else holds a copy: download a backup first if you may want it back.'),
     h('div', { class: 'row wrap sh-foot' },
       h('button', { class: 'btn', onClick: downloadBackup }, '⬇ Backup first'),
-      h('button', { class: 'btn danger grow', onClick: () => { for (const k of ownKeys()) try { localStorage.removeItem(k); } catch {} close(); location.reload(); } }, 'Erase this device'),
+      h('button', { class: 'btn danger grow', onClick: async (e) => { e.currentTarget.disabled = true; clearTimeout(saveTimer); clearTimeout(pubTimer); await store.eraseDevice().catch(() => {}); for (const k of ownKeys()) try { localStorage.removeItem(k); } catch {} try { sessionStorage.removeItem('mandarin.fromCitrus'); } catch {} close(); location.reload(); } }, 'Erase this device'),
       h('button', { class: 'btn ghost', onClick: () => close() }, 'Cancel'))]);
 }
 function toggleRow(label, on, cb) {

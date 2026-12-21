@@ -289,6 +289,19 @@ function eveningNudge(s, now) {
   const open = w.possible.length, heard = w.tipped.filter(r => !r.guess).length, guess = w.tipped.length - heard;
   return open + w.tipped.length ? { tm, w, open, heard, guess } : null;
 }
+/**
+ * Do nurse postings need you right now? Only when it is true: the shift you are on has a nurses' sheet for its own month, your site
+ * takes nurses, nobody is confirmed there yet and somebody could still be sent; or, in the evening, the same for tomorrow's shift.
+ * (Until 2.4.0 "Needs you" said "Nurses not posted yet" on every shift once any nurses' sheet was loaded, even last month's.)
+ * → { when: 'today' | 'tomorrow', date, n, site } or null.
+ */
+export function postingNeed(now = new Date()) {
+  if (!ctx) return null; const s = S(); if (!s?.rotas || !N.nurseRotas(s).length) return null;
+  const ev = eveningNudge(s, now); if (ev && N.nurseRotaFor(s, ev.tm)) return { when: 'tomorrow', date: ev.tm, n: ev.open + ev.heard + ev.guess, site: ev.w.site };
+  const cur = myShiftNow(s, now); if (!cur.mine || !cur.live || !N.nurseRotaFor(s, cur.date)) return null;
+  const w = N.workingWithMe(s, cur.date, cur.mine); if (!w?.hasNurses || w.closed || w.confirmed.length) return null;
+  const n = w.possible.length + w.tipped.length; return n ? { when: 'today', date: cur.date, n, site: w.site } : null;
+}
 /** Rank for Today (app.js): the evening nudge is the moment this card exists for, so it must not fold into "More for today". */
 export function todayScore(working = false) { if (!ctx) return 0; const s = S(); if (!s?.rotas) return 0; if (!N.nurseRotas(s).length) return 0; return eveningNudge(s, new Date()) ? 88 : working || myShiftNow(s, new Date()).live ? 86 : 25; }
 // Today must never break the app's start-up: no ctx yet (initPeople not called), no state, no rota or no "me" → no card.

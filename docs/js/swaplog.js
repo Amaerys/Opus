@@ -9,6 +9,9 @@ import { fromKey, keyOf } from './util.js';
 export const KINDS = [['swap', 'Swap', 'You traded shifts'], ['gave', 'I covered', 'You worked their shift: they owe you one'], ['got', 'Covered for me', 'They worked yours: you owe them'], ['leave', 'Leave', ''], ['cancel', 'Cancelled', 'The shift did not happen'], ['fix', 'Rota fix', 'The rota had it wrong']];
 export const KIND_LABEL = Object.fromEntries(KINDS.map(([k, l]) => [k, l]));
 export const COUNT_WORD = { swap: 'swaps', gave: 'covers I did', got: 'covered for me', leave: 'leave', cancel: 'cancelled', fix: 'fixes' };   // "3 covers I did", never "3 i covered" (T2-16)
+const COUNT_ONE = { swap: 'swap', gave: 'cover I did', got: 'cover for me', leave: 'leave day', cancel: 'cancelled', fix: 'fix' };
+/** "1 cover I did", "3 covers I did": the count with the right word. */
+export const countWords = (kind, n) => `${n} ${(n === 1 ? COUNT_ONE[kind] : COUNT_WORD[kind]) || KIND_LABEL[kind]?.toLowerCase() || kind}`;
 export function kindOf(x) {
   if (x?.kind && KIND_LABEL[x.kind]) return x.kind;
   if (interpretCode(x?.code || '', {}, 'gp').kind === 'leave') return 'leave';

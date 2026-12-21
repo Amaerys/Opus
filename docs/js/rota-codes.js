@@ -25,8 +25,13 @@ export function legendRows(rota) {
     if (!e.code) { if (e.desc && !marks.includes(e.desc)) marks.push(e.desc); continue; }
     const list = atoms(e.code), key = list.join('/').toUpperCase(); if (seen.has(key)) continue; seen.add(key);
     const shifts = list.map(c => interpretCode(c, rota.legend, rota.unitKind));
-    const hrs = shifts.map(hoursShort), what = e.desc || (shifts[0].kind === 'work' ? shifts[0].label.replace(/ \(.*\)$/, '') : shifts[0].label);
-    rows.push({ codes: list.join(' / '), what: what === list[0] ? '' : what, hours: hrs.some(Boolean) ? hrs.map(x => x || '—').join(' / ') : '', kind: shifts[0].kind });
+    const hrs = shifts.map(hoursShort), work = shifts[0].kind === 'work';
+    // "D1/D2 = 9:00-21:00" gives hours for two sites: naming the first one's site for both was wrong. Say what they share (Day).
+    const sameSite = shifts.every(x => (x.site || '') === (shifts[0].site || '')), types = [...new Set(shifts.map(x => x.type || ''))];
+    const shared = types.length === 1 ? ({ D: 'Day', N: 'Night', E: 'Evening' })[types[0]] || '' : '';
+    const what = e.desc || (work ? (list.length > 1 && !(sameSite && shifts[0].site) ? shared : shifts[0].label.replace(/ \(.*\)$/, '')) : shifts[0].label);
+    const oneHours = new Set(hrs).size === 1;   // the same hours for every code in the row are said once
+    rows.push({ codes: list.join(' / '), what: what === list[0] ? '' : what, hours: hrs.some(Boolean) ? (oneHours ? hrs[0] : hrs.map(x => x || '—').join(' / ')) : '', kind: shifts[0].kind });
   }
   return { rows, marks };
 }

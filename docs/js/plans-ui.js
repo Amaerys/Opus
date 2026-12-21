@@ -23,10 +23,10 @@ function undoToast(msg, onUndo) {
 
 export function monthCard(y, mo) {
   const s = S(); if (!s.me) return null; const r = P.monthReport(s, y, mo); if (!r.work && !r.leave) return null;
-  const top = Object.entries(r.sites).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const top = Object.entries(r.sites).sort((a, b) => b[1] - a[1]).slice(0, 3), over = new Date(y, mo, 1) <= new Date();   // the month has ended
   const rate = r.otRate != null ? `Paid at ${r.otRate.toFixed(2)} SAR an hour (hourly + 50 % of basic) ≈ ${sar(r.otPay)}` : 'Paid at hourly wage + 50 % of basic (add your basic in Career to see the amount)';
   return h('div', { class: 'card mr' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${MONTHS[mo - 1]} in numbers`), h('button', { class: 'btn sm ghost', onClick: () => shareImage(y, mo) }, '🖼 Share image')),
-    h('div', { class: 'lw-stats' }, [stat(r.work - r.noHours, 'shifts'), stat(`${r.hours}h`, 'worked'), stat(r.nights, r.nights === 1 ? 'night' : 'nights'), stat(r.weekend, 'Fri/Sat worked'), stat(r.longestStreak, 'longest run'), r.avgShiftH ? stat(`${r.avgShiftH}h`, 'average shift') : null, r.noHours ? stat(r.noHours, 'days on a posting') : null].filter(Boolean)),
+    h('div', { class: 'lw-stats' }, [stat(r.work - r.noHours, 'shifts'), stat(`${r.hours}h`, over ? 'worked' : 'rostered'), stat(r.nights, r.nights === 1 ? 'night' : 'nights'), stat(r.weekend, over ? 'Fri/Sat worked' : 'Fri/Sat shifts'), stat(r.longestStreak, 'longest run'), r.avgShiftH ? stat(`${r.avgShiftH}h`, 'average shift') : null, r.noHours ? stat(r.noHours, 'days on a posting') : null].filter(Boolean)),
     r.noHours ? h('div', { class: 'tiny dim', style: { marginTop: '4px' } }, `${Object.entries(r.away).map(([c, n]) => `${c} × ${n}`).join(' · ')}: the rota gives no hours for these days, so they are not in the hours or the overtime.`) : null,
     // "Check my rota against the law" off: no overtime verdict or flags here either (beta T02-13)
     r.lawOn ? h('div', { class: 'cr-key' }, h('div', { class: 'grow' }, h('b', {}, r.overtimeH ? `${r.overtimeH}h overtime` : 'No overtime this month'),

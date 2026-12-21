@@ -1,15 +1,16 @@
 // Today at work: morning briefing, evening wind-down (sleep before the next shift). Pure functions (no DOM).
 // The after-shift log lives in shiftlog.js; study planning and mood belong to Citrus.
 import { briefOn } from './custom.js';
-import { keyOf, fromKey, addDays, startOfDay } from './util.js';
+import { keyOf, fromKey, addDays, startOfDay, capName } from './util.js';
 import { dayInfo, myDay } from './model.js';
 import * as N from './nurses.js';
 import * as T from './team.js';
 import { dueSoon, WARN_DAYS, dueWords } from './creds.js';
 import * as L from './labor.js';
 import { currentJob, upcoming } from './career.js';
+import { shortNames } from './today-model.js';
 const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
-const fn = (p) => p.name.replace(/^Dr\.?\s*/i, '').split(' ')[0];
+const fn = (p) => capName(p.name.replace(/^Dr\.?\s*/i, '').split(' ')[0]);
 
 export const DAY_DEFAULTS = { sleepH: 8, prepMin: 90 };
 export const SLEEP_LIMITS = { sleepH: [4, 12], prepMin: [15, 240] };
@@ -34,17 +35,19 @@ export function onShiftNow(s, now = new Date()) {
 /** What the day holds, in the order you would want to know it. */
 export function briefing(s, now = new Date()) {
   const out = [], day = startOfDay(now), md = myDay(s, day), info = md.info, mine = info.mine, key = keyOf(day);
+  // names that stay unique among everyone on the day's rotas: "Mohammed M.", not one of four Mohammeds
+  const short = shortNames((info.entries || []).map(e => e.person)), nm = (p) => short.get(p.id ? `id:${p.id}` : `name:${String(p.name).toLowerCase()}`) || fn(p);
   if (md.today) { const w = md.today.shift; out.push({ icon: w.type === 'N' ? '🌙' : '🩺', text: `${shiftLabel(w)} (${Math.round(w.hours.durationMin / 60 * 10) / 10}h)${md.today.mci ? ' · MCI 2nd' : ''}` }); }
   else if (mine?.shift.kind === 'leave') out.push({ icon: '🌴', text: 'On leave today' });
   else if (md.noHours) out.push({ icon: '🩺', text: `${md.noHours.shift.label || md.noHours.code}: a working day with no hours in the rota` });
   else if (info.hasRota && mine) out.push({ icon: '☕', text: md.afterNight ? 'Off after a night, rest first' : 'Day off' });
   if (md.afterNight) { const e = md.overnightTail.window.end, t = hm(e.getHours() * 60 + e.getMinutes()); out.push({ icon: '🌙', text: now < e ? `Your night ends at ${t}` : `Your night ended at ${t}: rest first` }); }   // past tense once it is over (beta T1-13)
-  if (info.withMe?.length) out.push({ icon: '👥', text: `With you: ${info.withMe.slice(0, 4).map(e => fn(e.person)).join(', ')}${info.withMe.length > 4 ? ` +${info.withMe.length - 4}` : ''}` });
+  if (info.withMe?.length) out.push({ icon: '👥', text: `With you: ${info.withMe.slice(0, 4).map(e => nm(e.person)).join(', ')}${info.withMe.length > 4 ? ` +${info.withMe.length - 4}` : ''}` });
   // During last night's tail (after midnight) the nurses with you are last night's, not tonight's (beta T04-07)
   if (md.overnightTail && now < md.overnightTail.window.end && N.nurseRotas(s).length) { const y = addDays(day, -1), t = nurseLine(N.workingWithMe(s, y, dayInfo(s, y).mine)); if (t) out.push({ icon: '💉', text: `Now: ${t.text}` }); }
   if (md.today && N.nurseRotas(s).length) { const t = nurseLine(N.workingWithMe(s, day, mine)); if (t) out.push({ icon: '💉', text: t.text }); if (t?.head) out.push({ icon: '🧭', text: t.head }); }
   if (md.today) { const fav = info.withMe.filter(e => T.isFav(s, T.pkey(e.person))).map(e => fn(e.person)); if (fav.length) out.push({ icon: '⭐', text: `Favourites on with you: ${fav.join(', ')}` }); }
-  if (info.mci?.length && md.today && !md.today.mci) out.push({ icon: '🚨', text: `MCI 2nd today: ${info.mci.slice(0, 2).map(e => fn(e.person)).join(', ')}` });
+  if (info.mci?.length && md.today && !md.today.mci) out.push({ icon: '🚨', text: `MCI 2nd today: ${info.mci.slice(0, 2).map(e => nm(e.person)).join(', ')}` });
   const cfg = L.settings(s), wk = new Date(day); wk.setDate(wk.getDate() - wk.getDay()); let mins = 0; for (const w of L.windows(s, wk, addDays(wk, 7))) { const a = Math.max(w.start, wk), b = Math.min(w.end, addDays(wk, 7)); if (b > a) mins += (b - a) / 60000; }
   // a week that runs into a month with no rota is "so far", never "N h before overtime" (beta T1-14)
   const unloaded = Array.from({ length: 7 }, (_, i) => addDays(wk, i)).filter(d => !dayInfo(s, d).hasRota).map(d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]);

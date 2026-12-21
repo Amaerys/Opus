@@ -10,3 +10,5 @@
 - Real-data browser tests pin the clock (`page.clock.install`).
 - Keep `tools/check-imports.mjs` green: every named import and `X.name` use must exist.
 - Add seminal upgrades to the App Building Master Log (skill: app-master-log).
+- No browser in the sandbox (the Playwright tests then cannot run)? `tools/screens.mjs` prints every tab as text from a saved state at a pinned time, on jsdom installed outside the repo. Use it with a real backup to see what the owner sees; never commit the backup.
+- A schedule's month comes from `monthOf` in rota-parser.js (cell, else file name, else a refusal). A file that still carries last month's cell is read as next month only when that month is already loaded and the weekdays are next month's (app.js `settleMonth`).
