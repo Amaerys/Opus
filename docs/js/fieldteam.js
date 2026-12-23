@@ -1,7 +1,8 @@
 // The overtime (field medicine) days of people who are on your own rota (pure). The overtime sheet lists many more people: anyone who
 // is not on a rota you loaded is skipped and never stored, and for the ones who are, only the day and its code are kept (the place comes
 // from the code): no phone, no ID, no name from that sheet. state.fieldTeam['2026-12'] = { at, from: first day read, to: last day read,
-// people: { 'id:123' (the rota's own key): { 5: 'BL-M' } } }. It is for looking inside the app only: never in a shared image, .ics or export.
+// people: { 'id:123' (the rota's own key): { 5: 'BL-M' } } }. It is for looking inside the app only: never in a shared image, .ics, export or shifts.json.
+// One way out (2.25): hub.js writes the day and the code by rota key to overtime.json in the owner's own Drive folder, for their people app.
 import { shiftOf, split } from './field.js';
 import { keyOf, addDays, atMin, pad2 } from './util.js';
 import { sameName } from './names.js';

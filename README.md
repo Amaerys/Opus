@@ -17,7 +17,8 @@ One Google Drive tree for every app (see `HUB.md` in Citrus). Mandarin writes on
 |---|---|---|
 | `state.json` | Mandarin on your other devices | everything Mandarin keeps (merged per record, newest edit wins) |
 | `status.json` | Citrus (contract v2) | one-line summary, today / next, week hours, nights, pending items, deep links |
-| `shifts.json` | Citrus, Clementine, Calamansi | your days from a week back to six weeks ahead, the roster by rota key, the shift legend |
+| `shifts.json` | Citrus, Clementine, Calamansi | your days from a week back to six weeks ahead (each with the picture key of its place), the roster by rota key, the shift legend, and `months`: each month's GP codes with their place |
+| `overtime.json` | the people app | colleagues' overtime days by rota key (the day and the code, nothing else) and each overtime place's name, picture key and hours. Written only once an overtime sheet with colleagues was read |
 | `backups/state-YYYY-MM-DD.json` | you | one copy a day, newest 14 |
 
 Rota files live in `My Apps/Rotas/` (Mandarin imports, names and uploads them). Mandarin **reads** only: `hub/citrus/state.json` (once, to bring the work over; and for read-only contact cards until Clementine exists), `hub/citrus/plan.json` (blocks for the dial), `hub/claude/status.json` (proposals: posting, swap, nurse). Contact cards belong to Clementine; goals and planning belong to Citrus.

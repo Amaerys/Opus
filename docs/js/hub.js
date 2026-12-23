@@ -2,7 +2,9 @@
 //  - status.json  (HUB.md contract v2): the one-line summary, today, next, metrics, pending items and deep links Citrus shows.
 //  - shifts.json  your shifts for the coming weeks and the roster by rota key, so Citrus, Clementine and Calamansi can plan
 //                 around work without parsing rotas themselves. Opus is the only app that owns rota data.
-// Neither file carries pay, contracts, phone numbers or anything about patients.
+//  - overtime.json (2.25) colleagues' overtime days by rota key, for the people app only, so a friend on overtime does not read as
+//                 free. A file of its own: shifts.json, which every app copies, stays without it.
+// No file carries pay, contracts, phone numbers or anything about patients, and nothing of the shift kit.
 import { dayInfo, myDay } from './model.js';
 import { interpretCode } from './rota-parser.js';
 import { keyOf, addDays, startOfDay } from './util.js';
@@ -12,6 +14,9 @@ import * as K from './creds.js';
 import * as N from './nurses.js';
 import * as FM from './field.js';
 import { shiftOn } from './journal-link.js';
+import * as FT from './fieldteam.js';
+import { zoneOf } from './zones.js';
+import { placeKey } from './places.js';
 
 export const SITE_URL = 'https://opus.citrusgrove.dev/';
 export const CONTRACT = 2;
@@ -28,6 +33,7 @@ export function dayOut(s, date) {
   // overtime (field medicine): on a day the rota leaves free it IS the day's work, so every app sees a working day;
   // beside a rota shift it rides along as `overtime`
   const fo = { code: f.code, label: f.shift.out || f.shift.label, type: f.shift.type || '', site: f.shift.site || '', ...(f.shift.hours ? { start: hm(f.shift.hours.start), end: hm(f.shift.hours.end), overnight: !!f.shift.hours.overnight, minutes: f.shift.hours.durationMin || 0 } : {}) };
+  { const zi = zoneOf(f.shift).icon; if (zi) fo.icon = zi; }   // the overtime place's picture ('fort'…), where Opus has one (2.25)
   if (out && (out.kind === 'work' || out.kind === 'leave')) return { ...out, overtime: fo };
   return { date: keyOf(date), kind: 'work', ...fo, ...(({ place, part }) => ({ place, part }))(shiftOn(s, date) || {}), overtime: true, ...(out?.corrected ? { corrected: true } : {}) };
 }
@@ -37,6 +43,7 @@ function rotaDayOut(s, date) {
   const sh = mine.shift, out = { date: keyOf(date), kind: sh.kind, code: mine.code || '' };
   if (sh.kind === 'work') {
     Object.assign(out, { label: sh.label, type: sh.type || '', site: sh.site || '' });
+    { const pk = placeKey(sh); if (pk) out.icon = pk; }   // the picture of the place (places.js key): 'upv', 'hq', 'admin'… (2.25)
     if (sh.hours) Object.assign(out, { start: hm(sh.hours.start), end: hm(sh.hours.end), overnight: !!sh.hours.overnight, minutes: sh.hours.durationMin || 0 });
     if (mine.mci) out.mci = true;
     const team = info.withMe.map(e => fn(e.person.name)).filter(Boolean); if (team.length) out.with = team.slice(0, 8);
@@ -82,9 +89,25 @@ export function buildShifts(s, now = new Date()) {
   }
   const legend = {};
   for (const r of Object.values(s.rotas || {})) if (r.unitKind === 'gp') for (const code of Object.keys(r.legend || {})) { if (legend[code]) continue; const sh = interpretCode(code, r.legend, r.unitKind); if (sh.kind === 'work' && sh.hours) legend[code] = { label: sh.label, site: sh.site || '', type: sh.type || '', start: hm(sh.hours.start), end: hm(sh.hours.end) }; }
+  // months (2.25): what each GP code means in each month of the window, with its place. `legend` above holds one meaning per code for
+  // all months and skips codes without hours, so a month that reuses a code, or an HQ day, read wrong in the other apps.
+  const months = {}, ymOf = (k) => k.slice(0, 7);
+  for (const r of Object.values(s.rotas || {})) { if (r.unitKind !== 'gp') continue; const ym = `${r.year}-${String(r.month).padStart(2, '0')}`; if (ym < ymOf(first) || ym > ymOf(last)) continue;
+    const m = (months[ym] ||= {}); for (const code of Object.keys(r.legend || {})) { const sh = interpretCode(code, r.legend, r.unitKind); if (sh.kind !== 'work') continue; m[code.slice(0, 12)] = { place: placeKey(sh), type: sh.type || '', site: sh.site || '', label: sh.label || '', ...(sh.hours ? { start: hm(sh.hours.start), end: hm(sh.hours.end) } : {}) }; } }
   // knownTo: the last day your own rota covers. A day after it is "rota not loaded", never "off" (it is also simply absent from `days`)
   const known = days.filter(d => d.kind !== 'unknown' && !(d.kind === 'work' && d.overtime === true && !dayInfo(s, new Date(`${d.date}T12:00:00`)).mine)), knownTo = known.length ? known[known.length - 1].date : null;
-  return { app: 'mandarin', contract: CONTRACT, updatedAt: now.toISOString(), knownTo, me: s.me ? { name: s.me.name, key: s.me.id ? `id:${s.me.id}` : `name:${String(s.me.name).toLowerCase()}` } : null, days, roster, legend };
+  return { app: 'mandarin', contract: CONTRACT, updatedAt: now.toISOString(), knownTo, me: s.me ? { name: s.me.name, key: s.me.id ? `id:${s.me.id}` : `name:${String(s.me.name).toLowerCase()}` } : null, days, roster, legend, months };
+}
+/** overtime.json: the overtime days of colleagues on your rota, for the people app. { people: { 'id:123': { '2026-12-24': 'QD' } },
+ *  places: { QD: { name, short, icon, start, end } } }. Only rota keys that shifts.json's roster holds in the same window, only the
+ *  day and the code without its stars: never a name, a phone or anything from the overtime sheet beyond that, and nothing of the kit. */
+export function buildTeamOvertime(s, now = new Date(), shifts = buildShifts(s, now)) {
+  const from = addDays(startOfDay(now), -7), people = {}, places = {};
+  for (let i = 0; i < 50; i++) { const d = addDays(from, i), k = keyOf(d);
+    for (const [key, e] of FT.teamOn(s, d)) { if (!shifts.roster[key]) continue; const code = FM.split(e.code).base.slice(0, 12); if (!code) continue; (people[key] ||= {})[k] = code;
+      if (!places[code]) { const z = zoneOf(e.shift), h = e.shift.hours; places[code] = { name: z.name || code, short: z.short || code, icon: z.icon || '', ...(h ? { start: hm(h.start), end: hm(h.end) } : {}) }; } } }
+  const months = Object.keys(s.fieldTeam || {}).filter(k => /^\d{4}-\d{2}$/.test(k) && s.fieldTeam[k]?.people && Object.keys(s.fieldTeam[k].people).length).sort();
+  return { app: 'mandarin', kind: 'team-overtime', contract: 1, updatedAt: now.toISOString(), from: keyOf(from), to: keyOf(addDays(from, 49)), months, people, places };
 }
 
 /** "D1 Upper Village 08:00–20:00" */

@@ -116,4 +116,27 @@ await t('it survives a backup and a merge, and never leaves in the .ics or in wh
   assert.deepEqual(BK.checkBackup(JSON.parse(JSON.stringify(s2))).state.fieldTeam, s2.fieldTeam); assert.ok('fieldTeam' in ST.RECORD_MAPS);
   const out = JSON.stringify([HUB.dayOut(s2, D(23)), HUB.dayOut(s2, D(21))]); assert.ok(!/Mockley/.test(out)); const ics = ICS.shiftsIcs(s2, D(1), 31, { withTeam: true }).text; assert.ok(ics.includes('Overtime') && !/BL-M|Mockley/.test(ics));
 });
+// ── what the other apps read (hub.js, 2.25)
+await t('overtime.json: colleagues by rota key, the day and the code without its stars, the place of each code, and nothing else', () => {
+  const now = new Date(2026, 11, 20, 10), off = FT.put(s2, { year: 2026, month: 12 }, { 'id:3': { 24: 'ZL-E**' } }, { from: 24, to: 24 });
+  assert.deepEqual(HUB.buildTeamOvertime(off, now).people, {}, 'a colleague with no day on the roster in these weeks is not in shifts.json, so not here either');
+  const gp4 = { ...gp2, people: gp2.people.map(p => (p.id === '3' ? { ...p, days: days(d => (d % 2 ? 'D1' : '')) } : p)) }, s3 = { ...off, rotas: { [gp.id]: gp4 } }, ot = HUB.buildTeamOvertime(s3, now);
+  assert.deepEqual(ot.people, { 'id:3': { '2026-12-21': 'BL-M', '2026-12-23': 'QD', '2026-12-24': 'ZL-E' } }); assert.deepEqual(ot.months, ['2026-12']); assert.deepEqual([ot.kind, ot.contract, ot.from, ot.to], ['team-overtime', 1, '2026-12-13', '2027-01-31']);
+  assert.deepEqual(ot.places.QD, { name: 'Alhessn', short: 'Hessn', icon: 'fort', start: '08:00', end: '20:00' }); assert.deepEqual(Object.keys(ot.places).sort(), ['BL-M', 'QD', 'ZL-E']); assert.equal(ot.places['ZL-E'].end, '02:00');
+  assert.ok(!/Mockley|Stranger|500000000|mobile|phone/.test(JSON.stringify(ot)), 'no name and no number');
+  assert.ok(Object.keys(ot.people).every(k => HUB.buildShifts(s3, now).roster[k]), 'only keys the roster holds');
+  const gone = { ...s3, rotas: { [gp.id]: gp } }; assert.deepEqual(HUB.buildTeamOvertime(gone, now).people, {}, 'someone no longer on a rota you hold is left out');
+  const unknown = FT.put(s3, { year: 2026, month: 12 }, { 'id:3': { 25: 'XX' } }, { from: 25, to: 25 }); assert.deepEqual(HUB.buildTeamOvertime(unknown, now).places.XX, { name: 'XX', short: 'XX', icon: '' }, 'a code with no hours has no start or end');
+  assert.deepEqual(HUB.buildTeamOvertime(base, now).months, []); assert.deepEqual(HUB.buildTeamOvertime({ ...s2, fieldTeam: {} }, now).people, {});
+  assert.ok(!/BL-M/.test(JSON.stringify(HUB.buildShifts(s3, now))), 'shifts.json still carries no colleague\'s overtime');
+});
+await t('shifts.json: each month\'s GP codes with their place, and the picture of your own day', () => {
+  const hq = { code: 'H1', desc: 'SABIC Head Quarter', hours: null, raw: 'SABIC Head Quarter' }, gp3 = { ...gp, legend: { ...gp.legend, H1: hq, AL: { code: 'AL', desc: 'Annual Leave' } } }, jan = { ...gp3, id: 'gp-2027-01', year: 2027, month: 1, legend: { D1: { ...dayRow, desc: 'Lower Village', raw: 'Lower Village' } } };
+  const s = { ...withOt, rotas: { [gp3.id]: gp3, [jan.id]: jan } }, now = new Date(2026, 11, 20, 10), sh = HUB.buildShifts(s, now);
+  assert.deepEqual(Object.keys(sh.months).sort(), ['2026-12', '2027-01']); assert.deepEqual(sh.months['2026-12'].D1, { place: 'upv', type: 'D', site: 'Upper Village', label: sh.months['2026-12'].D1.label, start: '09:00', end: '21:00' });
+  assert.equal(sh.months['2027-01'].D1.place, 'lpv', 'a code that moved to another place in the next month reads right'); assert.ok(!('AL' in sh.months['2026-12']), 'work codes only');
+  assert.equal(sh.months['2026-12'].H1.place, 'hq'); assert.ok(!('start' in sh.months['2026-12'].H1), 'a code without hours is there, without a start');
+  const day = (k) => sh.days.find(d => d.date === k); assert.equal(day('2026-12-22').icon, 'upv'); assert.equal(day('2026-12-23').icon, 'fort');
+  const both = HUB.dayOut(FM.set(base, '2026-12-21', 'QD'), D(21)); assert.equal(both.icon, 'upv'); assert.equal(both.overtime.icon, 'fort');
+});
 console.log(fails ? `${fails} FAILED` : 'field: all passed'); process.exit(fails ? 1 : 0);

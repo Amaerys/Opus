@@ -18,6 +18,8 @@ import * as ML from './monthlook.js';
 import { nurseDate, showNurseDay, renderNurses, cellSheet, steadySheet, stCls, UNIT_LABELS, keyName, hoursShort, shiftLine } from './people-ui.js';
 
 let ctx = null, month = null, unit = '', query = '', zoom = false, sel = null, at = { id: '', left: null, top: 0 };
+// the schedule you picked (GP, FSED…) and Big cells stay after a refresh, on this device
+try { const v = JSON.parse(localStorage.getItem('mandarin.rosterView')) || {}; if (typeof v.unit === 'string') unit = v.unit; zoom = !!v.zoom; } catch {}
 export function initRoster(c) { ctx = c; }
 // Nurses live in Team since 2.14: who is posted where on one day (the board), or their whole month in the grid
 let nurseDay = true, asked = false, keyOpen = false;
@@ -41,6 +43,7 @@ export function renderRoster() {
     const near = [...rotas].sort((a, b) => Math.abs((a.year * 12 + a.month) - (y * 12 + mo)) - Math.abs((b.year * 12 + b.month) - (y * 12 + mo)))[0];
     return [nav, h('div', { class: 'card empty' }, h('div', {}, `No schedule loaded for ${MONTHS[mo - 1]} ${y}`), h('div', { class: 'row wrap', style: { justifyContent: 'center', marginTop: '10px' } }, h('button', { class: 'btn', onClick: () => goTo(new Date(near.year, near.month - 1, 1)) }, `Go to ${MONTHS[near.month - 1]} ${near.year}`), ctx.importButton('Import schedules')))];
   }
+  try { localStorage.setItem('mandarin.rosterView', JSON.stringify({ unit: unit === 'nurse' ? '' : unit, zoom })); } catch {}
   const r = ofMonth.find(x => x.unitKind === unit) || ofMonth.find(x => x.unitKind === 'gp') || ofMonth[0];
   const seg = r.unitKind === 'nurse' ? h('div', { class: 'seg', role: 'group', 'aria-label': 'Nurses' }, [[true, 'One day'], [false, 'Whole month']].map(([v, l]) => h('button', { class: nurseDay === v ? 'active' : '', 'aria-pressed': String(nurseDay === v), onClick: () => { nurseDay = v; sel = null; if (v) showNurseDay(month); ctx.render(); } }, l))) : null;
   // no nurse schedule this month: a quiet way to add one; said out loud only when you came here for the nurses
