@@ -200,7 +200,7 @@ nav.tabs button.active { color: var(--orange); }
   nav.tabs button { flex: 0 0 auto; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; width: 100%; }
   nav.tabs button.active { background: var(--orange-soft); }
   nav.tabs button svg { width: 20px; height: 20px; }
-  nav.tabs::before { content: "Opus"; position: absolute; top: 26px; left: 24px; font-weight: 800; font-size: 18px; letter-spacing: -.02em; color: var(--text); }
+  .rail-brand { content: "Opus"; position: absolute; top: 26px; left: 24px; font-weight: 800; font-size: 18px; letter-spacing: -.02em; color: var(--text); }
   nav.tabs::after { content: "1–6 tabs · / search · r sync · ? all shortcuts"; position: absolute; bottom: 18px; left: 24px; right: 12px; color: var(--dim); font-size: 11.5px; line-height: 1.4; }
   .topbar .brand { display: none; }
   .sheet { border-radius: 20px; max-width: 640px; margin-bottom: 4vh; }
@@ -1467,7 +1467,7 @@ nav.tabs button.active::after { content: ""; position: absolute; bottom: 3px; le
 :root:not([data-theme="light"]) .chip.N, :root:not([data-theme="light"]) .cal .day .code.N, :root:not([data-theme="light"]) .item .avatar.spec { color: #a3adff; }
 /* the wheel beside the name in the desktop rail too */
 @media (min-width: 900px) {
-  nav.tabs::before { padding-left: 33px; line-height: 24px; background: no-repeat left center / 23px 23px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14.5' fill='%23ff7a1a'/%3E%3Ccircle cx='16' cy='16' r='11.5' fill='%23ffd9b8'/%3E%3Cpath d='M16 16L25.96 21.75A11.5 11.5 0 0 1 16 27.5Z' fill='%23c74e00'/%3E%3Cpath d='M16 16V4.5M16 16L25.96 10.25M16 16L25.96 21.75M16 16V27.5M16 16L6.04 21.75M16 16L6.04 10.25' stroke='%23ff7a1a' stroke-width='1.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23e0600a'/%3E%3C/svg%3E"); }
+  .rail-brand { padding-left: 33px; line-height: 24px; background: no-repeat left center / 23px 23px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14.5' fill='%23ff7a1a'/%3E%3Ccircle cx='16' cy='16' r='11.5' fill='%23ffd9b8'/%3E%3Cpath d='M16 16L25.96 21.75A11.5 11.5 0 0 1 16 27.5Z' fill='%23c74e00'/%3E%3Cpath d='M16 16V4.5M16 16L25.96 10.25M16 16L25.96 21.75M16 16V27.5M16 16L6.04 21.75M16 16L6.04 10.25' stroke='%23ff7a1a' stroke-width='1.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23e0600a'/%3E%3C/svg%3E"); }
 }
 
 /* ════════════════════════════════════════ iPhone (Safari and the home-screen app) */
@@ -1574,7 +1574,7 @@ nav.tabs button.active::after { content: ""; position: absolute; bottom: 3px; le
 @keyframes g-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .topbar:has(.sync.busy) .brand .mark.grid .g-today { animation: none; } }
 :root:not([data-ui="paper"]) .mark.grid .g-frame { fill: #2a2d33; stroke: #8a919c; } :root:not([data-ui="paper"]) .mark.grid .g-cells rect { fill: #5b616b; }
-@media (min-width: 900px) { nav.tabs::before { background-image: url("../icons/icon.svg"); border-radius: 6px; } }
+@media (min-width: 900px) { .rail-brand { background-image: url("../icons/icon.svg"); border-radius: 6px; } }
 /* the peel, refitted (signature 25/11/2026): a symmetrical rind strip drawn to the title's own width, silver-grey at the tips and
    orange at the heart for Opus, with a pale pith line; it scales with the type */
 .view > h1:not(.sr-only) { display: inline-block; position: relative; padding-bottom: clamp(10px, .32em, 15px); margin-bottom: 6px; }
@@ -2192,3 +2192,14 @@ body:has(.sheet-bg) .update-bar { display: none; }
 .update-bar { left: 12px; right: 12px; transform: none; width: fit-content; max-width: none; margin-inline: auto; }
 .update-bar > span { flex: 1 1 auto; min-width: 0; } .update-bar > .btn { flex: none; }
 .cal-month { white-space: nowrap; }
+
+/* the same brand at the side on a wide screen: the rules above, once written for a drawn-in name, now style a real one */
+.rail-brand { display: none; }
+@media (min-width: 900px) { .rail-brand.rail-brand.rail-brand { position: fixed; z-index: 31; display: flex; align-items: center; gap: 10px; padding: 0; background: none; } .rail-brand .mark { width: 24px; height: 22px; flex: none; overflow: visible; } }
+
+/* The moving logo (js/logoplay.js) and the way home: two buttons in the brand. Each is 44px high to press, and the bar stays as high as it was. */
+button[data-lp][data-lp][data-lp][data-lp] { all: unset; position: relative; display: inline-flex; align-items: center; flex: none; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+button[data-lp][data-lp][data-lp]::after { content: ""; position: absolute; inset: auto; top: 50%; left: -5px; right: -7px; height: 44px; transform: translateY(-50%); }
+button[data-lp="logo"][data-lp][data-lp]::after { left: -12px; right: -4px; }
+button[data-lp][data-lp][data-lp][data-lp]:focus-visible { outline: 2px solid var(--lp-ring, currentColor); outline-offset: 4px; border-radius: 6px; }
+html[data-lp-on] [data-lp="logo"] svg { opacity: 0 !important; }
