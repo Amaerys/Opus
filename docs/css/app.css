@@ -2151,3 +2151,5 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root[data-skin="v3"][data-ui="paper"] .fold-btn i { display: block; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-left: 2px solid var(--dim); border-top: 2px solid var(--dim); transform: rotate(45deg); opacity: .55; transition: transform .15s; }
 :root[data-skin="v3"][data-ui="paper"] .card.folded > .fold-btn i { transform: rotate(225deg); top: 6px; }
 :root[data-skin="v3"][data-ui="paper"] .fold-btn:hover i { opacity: 1; }
+/* the button at the top (quiet.js, showTop): signed out, a pill with the word stands where the round arrow was. The same in every Citrus app */
+#btnReconnect { min-height: 44px; padding: 0 14px; font-size: 14px; flex: none; white-space: nowrap; } #btnReconnect[hidden], #btnRefresh[hidden] { display: none; } #btnReconnect:disabled { opacity: .75; }

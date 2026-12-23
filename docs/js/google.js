@@ -1,9 +1,8 @@
 // Google for Opus: sign-in (Google Identity Services token client), Calendar and Drive.
 // One Cloud project / web client for all the apps (Yuzu, Mephisto, Orange, Sinus…), no backend, no secret.
 //
-// Sign-in: the first connect shows Google's consent window. Afterwards a renewal (`prompt: ''`) goes through without a
-// screen, but phones only let Google's window open inside a tap — so renewals happen on the next tap anywhere in the
-// app (see renewOnTap), never from a timer. The one-hour token lives in localStorage on this device only.
+// Sign-in: quiet.js, the same file in every Citrus app. One sign-in counts for all of them; the one-hour token lives in localStorage on
+// this device only, the lasting part never reaches a page.
 //
 // Drive layout (HUB.md): My Apps/Rotas/ (Opus owns these files) · My Apps/hub/mandarin/{state,status,shifts}.json ·
 // My Apps/hub/mandarin/backups/state-YYYY-MM-DD.json. Opus only READS other apps' files (citrus state for the one-time
@@ -19,7 +18,7 @@
 //  - duplicates (a create whose answer was lost) are healed: newest wins, the rest go to the trash
 //  - retries with jittered backoff for dropped connections (~25 s), rate limits and 5xx; offline fails fast
 
-import { quietToken, quietBusy, quietReset, keepFresh } from './quiet.js';
+import { quietToken, keepFresh, tapSignIn, signInReturn, signOutShared, showTop } from './quiet.js';
 import { split, join, isPart } from './cloudparts.js';
 import { salvageJSON } from './store.js';
 
@@ -41,11 +40,6 @@ export const auth = { needsSignIn: false, lastError: '', lastEvent: '' };
 // ════════════════════════════════════════ token & sign-in
 let token = loadToken();
 let clientId = '';
-let tokenClient = null;
-let pending = null;            // {resolve, reject} of the request in flight
-let closeGrace = null;         // after a "window closed", how long a late token is still awaited
-const lateListeners = new Set();   // told when a token arrives with nothing waiting for it
-export function onLateToken(fn) { lateListeners.add(fn); return () => lateListeners.delete(fn); }
 const authListeners = new Set();
 
 function loadToken() { try { return JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch { return null; } }
@@ -61,143 +55,52 @@ export function wasSignedIn() { return !!(token?.email); }
 export function accountEmail() { return token?.email || ''; }
 export function tokenMinutesLeft() { return token?.exp ? Math.max(0, Math.round((token.exp - Date.now()) / 60000)) : 0; }
 
-let gisLoading = null;
-function loadGis() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  if (gisLoading) return gisLoading;
-  gisLoading = new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-    // a blocker or a hotel's sign-in page can answer with something that is not Google's script: say so, do not crash on window.google later (2.24)
-    s.onload = () => { if (window.google?.accounts?.oauth2) res(); else { gisLoading = null; s.remove(); rej(new GoogleError('Google sign-in did not load. Are you online?', { retryable: true, network: true })); } }; s.onerror = () => { gisLoading = null; rej(new GoogleError('Google sign-in did not load. Are you online?', { retryable: true, network: true })); };
-    document.head.append(s);
-  });
-  return gisLoading;
+// ──────────── signing in: quiet.js does it, the same in every Citrus app (its first lines say how). This part only keeps the key.
+// The return address (this app's own, with the slash) must be listed under "Authorized redirect URIs" of the shared OAuth client.
+export { showTop };
+export async function init(id) { clientId = id || ''; return !!clientId; }
+export const ready = () => !!clientId;
+const say = () => { for (const fn of authListeners) fn(isSignedIn()); };
+async function take(key) {
+  auth.needsSignIn = false; auth.lastError = '';
+  saveToken({ access_token: key.access_token, exp: key.exp, own: !!key.own, ...(key.email ? { email: key.email } : {}) });
+  if (!token.email) { try { const u = await userInfo(); if (token) saveToken({ email: u.email || '' }); } catch {} }
 }
-
-/** Prepare sign-in: load Google's script and the token client now, so a later tap can open the window at once. */
-export async function init(id) {
-  clientId = id; if (!clientId) return false;
-  if (redirectMode()) { loadGis().then(() => setupClient()).catch(() => {}); return true; }   // the popup isn't used here
-  await loadGis();
-  setupClient();
-  return true;
-}
-function setupClient() {
-  tokenClient = window.google.accounts.oauth2.initTokenClient({
-    client_id: clientId, scope: SCOPES, include_granted_scopes: true,
-    callback: async (r) => {
-      // a token is kept even when Google reported the window "closed" first (it can, on phones and installed apps: the
-      // window's closing is seen before its answer arrives). Dropping it here was the sign-in loop of 18/11/2026.
-      const p = pending; pending = null; clearTimeout(closeGrace);
-      auth.lastEvent = r.error ? `error: ${r.error}` : 'token';
-      if (r.access_token) {
-        const drive = window.google?.accounts?.oauth2?.hasGrantedAllScopes ? window.google.accounts.oauth2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/drive') : true;
-        if (!drive) { auth.lastError = 'Drive was not allowed'; const e = new GoogleError('Google signed you in but did not allow Drive. Sign in again and tick the box for Google Drive.', { auth: true }); return p ? p.reject(e) : (auth.needsSignIn = true, authListeners.forEach(fn => fn(false))); }
-      }
-      if (!p && !r.access_token) return;
-      if (r.error) { auth.lastError = r.error_description || r.error; return p.reject(new GoogleError(/interaction|login_required|consent/.test(r.error) ? 'Google needs you to sign in again.' : `Google sign-in: ${auth.lastError}`, { status: 401, auth: true })); }
-      saveToken({ access_token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 });
-      auth.needsSignIn = false; auth.lastError = '';
-      if (!token.email) { try { const u = await userInfo(); saveToken({ email: u.email || '' }); } catch {} }
-      if (p) p.resolve(token); else for (const fn of lateListeners) try { fn(token); } catch {}
-    },
-    error_callback: (e) => {
-      auth.lastEvent = `window: ${e?.type || 'error'}`;
-      if (!pending) return;
-      // "closed" can come before the answer: wait a little for the token before giving up (no second window is opened)
-      if (e?.type === 'popup_closed') { const p = pending; clearTimeout(closeGrace); closeGrace = setTimeout(() => { if (pending === p) { pending = null; preferRedirect(); p.reject(new GoogleError('Google\'s window lost its answer. Tap Sign in once more: this time Google opens in the same window and comes back here.', { auth: true })); } }, 8000); return; }
-      const p = pending; pending = null;
-      p.reject(new GoogleError(e?.type === 'popup_closed' ? 'Sign-in window closed.' : e?.type === 'popup_failed_to_open' ? 'The browser blocked Google\'s window — tap again.' : `Google sign-in: ${e?.message || e?.type || 'failed'}`, { auth: true }));
-    },
-  });
-  return true;
-}
-
-// ──────────── sign-in by going to Google and back (no popup)
-// An app installed on the home screen (Android especially) often never receives the popup's answer: the window closes,
-// the token is lost, and the owner signs in again and again (18/11/2026, twice). So installed apps — and any device
-// where the popup failed once — send the whole page to Google and read the token from the address Google sends back to.
-// The return address (this page, e.g. https://opus.citrusgrove.dev/) must be listed under "Authorized
-// redirect URIs" of the shared OAuth client.
-const MODE_KEY = 'mandarin.google.mode';      // 'redirect' after a popup failed on this device
-const BACK_KEY = 'mandarin.google.back';      // {state, hash, at} while away at Google
-export const returnAddress = () => location.origin + location.pathname.replace(/index\.html$/, '');
-const installed = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true; } catch { return false; } };
-// Opus: the same-window sign-in is used only after Google's window lost its answer once on this device (the return address
-// must be listed in the OAuth client first; an installed app does not switch by itself, so a missing entry can't lock anyone out)
-export function redirectMode() { try { if (localStorage.getItem(MODE_KEY) === 'redirect') return true; } catch {} return false; }
-export const isInstalled = installed;
-function preferRedirect() { try { localStorage.setItem(MODE_KEY, 'redirect'); } catch {} }
-
-/** Leave for Google's sign-in page; the app opens again with the token in the address. */
-export function signInRedirect({ renew = false } = {}) {
-  if (!clientId) throw new GoogleError('Add the Google client ID in Settings first.', { auth: true });
-  const state = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
-  try { localStorage.setItem(BACK_KEY, JSON.stringify({ state, hash: location.hash, at: Date.now() })); } catch {}
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: returnAddress(), response_type: 'token', scope: SCOPES, include_granted_scopes: 'true', state });
-  if (!renew) q.set('prompt', 'consent');
-  if (token?.email) q.set('login_hint', token.email);
-  auth.lastEvent = 'redirect: away';
-  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
-  return new Promise(() => {});   // the page is leaving
-}
-
-/** On start-up: if Google just sent us back, keep the token and tidy the address. → null | {ok:true} | {ok:false, message} */
+/** At the start, called before the address is read (it wipes Google's answer from it at once). → null | { ok: true } | { ok: false, message } */
 export async function takeRedirect() {
-  const h = location.hash || '';
-  if (!/[#&](access_token|error)=/.test(h)) return null;
-  const r = Object.fromEntries(new URLSearchParams(h.slice(1)));
-  let back = null; try { back = JSON.parse(localStorage.getItem(BACK_KEY) || 'null'); localStorage.removeItem(BACK_KEY); } catch {}
-  history.replaceState(null, '', location.pathname + location.search + (back?.hash && !/access_token|error=/.test(back.hash) ? back.hash : '#more'));
-  if (!back || back.state !== r.state) { auth.lastEvent = 'redirect: state mismatch'; return { ok: false, message: 'That Google answer was not for this sign-in. Tap Sign in again.' }; }
-  if (r.error) { auth.lastEvent = `redirect: ${r.error}`; auth.lastError = r.error; return { ok: false, message: r.error === 'access_denied' ? 'Google sign-in was cancelled.' : `Google sign-in: ${r.error}` }; }
-  if (!String(r.scope || '').split(/\s+/).includes('https://www.googleapis.com/auth/drive')) { auth.lastEvent = 'redirect: no drive'; auth.lastError = 'Drive was not allowed'; return { ok: false, message: 'Google signed you in but did not allow Drive. Sign in again and tick the box for Google Drive.' }; }
-  saveToken({ access_token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 });
-  auth.needsSignIn = false; auth.lastError = ''; auth.lastEvent = 'redirect: token';
-  if (!token.email) { try { const u = await userInfo(); saveToken({ email: u.email || '' }); } catch {} }
-  return { ok: true };
+  const back = await signInReturn({ email: token?.email || '' }); if (!back) return null;
+  auth.lastEvent = back.ok ? 'back from Google: signed in' : `back from Google: ${back.message}`; if (!back.ok) auth.lastError = back.message; else await take(back.key);
+  return { ok: back.ok, message: back.message };
 }
-
-/** The token client is ready (Google's script loaded at start-up): a tap can open the window at once, inside the tap. */
-export const ready = () => !!tokenClient || (redirectMode() && !!clientId);
-/** Get a token. Must run inside a tap on phones. `renew`: the account already agreed, so no consent screen. */
-export function signIn({ renew = false } = {}) {
-  if (redirectMode() && clientId) return signInRedirect({ renew });
-  if (pending) return pending.promise;
-  if (!tokenClient) return Promise.reject(new GoogleError(clientId ? 'Google sign-in is still loading — tap again.' : 'Add the Google client ID in Settings first.', { auth: true }));
-  let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; });
-  pending = { resolve, reject, promise };
-  const timer = setTimeout(() => { if (pending?.promise === promise) { pending = null; reject(new GoogleError('Sign-in took too long — tap again.', { auth: true })); } }, renew ? 20000 : 180000);
-  promise.finally(() => clearTimeout(timer)).catch(() => {});
-  tokenClient.requestAccessToken({ prompt: renew ? '' : 'consent', ...(token?.email ? { hint: token.email } : {}) });   // synchronous: keeps the tap's permission to open a window
-  return promise;
+/** From a tap: signed in at once when another app is, or the page goes to Google and comes back. Throws with one plain sentence. */
+export async function signIn() {
+  try { await take(await tapSignIn({ clientId, scope: SCOPES, hint: token?.email || '' })); auth.lastEvent = 'tap: signed in'; }
+  catch (e) { auth.lastEvent = `tap: ${e.message}`; auth.lastError = e.message; throw e instanceof GoogleError ? e : new GoogleError(e.message, { auth: true }); }
 }
-
-/** The next hour's key without a tap (quiet.js). → true when signed in afterwards. */
+/** The next hour's key without a tap. → true when signed in afterwards. */
 export async function renewQuietly({ early = false } = {}) {
   if (isSignedIn() && !early) return true;
   if (!wasSignedIn() || !clientId) return false;
-  const r = await quietToken({ clientId, scope: SCOPES, hint: token?.email || '' }); if (!r || !token) return isSignedIn();
-  auth.needsSignIn = false; auth.lastError = ''; auth.lastEvent = 'quiet: token'; saveToken(r);
-  return true;
+  const run = quietToken({ clientId, scope: SCOPES, hint: token?.email || '' }), was = isSignedIn(); if (!was) say();
+  const key = await run; if (key && token) { auth.lastEvent = 'by itself: signed in'; await take(key); return true; }
+  if (!isSignedIn()) { if (wasSignedIn()) auth.needsSignIn = true; say(); }
+  return isSignedIn();
 }
 export function stayFresh(onRenewed) { keepFresh({ minutesLeft: () => wasSignedIn() ? tokenMinutesLeft() : 60, renew: () => { const was = isSignedIn(); renewQuietly({ early: true }).then(ok => { if (ok && !was) onRenewed?.(); }); } }); }
-
-/** The token expires after an hour. The next tap anywhere renews it (no screen), so syncs keep working on phones. */
+/** A tap anywhere after the hour: try once more by itself. Google's own screen only opens from Sign in. */
 let tapHooked = false;
 export function renewOnTap(onRenewed) {
   if (tapHooked) return; tapHooked = true;
-  document.addEventListener('pointerdown', () => {
-    if (isSignedIn() || !wasSignedIn() || !tokenClient || pending || quietBusy() || navigator.onLine === false) return;
-    if (redirectMode()) { if (!auth.needsSignIn) { auth.needsSignIn = true; setTimeout(() => { for (const fn of authListeners) fn(false); }, 400); } return; }   // leaving the page needs a deliberate tap on Reconnect. Said once and after the tap: a redraw between press and release swallowed every mouse click
-    signIn({ renew: true }).then(() => onRenewed?.()).catch(() => { auth.needsSignIn = true; for (const fn of authListeners) fn(false); });
-  }, { capture: true });
+  document.addEventListener('pointerup', () => { if (!isSignedIn() && wasSignedIn() && !auth.needsSignIn) setTimeout(() => renewQuietly().then(ok => { if (ok) onRenewed?.(); }), 400); }, { capture: true });   // after the tap: a redraw between press and release swallows a click
 }
+// signed in or out in another window of this app: this one follows
+globalThis.addEventListener?.('storage', (e) => { if (e.key !== TOKEN_KEY) return; token = loadToken(); if (isSignedIn()) auth.needsSignIn = false; say(); });
 
+/** Ends the sign-in here and in every Citrus app that shares it. → true when it was a shared one */
 export function signOut() {
-  if (token?.access_token && window.google?.accounts?.oauth2) try { window.google.accounts.oauth2.revoke(token.access_token, () => {}); } catch {}
+  const all = signOutShared(token);
   saveToken(null); auth.needsSignIn = false; ids = {}; persistIds(); verified.clear();
+  return all;
 }
 
 // ════════════════════════════════════════ requests

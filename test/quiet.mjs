@@ -14,11 +14,11 @@ console.log('Google says yes');
   check(t.asked() === 1 && t.last().get('prompt') === 'none' && t.last().get('login_hint') === 'someone@example.com', 'asked once, with no screen, for the same account');
   check(k?.access_token === 'fresh' && k.email === 'someone@example.com', 'the new key is kept, and whose it is'); check(t.api() > 0, 'and used: it syncs by itself');
   check(await t.p.locator('iframe').count() === 0, 'the hidden frame is gone'); check(!/#access_token/.test(t.p.url()), 'nothing in the address');
-  check(!(await t.p.getByRole('button', { name: 'Reconnect' }).filter({ visible: true }).count()), 'nothing asks for a tap');
+  check(!(await t.p.getByRole('button', { name: 'Sign in' }).filter({ visible: true }).count()), 'nothing asks for a tap');
   await t.p.clock.runFor(57 * 60000); await sleep(600); check(t.asked() === 2, 'five minutes before the key ends it fetches the next one'); check(!t.errors.length, `no page errors ${t.errors.slice(0, 2).join(' | ')}`); await t.ctx.close(); }
 console.log('Google says no');
 { const t = await start(q => new URLSearchParams({ error: 'interaction_required', state: q.get('state') })), k = await t.key();
-  check(k?.access_token === 'old', 'the old key stays as it was'); check(await t.p.getByRole('button', { name: 'Reconnect' }).filter({ visible: true }).count() > 0, 'the app asks for a tap, as before');
+  check(k?.access_token === 'old', 'the old key stays as it was'); check(await t.p.getByRole('button', { name: 'Sign in' }).filter({ visible: true }).count() > 0, 'the app asks for a tap, as before');
   await t.p.clock.runFor(5 * 60000); await sleep(300); check(t.asked() === 1, 'and does not keep asking Google'); check(!t.errors.length, `no page errors ${t.errors.slice(0, 2).join(' | ')}`); await t.ctx.close(); }
 console.log('an answer to somebody else’s question');
 { const t = await start(q => new URLSearchParams({ access_token: 'evil', expires_in: '3599', state: 'x', scope: q.get('scope') })); check((await t.key())?.access_token === 'old', 'is refused'); await t.ctx.close(); }
