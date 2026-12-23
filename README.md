@@ -22,6 +22,8 @@ One Google Drive tree for every app (see `HUB.md` in Citrus). Mandarin writes on
 | `swaps.json` | the people app | the shifts you and a colleague took for each other: the day, which way round (`swap`, `gave`, `got`), the colleague's rota key and name. No note, no shift code, no count. Written only once you have one |
 | `backups/state-YYYY-MM-DD.json` | you | one copy a day, newest 14 |
 
+**From Citrus (hand-over contract 1):** Opus takes `shift-note` items (`text`, `mood` 1 to 5) addressed to `mandarin` from `hub/citrus/outbox.json`, or by link `?do=take&from=citrus#item=<base64url>`. From the file a note is saved without asking, once (record id `cx-<item id>`); by link alone it is shown and waits for a tap. The outcome goes back in `status.json › extra.outbox` (`accepts`, `taken`), never the words. `?do=open&id=cx-<id>` opens that shift's note.
+
 Rota files live in `My Apps/Rotas/` (Mandarin imports, names and uploads them). Mandarin **reads** only: `hub/citrus/state.json` (once, to bring the work over; and for read-only contact cards until Clementine exists), `hub/citrus/plan.json` (blocks for the dial), `hub/claude/status.json` (proposals: posting, swap, nurse). Contact cards belong to Clementine; goals and planning belong to Citrus.
 
 Deep links: `…/Mandarin/?from=citrus&do=today|calendar|nurses|team|month|career|log|leave|pay|licences`. Shared `.xlsx` files from WhatsApp arrive through the Web Share Target; a shared posting message opens Paste postings.

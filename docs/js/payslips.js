@@ -37,7 +37,8 @@ export function jobForMonth(s, month) {
   const covers = (j) => (!j.start || j.start <= last) && !((j.left || (j.status !== 'current' ? j.end : '')) && (j.left || j.end) < first);
   return jobList(s).find(j => j.status === 'current' && j.start && covers(j)) || jobList(s).find(j => j.start && covers(j)) || (!jobList(s).some(j => j.start) ? currentJob(s) : null);
 }
-export function checkSlip(s, slip) {
+export function checkSlip(s, raw) {
+  const n = (v) => +v || 0, slip = { ...raw, basic: n(raw.basic), housing: n(raw.housing), transport: n(raw.transport), other: n(raw.other), overtime: n(raw.overtime) };   // a slip from an older backup may lack a field: never NaN
   const job = jobForMonth(s, slip.month), gross = Math.round((slip.basic + slip.housing + slip.transport + slip.other + slip.overtime) * 100) / 100, lines = [];
   const [y, m] = slip.month.split('-').map(Number);
   let otExpected = null, otHours = 0;
@@ -48,7 +49,7 @@ export function checkSlip(s, slip) {
     if (fixed && paidFixed && paidFixed < fixed - 1) lines.push({ level: 'warn', msg: `Fixed pay ${paidFixed} is below the contract package of ${fixed}` });
   }
   const expectNet = Math.round((gross - (slip.deductions || 0)) * 100) / 100;
-  if (slip.net && gross && Math.abs(slip.net - expectNet) > 1) lines.push({ level: slip.net < expectNet ? 'warn' : 'info', msg: `Net ${slip.net} ${slip.net < expectNet ? 'is' : 'is more than'} ${Math.abs(Math.round(expectNet - slip.net))} ${slip.net < expectNet ? 'less than' : ''} gross minus deductions (${expectNet})`.replace('  ', ' ') });
+  if (slip.net && gross && Math.abs(slip.net - expectNet) > 1) lines.push({ level: slip.net < expectNet ? 'warn' : 'info', msg: `Net ${slip.net} is ${Math.abs(Math.round(expectNet - slip.net))} ${slip.net < expectNet ? 'less' : 'more'} than gross minus deductions (${expectNet})` });
   if (otExpected && otHours >= 1) {
     if (!slip.overtime) lines.push({ level: 'warn', msg: `The rota has ${otHours}h of overtime for this month (≈ ${otExpected}) but no overtime was paid` });
     else if (slip.overtime < otExpected * 0.9) lines.push({ level: 'info', msg: `Overtime paid ${slip.overtime}; the rota suggests ≈ ${otExpected} for ${otHours}h (often paid a month later)` });

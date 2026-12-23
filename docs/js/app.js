@@ -37,6 +37,8 @@ import * as IN from './inbox.js';
 import * as T from './team.js';
 import * as SL from './shiftlog.js';
 import * as SW from './swaplog.js';
+import * as OB from './outbox.js';
+import * as OBU from './outbox-ui.js';
 import * as FM from './field.js';
 import * as FT from './fieldteam.js';
 import * as KU from './kit-ui.js';
@@ -53,7 +55,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.28.0';
+export const VERSION = '2.29.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -151,7 +153,7 @@ async function boot() {
   window.addEventListener('online', () => { rt.online = true; renderSync(); flushOutbox().then(render).catch(() => {}); });
   window.addEventListener('offline', () => { rt.online = false; renderSync(); });
   const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet, family, solo, menuSheet, personMenu, dayMenu };
-  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); PHO.initPhoto({ ...sub, fieldCodes: () => FM.guide(S()).map(g => g.code), zoneName: (c) => zoneFull(FM.shiftOf(c, S())) || c, codeText: (c, base) => { const n = shiftName(c, interpretCode(c, base?.legend || {}, base?.unitKind || 'gp')); return n || c; } }); DU.initDaily(sub); WN.initWorkNotes(sub); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard, workNotesCard: () => WN.card({ owner: family() }) }); TV.initTeam({ ...sub, personKeyOf, importButton });
+  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); PHO.initPhoto({ ...sub, fieldCodes: () => FM.guide(S()).map(g => g.code), zoneName: (c) => zoneFull(FM.shiftOf(c, S())) || c, codeText: (c, base) => { const n = shiftName(c, interpretCode(c, base?.legend || {}, base?.unitKind || 'gp')); return n || c; } }); DU.initDaily(sub); WN.initWorkNotes(sub); OBU.initOutbox({ ...sub, logSheet: (k) => DU.logSheet(k), shiftLabel: (k) => { const d = fromKey(k), md = myDay(S(), d), e = md.today || md.noHours || md.field; return `${fmtDateShort(d)}${e ? ` · ${md.er || md.noHours ? shiftName(e.code, e.shift) : zoneOf(e.shift).name || 'Overtime'}` : ''}`; } }); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard, workNotesCard: () => WN.card({ owner: family() }) }); TV.initTeam({ ...sub, personKeyOf, importButton });
   initRoster({ ...sub, personKeyOf, importButton, cover: swapHelper });
   PU.initPeople({ ...sub, apps: () => ({}), personKeyOf, shiftChip, importButton, inbox: () => inboxItems(), acceptInbox, dismissInbox: (p) => store.update(s => IN.dismiss(s, p.ref)), cardUrl: () => DIR.source() === 'clementine' ? CLEMENTINE_URL : `${CITRUS_URL}#social` });
   KU.initKit(sub);
@@ -242,6 +244,10 @@ function handleIncoming() {
     if (from === 'citrus') { rt.fromCitrus = true; try { sessionStorage.setItem('mandarin.fromCitrus', '1'); } catch {} }
     else { try { if (sessionStorage.getItem('mandarin.fromCitrus')) rt.fromCitrus = true; } catch {} }   // kept over a reload (T5-19)
     if (q.get('shared') === '1') rt.sharedPending = true;
+    // ?do=take&from=citrus#item=…: one thing typed in Citrus, by link. The address is wiped first; it is saved without asking only
+    // when the same id stands in Citrus's own file, else it is shown and waits for a tap (anyone can write such a link).
+    if (action === 'take') { const item = OB.fromHash(location.hash); history.replaceState(null, '', location.pathname + '#today'); rt.handled = true; go('today'); setTimeout(() => takeFromCitrus(item), 300); return; }
+    if (action === 'open' && /^cx-[\w-]{1,40}$/.test(q.get('id') || '')) { const id = q.get('id'); history.replaceState(null, '', location.pathname + '#today'); rt.handled = true; go('today'); setTimeout(() => OBU.open(id), 300); return; }
     const target = DO[action] || DO[location.hash.replace('#', '')] || null;
     if (q.toString()) history.replaceState(null, '', location.pathname + (target ? `#${target[0]}` : location.hash || '#today'));
     if (target) { rt.view = ''; go(target[0], target[1]); }
@@ -1019,6 +1025,8 @@ async function syncHub({ full = false } = {}) {
   const kit = await G.readOtherFile(root, 'claude', KIT_FILE).catch(() => undefined); if (kit !== undefined) rt.hub.kit = kit && KU.offer(kit.data) ? kit.data : null;   // kept only while it waits for you
   const wn = await G.readOtherFile(root, 'claude', NOTES_FILE).catch(() => undefined); if (wn !== undefined) rt.hub.wnotes = wn && WN.offer(wn.data) ? wn.data : null;   // kept only while it waits for you
   const pf = await G.readOtherFile(root, 'citrus', JL.FACTS_FILE).catch(() => undefined); if (pf !== undefined) rt.hub.facts = JL.cleanFacts(pf?.data) || [];   // small facts you kept about people
+  // what he typed in Citrus for Opus (outbox.js): he confirmed it there, so it is saved here without asking, once
+  { const ob = await G.readOtherFile(root, 'citrus', OB.FILE).catch(() => undefined); if (ob !== undefined) { const items = OB.readFile(ob?.data) || []; if (OBU.arrive(items)) publishSoon(); } }
   rt.hub.claude = claude?.data || null; rt.hub.citrusPlan = plan?.data || null; rt.hub.at = Date.now();
   if ((claude?.data || plan?.data) && !S().settings.family) store.update(x => ({ ...x, settings: { ...x.settings, family: true } }));
   // the first time, or twice a day: take over the work parts of Citrus (once), and refresh the read-only contact cards
@@ -1029,6 +1037,13 @@ async function syncHub({ full = false } = {}) {
     if (!S().migrated && citrus?.data) offerMigration(citrus.data, 'Citrus on Drive');
   }
   saveHubCache();
+}
+/** A link from Citrus arrived. When signed in, Citrus's own file is read once more: an id that stands there was confirmed by him. */
+async function takeFromCitrus(item) {
+  if (!item || OB.known(S(), item.id)) return OBU.takeLink(item);
+  let inFile = false;   // the same id with the same words: a link that borrows an id but carries other words still waits for a tap
+  if (family() && G.isSignedIn() && rt.online) { try { const ob = await G.readOtherFile(S().settings.driveFolder, 'citrus', OB.FILE); inFile = (OB.readFile(ob?.data) || []).some(x => x.id === item.id && x.date === item.date && x.text === item.text && (x.mood || 0) === (item.mood || 0)); } catch {} }
+  OBU.takeLink(item, { inFile }); if (inFile) publishSoon();
 }
 /** Proposals waiting for Opus: postings, swaps and nurse notes from the Claude inbox. */
 function inboxItems() { return IN.pending(S(), rt.hub.claude ? { claude: rt.hub.claude } : {}, new Date()); }
@@ -1099,7 +1114,7 @@ function hubExtra(now = new Date()) {
   const s = S(), tmr = addDays(startOfDay(now), 1), nm = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const unposted = N.nurseRotas(s).length && dayInfo(s, tmr).mine?.shift.kind === 'work' ? (N.unpostedFor?.(s, tmr)?.length || 0) : 0;
   const missing = TM.rotaNudge(s, now, 0) ? MONTHS[nm.getMonth()] : '';
-  return { unposted, inbox: inboxItems().length, nextMonthMissing: missing };
+  return { unposted, inbox: inboxItems().length, nextMonthMissing: missing, outbox: OB.statusPart(s, now.getTime(), HUB.SITE_URL) };   // outbox: written always, so Citrus knows which types this version takes
 }
 async function publish() {
   if (!G.isSignedIn() || !rt.online || !family()) return;   // these files are for the owner's other apps; on its own Opus has nobody to tell
@@ -1203,6 +1218,7 @@ function needsYou(now) {
   const add = (rank, text, sub, label, run, second, extra = null) => items.push({ rank, el: h('div', { class: `ny-row ${extra ? 'has-extra' : ''}` }, h('div', { class: 'grow' }, h('div', { class: 'ny-t' }, text), sub ? h('div', { class: 'tiny dim' }, sub) : null), second ? h('button', { class: 'btn sm ghost', onClick: second.run }, second.label) : null, h('button', { class: `btn sm ${extra ? 'ghost' : ''}`, onClick: run }, label), extra) });
   try { const n = inboxItems().length; if (n) add(95, `${n} proposal${n > 1 ? 's' : ''} from Claude`, 'Postings, swaps or nurse notes to take or dismiss', 'Review', () => document.querySelector('.inbox-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) || (getUi()[UI_MORE] || setUi({ [UI_MORE]: true }), render())); } catch {}
   try { const k = kitOffer(); if (k) add(98, k.again ? 'Your shift kit has an update' : 'Your overtime shift kit is ready', k.what, k.again ? 'Update' : 'Add', () => kitDone(KU.take)); const need = KU.listNeed(now); if (need) add(97, need.text, need.sub, 'Add', need.run); } catch (e) { console.warn('kit', e); }
+  try { const c = OBU.need(); if (c) add(94, c.text, c.sub, 'Look', c.run); } catch (e) { console.warn('outbox', e); }
   try { const o = notesOffer(); if (o) add(96, 'Work notes from Claude are ready', o.what, 'Add', () => notesDone(WN.take), { label: 'Not now', run: () => notesDone(WN.dismiss) }); const d = WN.need(now); if (d) add(40, d.text, d.sub, 'Look', d.run); } catch (e) { console.warn('work notes', e); }
   // one ask per shift (2.7.0): the newest unrated shift of the last two days, with Skip; a skipped shift is not asked about again
   // on this device, and the Shift log card does not ask the same question a second time further down
@@ -2439,5 +2455,5 @@ function toggleRow(label, on, cb) {
   return h('div', { class: 'switch' }, h('span', { class: 'small' }, label), t);
 }
 
-window.__mandarin = { refreshAll, publish, saveStateNow, pullState, store, G, rt, calendarCreate, VERSION };   // for the console and the tests
+window.__mandarin = { refreshAll, publish, saveStateNow, pullState, store, G, rt, calendarCreate, renderUpdate, VERSION };   // for the console and the tests
 boot();

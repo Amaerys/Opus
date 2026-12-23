@@ -2165,3 +2165,9 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root[data-theme="dark"] { --art-n: #8f4a39; --art-m: #b9415d; --art-b: #c25a38; --art-d: #64945f; --art-t: #4d9f94; }
 .art { flex: none; vertical-align: middle; }
 .rate-f .art, .fav-star .art, .fav-star .ic { display: block; margin: 0 auto; } .slog-none { flex: none; width: 24px; text-align: center; } .dir-mark { flex: none; display: inline-flex; }
+
+/* ── what Citrus hands over (2.29): the note as it came, and the shifts to choose from */
+.ob-quote { cursor: default; margin: 8px 0 6px; max-height: 40vh; overflow: auto; } .ob-pick { display: grid; gap: 8px; margin: 10px 0 2px; } .ob-pick .btn { min-height: 44px; justify-content: flex-start; text-align: left; }
+/* "A new version is ready" waits while a sheet is open: its Update reloads the page, and a rota being imported, a shared file or a
+   note that came by link and is not saved yet would be lost with it. It shows again when the sheet closes (2.29). */
+body:has(.sheet-bg) .update-bar { display: none; }

@@ -166,7 +166,7 @@ export function buildStatus(s, now = new Date(), extra = {}) {
     summary: bits.join(' · ').slice(0, 140),
     today: { date: keyOf(now), done: !!doneToday },
     next, metrics, pending: pending.slice(0, 10), inbox, actions, dates: K.licenceDates(s, now, `${base}?do=licences`),
-    extra: { months: buildMonths(s, now), weekHours: weekH, weekCap: cap, weekOvertimeHours: otH, weekTotalHours: Math.round((weekH + otH) * 10) / 10, today, tomorrow: tmr, postNightUntil: nightToday ? `${keyOf(addDays(startOfDay(now), 1))}T${today.end || '08:00'}` : (tail ? tail.window.end.toISOString() : null), nurses: N.nurseRotas(s).length > 0 },
+    extra: { months: buildMonths(s, now), weekHours: weekH, weekCap: cap, weekOvertimeHours: otH, weekTotalHours: Math.round((weekH + otH) * 10) / 10, today, tomorrow: tmr, postNightUntil: nightToday ? `${keyOf(addDays(startOfDay(now), 1))}T${today.end || '08:00'}` : (tail ? tail.window.end.toISOString() : null), nurses: N.nurseRotas(s).length > 0, ...(extra.outbox ? { outbox: extra.outbox } : {}) },   // outbox: what Citrus handed over and what became of it (outbox.js)
   };
 }
 
