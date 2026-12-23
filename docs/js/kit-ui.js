@@ -35,9 +35,10 @@ function row(who, { id = '', role = '', sub = '', edit = null, strong = false, t
 function fold(key, title, ...kids) { return h('details', { class: 'kit-fold', open: ui.open.has(key) ? '' : null, onToggle: (e) => { e.currentTarget.open ? ui.open.add(key) : ui.open.delete(key); } }, h('summary', {}, title), ...kids); }
 const day = (k) => fmtDateShort(fromKey(k));
 function source(r) { const f = r.file && K.get(S(), r.file); return r.src ? h('div', { class: 'kit-src tiny dim' }, `From ${r.src}${r.srcDate ? `, ${fmtDate(fromKey(r.srcDate))}` : ''}`, f ? h('button', { class: 'kit-link', onClick: () => openFile(r.file) }, 'Open') : null) : null; }
+/** Whether you sign in at this overtime zone, and how: the how is the kit's own text, never written here. */
 function clockLine(z) {
-  const c = z?.clock || { state: 'unknown', text: '' }, w = c.state === 'yes' ? 'Clock-in: fingerprint here' : c.state === 'no' ? 'Clock-in: no fingerprint here' : 'Clock-in: not known for this zone';
-  return h('div', { class: `kit-clock ${c.state}` }, h('b', {}, w), c.text ? h('div', { class: 'small' }, c.text) : null);
+  const c = z?.clock || { state: 'unknown', text: '' }, how = c.text || (c.state === 'yes' ? 'needed here.' : c.state === 'no' ? 'none here.' : 'not known for this zone.');
+  return h('div', { class: `kit-clock ${c.state}` }, h('b', {}, 'Overtime sign-in: '), how);
 }
 const inGroup = (c, g) => c.group.split(' ').includes(g);   // one person can stand in two places: the supervisor is also the first backup of the transfer line
 const placeOf = (e) => (e.shift.place ? zoneFull(e.shift) : e.code);
@@ -147,7 +148,7 @@ function partIncident(s, now, sh, z) {
   out.push(source(g)); return out;
 }
 
-// ── Zone: the way there, parking, clock-in; every other zone one tap away
+// ── Zone: the way there, parking, sign-in; every other zone one tap away
 function partZone(s, now, sh, z) {
   const zones = K.all(s, 'zone'), out = [];
   if (z) out.push(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, z.name), z.ar ? h('div', { class: 'small muted', dir: 'auto' }, z.ar) : null), h('button', { class: 'btn sm', onClick: () => zoneSheet(z.id) }, 'Edit')),
@@ -274,10 +275,10 @@ function securitySheet(zid) {
 }
 function zoneSheet(zid) {
   const z = zid ? K.get(S(), zid) : { name: '', ar: '', codes: [], pins: [], parking: [], clock: { state: 'unknown', text: '' }, notes: [], match: [] }; if (!z) return;
-  const name = input('Name', z.name), codes = input('Overtime codes (like QD, BL-M)', z.codes.join(', ')), park = input('Parking', z.parking[0]?.text), ctext = input('About clocking in', z.clock.text), err = h('div', { class: 'tiny field-err', 'aria-live': 'polite' });
-  const clock = h('select', { 'aria-label': 'Fingerprint clock-in' }, [['unknown', 'Not known'], ['yes', 'Yes, fingerprint here'], ['no', 'No fingerprint here']].map(([v, l]) => h('option', { value: v, selected: z.clock.state === v ? '' : null }, l)));
+  const name = input('Name', z.name), codes = input('Overtime codes (like QD, BL-M)', z.codes.join(', ')), park = input('Parking', z.parking[0]?.text), ctext = input('How to sign in', z.clock.text), err = h('div', { class: 'tiny field-err', 'aria-live': 'polite' });
+  const clock = h('select', { 'aria-label': 'Overtime sign-in' }, [['unknown', 'Not known'], ['yes', 'Yes, sign in here'], ['no', 'None here']].map(([v, l]) => h('option', { value: v, selected: z.clock.state === v ? '' : null }, l)));
   const pins = [...z.pins, { label: '', url: '' }].map(p => ({ p, label: input('Pin name', p.label), url: input('Map link', p.url, { type: 'url', inputmode: 'url', maxlength: 500 }) }));
-  const { close } = sheet([h('h2', {}, z.name || 'New zone'), name.field, codes.field, ...pins.map(x => h('div', { class: 'kit-pinrow' }, x.label.field, x.url.field)), h('div', { class: 'field' }, h('label', {}, 'Fingerprint clock-in'), clock), ctext.field, park.field, err,
+  const { close } = sheet([h('h2', {}, z.name || 'New zone'), name.field, codes.field, ...pins.map(x => h('div', { class: 'kit-pinrow' }, x.label.field, x.url.field)), h('div', { class: 'field' }, h('label', {}, 'Overtime sign-in'), clock), ctext.field, park.field, err,
     h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => {
       if (!name.el.value.trim()) { err.textContent = 'Give the zone a name.'; return; } const bad = pins.find(x => x.url.el.value.trim() && !/^https:\/\//i.test(x.url.el.value.trim())); if (bad) { err.textContent = 'A map link starts with https://'; return; }
       const { id: _i, ...r } = z; update(s => K.put(s, zid || `zone:own-${uid().slice(0, 10)}`, { order: 90, ...r, type: 'zone', name: name.el.value, codes: codes.el.value.split(/[\s,;]+/).filter(Boolean), pins: pins.map(x => ({ label: x.label.el.value.trim() || name.el.value, url: x.url.el.value.trim(), note: x.url.el.value.trim() === x.p.url ? x.p.note : '' })).filter(p => p.url), clock: { state: clock.value, text: ctext.el.value }, parking: park.el.value.trim() ? [{ ...(z.parking[0] || {}), text: park.el.value }, ...z.parking.slice(1)] : z.parking.slice(1) }));
