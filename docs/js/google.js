@@ -116,7 +116,7 @@ function setupClient() {
 // An app installed on the home screen (Android especially) often never receives the popup's answer: the window closes,
 // the token is lost, and the owner signs in again and again (18/11/2026, twice). So installed apps — and any device
 // where the popup failed once — send the whole page to Google and read the token from the address Google sends back to.
-// The return address (this page, e.g. https://sudachi-library.github.io/Mandarin/) must be listed under "Authorized
+// The return address (this page, e.g. https://opus.citrusgrove.dev/) must be listed under "Authorized
 // redirect URIs" of the shared OAuth client.
 const MODE_KEY = 'mandarin.google.mode';      // 'redirect' after a popup failed on this device
 const BACK_KEY = 'mandarin.google.back';      // {state, hash, at} while away at Google

@@ -46,9 +46,9 @@ export function reachRow(p, key, size = 'sm') {
 /** Contact cards are edited in Clementine (or Citrus until Clementine is live): say so, and open it there. */
 export function contactSheet(p, key) {
   const src = DIR.source(), url = ctx.cardUrl?.(key) || '';
-  ctx.sheet([h('h2', {}, p.name), h('p', { class: 'small' }, 'Numbers, WhatsApp, Snapchat, Instagram, birthdays and notes live in one place for every app: ', h('b', {}, 'Clementine'), src === 'citrus' ? ' (in Citrus › Social until Clementine is ready).' : '.'),
+  ctx.sheet([h('h2', {}, p.name), h('p', { class: 'small' }, 'Numbers, WhatsApp, Snapchat, Instagram, birthdays and notes live in one place for every app: ', h('b', {}, 'Sudachi'), src === 'citrus' ? ' (in Citrus › Social until Sudachi is ready).' : '.'),
     h('p', { class: 'small muted' }, `Opus shows a read-only copy${DIR.syncedAt() ? `, last taken ${new Date(DIR.syncedAt()).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}, and the number from the rota.`),
-    url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener' }, `Edit in ${src === 'clementine' ? 'Clementine' : 'Citrus'} ▸`) : h('div', { class: 'tiny dim' }, 'Sign in with Google so Opus can read the cards.')]);
+    url ? h('a', { class: 'btn primary', href: url, target: '_blank', rel: 'noopener' }, `Edit in ${src === 'clementine' ? 'Sudachi' : 'Citrus'} ▸`) : h('div', { class: 'tiny dim' }, 'Sign in with Google so Opus can read the cards.')]);
 }
 const personUnits = (key) => { const u = []; for (const r of Object.values(S().rotas)) if (r.people.some(x => ctx.personKeyOf(x) === key)) u.push(r.unitKind); return u; };
 
