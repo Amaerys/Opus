@@ -10,9 +10,11 @@ import * as L from './labor.js';
 import * as SL from './shiftlog.js';
 import * as K from './creds.js';
 import * as N from './nurses.js';
+import * as FM from './field.js';
 
 export const SITE_URL = 'https://opus.citrusgrove.dev/';
 export const CONTRACT = 2;
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
 const fn = (name) => String(name || '').replace(/^Dr\.?\s*/i, '').split(/\s+/)[0] || '';
 
@@ -66,7 +68,9 @@ export function buildShifts(s, now = new Date()) {
   }
   const legend = {};
   for (const r of Object.values(s.rotas || {})) if (r.unitKind === 'gp') for (const code of Object.keys(r.legend || {})) { if (legend[code]) continue; const sh = interpretCode(code, r.legend, r.unitKind); if (sh.kind === 'work' && sh.hours) legend[code] = { label: sh.label, site: sh.site || '', type: sh.type || '', start: hm(sh.hours.start), end: hm(sh.hours.end) }; }
-  return { app: 'mandarin', contract: CONTRACT, updatedAt: now.toISOString(), me: s.me ? { name: s.me.name, key: s.me.id ? `id:${s.me.id}` : `name:${String(s.me.name).toLowerCase()}` } : null, days, roster, legend };
+  // knownTo: the last day your own rota covers. A day after it is "rota not loaded", never "off" (it is also simply absent from `days`)
+  const known = days.filter(d => d.kind !== 'unknown' && !(d.kind === 'work' && d.overtime === true && !dayInfo(s, new Date(`${d.date}T12:00:00`)).mine)), knownTo = known.length ? known[known.length - 1].date : null;
+  return { app: 'mandarin', contract: CONTRACT, updatedAt: now.toISOString(), knownTo, me: s.me ? { name: s.me.name, key: s.me.id ? `id:${s.me.id}` : `name:${String(s.me.name).toLowerCase()}` } : null, days, roster, legend };
 }
 
 /** "D1 Upper Village 08:00–20:00" */
@@ -78,7 +82,7 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   const tail = md.overnightTail && now < md.overnightTail.window.end ? md.overnightTail : null;
   const bits = [];
   if (tail) bits.push(`on ${tail.code} until ${hm(tail.window.end.getHours() * 60 + tail.window.end.getMinutes())}`);
-  if (today) bits.push(`today ${shiftWords(today)}`); else if (!s.me) bits.push('pick your row in Opus'); else bits.push('no rota for today');
+  if (today) bits.push(`today ${shiftWords(today)}`); else if (!s.me) bits.push('pick your row in Opus'); else bits.push(`${MONTH[now.getMonth()]} rota not loaded yet`);
   const nightToday = today?.kind === 'work' && today.type === 'N';
   if (tmr) bits.push(nightToday && tmr.kind !== 'work' ? `tomorrow post-night (off from ${today.end || 'morning'})` : `tomorrow ${shiftWords(tmr)}`);
   // this Sunday–Saturday week against the weekly limit
@@ -93,10 +97,13 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   for (const c of K.dueSoon(s, now, K.WARN_DAYS)) pending.push(`${c.name} ${K.dueWords(c.days)}`);
   if (extra.unposted) pending.push(`${extra.unposted} nurses not posted for tomorrow`);
   if (extra.inbox) pending.push(`${extra.inbox} proposal${extra.inbox > 1 ? 's' : ''} waiting in Opus`);
+  // the month you are in: from the 1st the file is late, and every app that plans around work should say so instead of "off"
+  if (s.me && (!today || today.kind === 'unknown')) pending.push(`${MONTH[now.getMonth()]} rota not loaded yet`);
   if (extra.nextMonthMissing) pending.push(`${extra.nextMonthMissing} rota not loaded yet`);
   const next = tail ? { title: `Finish ${tail.code}`, minutes: Math.max(0, Math.round((tail.window.end - now) / 60000)) }
     : today?.kind === 'work' && md.today && now < md.today.window.end ? { title: `${today.code} ${today.site || ''}`.trim(), minutes: today.minutes || 0, at: md.today.window.start.toISOString() }
     : tmr?.kind === 'work' ? { title: `Tomorrow ${tmr.code} ${tmr.site || ''}`.trim(), minutes: tmr.minutes || 0 } : null;
+  const otH = Math.round(FM.minutesIn(s, ws, we) / 6) / 10;   // overtime (field medicine): a schedule of its own, outside the weekly limit, but your hours all the same
   const metrics = [
     { key: 'week-hours', label: 'Rostered this week', value: weekH, goal: cap, unit: 'h', date: keyOf(now) },
     { key: 'nights-month', label: 'Nights this month', value: nights, unit: 'nights', date: keyOf(now) },
@@ -112,14 +119,14 @@ export function buildStatus(s, now = new Date(), extra = {}) {
     { id: 'leave', label: 'Plan leave', url: `${base}?do=leave`, icon: '🏖' },
     { id: 'month', label: 'This month', url: `${base}#month`, icon: '📊' },
   ];
-  const doneToday = !today || today.kind !== 'work' || (md.today && now >= md.today.window.end && !!s.shiftLog?.[keyOf(now)]);
+  const doneToday = !!today && today.kind !== 'unknown' && today.kind !== 'work' || (md.today && now >= md.today.window.end && !!s.shiftLog?.[keyOf(now)]);
   return {
     app: 'mandarin', title: 'Opus', icon: '🗓️', color: '#8a919c', url: base, contract: CONTRACT,
     drive: { byTag: true },   // Opus finds its folders by appProperties.citrusApp: Citrus may move them (claude/drive-layout.md)
     updatedAt: now.toISOString(),
     summary: bits.join(' · ').slice(0, 140),
     today: { date: keyOf(now), done: !!doneToday },
-    next, metrics, pending: pending.slice(0, 10), inbox, actions,
-    extra: { weekHours: weekH, weekCap: cap, today, tomorrow: tmr, postNightUntil: nightToday ? `${keyOf(addDays(startOfDay(now), 1))}T${today.end || '08:00'}` : (tail ? tail.window.end.toISOString() : null), nurses: N.nurseRotas(s).length > 0 },
+    next, metrics, pending: pending.slice(0, 10), inbox, actions, dates: K.licenceDates(s, now, `${base}?do=licences`),
+    extra: { weekHours: weekH, weekCap: cap, weekOvertimeHours: otH, weekTotalHours: Math.round((weekH + otH) * 10) / 10, today, tomorrow: tmr, postNightUntil: nightToday ? `${keyOf(addDays(startOfDay(now), 1))}T${today.end || '08:00'}` : (tail ? tail.window.end.toISOString() : null), nurses: N.nurseRotas(s).length > 0 },
   };
 }

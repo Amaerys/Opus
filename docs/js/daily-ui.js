@@ -11,9 +11,11 @@ const hm = (m) => { const t = ((Math.round(m) % 1440) + 1440) % 1440; return `${
 const fd = (k) => { const d = fromKey(k); return `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`; };
 const fn = (p) => String(p.name || '').replace(/^Dr\.?\s*/i, '').split(' ')[0];
 
+/** Briefing lines the hero above already shows (shift, team, hours, day off): the card keeps only what is news; Copy still sends all of it. */
+const ON_HERO = new Set(['🩺', '👥', '⏱', '☕', '🌴', '🌙']);
 export function todayCards(now = new Date()) {
   const s = S(), out = [], hr = now.getHours(), onShift = D.onShiftNow(s, now);
-  const b = D.briefing(s, now); if (b.length) out.push({ el: briefCard(b, hr >= D.NIGHT_ENDS && hr < 14, now), score: hr < D.NIGHT_ENDS ? 30 : hr < 12 ? 95 : hr < 18 ? 60 : 35, label: hr < 5 ? 'Overnight' : 'Briefing' });
+  const b = D.briefing(s, now), more = b.filter(l => !ON_HERO.has(l.icon)); if (more.length) out.push({ el: briefCard(b, more, hr >= D.NIGHT_ENDS && hr < 14, now), score: hr < D.NIGHT_ENDS ? 30 : hr < 12 ? 95 : hr < 18 ? 60 : 35, label: hr < 5 ? 'Overnight' : 'Briefing' });
   // Tonight is for the evening and the small hours, and steps back while a shift is running: you can't act on it then (beta T01-11)
   if (hr >= 18 || hr < D.NIGHT_ENDS) { const w = windCard(now, onShift); if (w) out.push({ el: w, score: onShift ? 28 : 90, label: 'Tonight' }); }
   // a shift rated from the card keeps its row for this session, so a mis-tap can be changed (T1-07)
@@ -22,11 +24,11 @@ export function todayCards(now = new Date()) {
   return out.filter(x => x.el);
 }
 
-function briefCard(lines, open, now) {
-  const hr = now.getHours(), text = () => D.briefingText(lines, now);
-  const share = h('div', { class: 'row brief-acts' }, navigator.share ? h('button', { class: 'btn sm ghost', onClick: () => navigator.share({ title: 'Today', text: text() }).catch(() => {}) }, 'Share') : null, h('button', { class: 'btn sm ghost', onClick: async () => { try { await navigator.clipboard.writeText(text()); toast('Copied', 'ok'); } catch { toast('Could not copy', 'err'); } } }, 'Copy'));
-  return h('details', { class: 'card brief2', open: open ? '' : null }, h('summary', {}, h('span', { class: 'title' }, hr < 5 ? 'Overnight' : hr < 12 ? 'Your morning' : 'Your day'), h('span', { class: 'tiny dim' }, `${lines.length} thing${lines.length === 1 ? '' : 's'}`)),
-    lines.map(l => h('div', { class: 'row ch-line' }, h('span', { class: 'ch-ic sm' }, l.icon), h('div', { class: 'grow small' }, l.text))), share);
+function briefCard(lines, shown, open, now) {
+  const text = () => D.briefingText(lines, now);
+  const share = h('div', { class: 'row brief-acts' }, navigator.share ? h('button', { class: 'btn sm ghost', onClick: () => navigator.share({ title: 'Today', text: text() }).catch(() => {}) }, 'Share my day') : null, h('button', { class: 'btn sm ghost', onClick: async () => { try { await navigator.clipboard.writeText(text()); toast('Copied', 'ok'); } catch { toast('Could not copy', 'err'); } } }, navigator.share ? 'Copy' : 'Copy my day'));
+  return h('details', { class: 'card brief2', open: open ? '' : null }, h('summary', {}, h('span', { class: 'title' }, 'Also today'), h('span', { class: 'tiny dim' }, open ? '' : `${shown.length} thing${shown.length === 1 ? '' : 's'}`)),
+    shown.map(l => h('div', { class: 'row ch-line' }, h('span', { class: 'ch-ic sm' }, l.icon), h('div', { class: 'grow small' }, l.text))), share);
 }
 const dur = (m) => `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}m` : ''}`;
 function windCard(now, onShift) {

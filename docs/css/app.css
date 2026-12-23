@@ -1721,3 +1721,60 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .banner.rota-nudge { flex-wrap: wrap; margin-top: 12px; } .banner.rota-nudge > .grow { flex: 1 1 220px; }
 .banner.rota-nudge.urgent { border-width: 2px; }
 .ny-row .btn.ghost { margin-right: 2px; }
+
+/* ═══════════ 2.8.0: what the first look in a real browser showed (23/12/2026) ═══════════ */
+[hidden] { display: none !important; }
+/* a chip that only says something is not a button: 44 px is for things you tap */
+@media (pointer: coarse) { span.chip, div.chip { min-height: 0; } }
+/* words sit in the middle of a tall pill, not at its top edge */
+.chip, .tm-pill, .c-chip { align-items: center; }
+button.chip, button.c-chip { display: inline-flex; justify-content: center; }
+.tm-pill small { align-self: center; }
+@media (pointer: coarse) { .tm-pill { padding: 3px 13px; font-size: 14px; } .tm-pill small { font-size: 11.5px; } .tm-line { row-gap: 5px; } }
+@media (max-width: 700px) { .tm { gap: 9px; } .tm-line { grid-template-columns: 1fr; gap: 4px; } }
+.tm-else { justify-self: start; background: none; border: 0; padding: 4px 0; min-height: 32px; font: inherit; font-size: 12.5px; color: var(--muted); text-align: left; cursor: pointer; }
+@media (pointer: coarse) { .tm-else { min-height: 44px; margin-bottom: -8px; } }
+.tm-else:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 6px; }
+/* the hero says "Tomorrow" on a line of its own, so the place stays readable */
+.hero .big .hero-when { display: block; font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--muted); }
+.off-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 700px) { .off-facts { grid-template-columns: repeat(4, minmax(0, auto)); } }
+/* the rota reminder: a calm card in the app's own colours, its two buttons side by side under the words */
+.banner.rota-nudge { background: var(--card); border: 1px solid color-mix(in srgb, var(--orange) 45%, var(--line)); border-left: 4px solid var(--orange); font-size: 14px; padding: 12px 14px; gap: 8px; }
+.banner.rota-nudge > .grow { flex: 1 1 100%; }
+@media (min-width: 700px) { .banner.rota-nudge > .grow { flex: 1 1 220px; } }
+/* one-tap rating right in "Needs you" */
+.needs-you .ny-row.has-extra { flex-wrap: wrap; row-gap: 2px; } .needs-you .ny-row.has-extra .rate-faces { flex: 1 1 100%; }
+@media (pointer: coarse) { .rate-f { min-height: 48px; } }
+/* day sheet: the close button floats beside the title only; your day is a full-width card, its buttons right under it */
+.ds-head { padding-right: 52px; min-height: 44px; } .sheet > .ds-head { margin-right: 0; }
+.sheet > .sheet-x + .ds-head ~ .card { clear: both; }
+.ds-acts { gap: 8px; margin: 0 0 12px; } .ds-acts .btn { flex: 1 1 140px; }
+.sheet .call-row { gap: 8px; margin: 10px 0 6px; } .sheet .call-row .btn { flex: 1 1 120px; justify-content: center; text-align: center; }
+/* calendar: every cell in a row is as tall as its neighbours; the key is quiet and small */
+.cal { align-items: stretch; } .cal .day { aspect-ratio: auto; min-height: 54px; }
+@media (min-width: 900px) { .cal .day { min-height: 76px; } .ck-col .cal .day { min-height: 62px; } }
+.cal-key { gap: 5px; } .swap-key i, .tail-key i, .log-key i { flex: none; }
+.log-key i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--green); margin-right: 6px; }
+.swap-key i:first-child { margin-right: 6px; }
+.wk-hours .late { font-weight: 700; }
+/* the cockpit's three headings share one line */
+.ck-head { min-height: 40px; }
+/* a 27" screen at full size: everything a little bigger, text included */
+@media (min-width: 2200px) { main, .sheet { zoom: 1.15; } }
+
+/* the 2026 colours reach the places the first pass missed: a colleague's month, the roster grid and "who shares your shift" */
+:root[data-skin="v3"][data-ui="paper"] :is(.pr-day, .rg-c, .rg-sw).t-D { background: var(--kD-bg); color: var(--kD); }
+:root[data-skin="v3"][data-ui="paper"] :is(.pr-day, .rg-c, .rg-sw).t-E { background: var(--kE-bg); color: var(--kE); }
+:root[data-skin="v3"][data-ui="paper"] :is(.pr-day, .rg-c, .rg-sw).t-N { background: var(--kN-bg); color: var(--kN); }
+:root[data-skin="v3"][data-ui="paper"] :is(.pr-day, .rg-c, .rg-sw).t-leave { background: var(--kL-bg); color: var(--kL); }
+:root[data-skin="v3"][data-ui="paper"] .pr-day.we:is(.t-off) { background: var(--card2); }
+:root[data-skin="v3"][data-ui="paper"] .pr-day .pr-n { opacity: .75; } :root[data-skin="v3"][data-ui="paper"] .pr-day small { opacity: .9; }
+:root[data-skin="v3"][data-ui="paper"] .pr-stats > div { background: var(--card2); }
+:root[data-skin="v3"][data-ui="paper"] :is(.ov-in, .ov-ghost, .ov-sw).D { background: var(--kD-solid); color: #451A03; }
+:root[data-skin="v3"][data-ui="paper"] :is(.ov-in, .ov-ghost, .ov-sw).E { background: var(--kE-solid); color: #fff; }
+:root[data-skin="v3"][data-ui="paper"] :is(.ov-in, .ov-ghost, .ov-sw).N { background: var(--kN-solid); color: #fff; }
+/* today's number: dark orange with white, on every kind of day */
+html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; color: #fff !important; opacity: 1 !important; }
+:root[data-skin="v3"][data-ui="paper"] .chip.sel { background: var(--orange-soft); color: var(--orange2); border-color: var(--orange); }
+:root[data-skin="v3"][data-ui="paper"] .sheet .card.hero { margin-top: 8px; }

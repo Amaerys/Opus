@@ -45,6 +45,14 @@ export function dueSoon(s, now = new Date(), within = WARN_DAYS) {
   return credList(s).map(c => ({ ...c, ...credState(c, now) })).filter(c => c.days !== null && c.days <= within && c.days >= -90).sort((a, b) => a.days - b.days);
 }
 
+/** status.json `dates`: every licence that expires in the next 400 days, for Citrus to put on the phone's calendar. Title and day
+ *  only: the number, the issuer and your note stay in Opus. lead: days of notice (SCFHS and the work permit take weeks of paperwork). */
+export const LEAD = { scfhs: 60, iqama: 60, malpractice: 30, bls: 45, acls: 45, pals: 45, atls: 45, other: 30 };
+export function licenceDates(s, now = new Date(), url = '') {
+  return credList(s).filter(c => c.expires && c.id).map(c => ({ c, n: days(c.expires, now) })).filter(x => x.n >= 0 && x.n <= 400).slice(0, 40)
+    .map(({ c }) => ({ id: `opus:cred:${c.id}`, title: `${txt(c.kind === 'other' ? c.name : KIND_LABEL[c.kind], 40)} expires`, date: c.expires, kind: 'licence', lead: LEAD[c.kind] || 30, url }));
+}
+
 // ───────── CME
 export const CME_CATS = [['1', 'Category 1 (accredited)'], ['2', 'Category 2'], ['self', 'Self-learning']];
 export function cleanCme(x) {

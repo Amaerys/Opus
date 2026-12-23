@@ -43,6 +43,12 @@ export function reachRow(p, key, size = 'sm') {
   // Instagram show only for a colleague who has them (2.7.0: no more empty icons on every row)
   return h('div', { class: 'sc-reach' }, mk(l.tel, 'call', '📞', 'Call'), mk(l.wa, 'wa', '💬', 'WhatsApp'), l.snap ? mk(l.snap, 'snap', '👻', 'Snapchat') : null, l.insta ? mk(l.insta, 'ig', '📸', 'Instagram') : null);
 }
+/** The two things you open a colleague for, as real buttons with words (the rows keep the small icons). */
+function callRow(p, key) {
+  const l = reachOf(p, key).links, b = (href, label, cls = '') => href ? h('a', { class: `btn grow ${cls}`, href, target: /^tel:/.test(href) ? undefined : '_blank', rel: 'noopener', 'aria-label': `${label} ${p.name}` }, label) : null;
+  const kids = [b(l.tel, 'Call', 'primary'), b(l.wa, 'WhatsApp'), b(l.snap, 'Snapchat'), b(l.insta, 'Instagram')].filter(Boolean);
+  return kids.length ? h('div', { class: 'row wrap call-row' }, kids) : h('div', { class: 'small muted' }, 'No number in the rota or your contacts.');
+}
 /** Contact cards are edited in Clementine (or Citrus until Clementine is live): say so, and open it there. */
 export function contactSheet(p, key) {
   const src = DIR.source(), url = ctx.cardUrl?.(key) || '';
@@ -59,7 +65,7 @@ export function personBlock(p) {
   // say which number the buttons dial when it is not the rota's, so two numbers on one sheet make sense
   const numLine = c.phone && !PL.dialable(c.phone) ? h('div', { class: 'tiny pc-note bad' }, `Saved phone “${c.phone}” is not a number, so Call uses ${p.mobile ? 'the rota’s ' + shown(p.mobile) : 'nothing'}. Edit the contact to fix it.`)
     : c.phone && PL.phoneKey(c.phone) !== PL.phoneKey(p.mobile) ? h('div', { class: 'tiny dim' }, `Call and WhatsApp use your saved ${shown(phone)}${p.mobile ? ` · rota: ${shown(p.mobile)}` : ''}`) : null;
-  const out = [reachRow(p, key, ''), numLine, h('div', { class: 'row wrap', style: { gap: '6px', margin: '4px 0 8px' } }, c.note ? h('span', { class: 'small muted grow' }, c.note) : h('span', { class: 'grow' }), h('button', { class: `btn sm ghost fav-btn ${T.isFav(s, key) ? 'on' : ''}`, 'aria-pressed': T.isFav(s, key) ? 'true' : 'false', onClick: () => { ctx.update(x => T.toggleFav(x, key)); closeSheets(); ctx.render(); ctx.personSheet(p); } }, T.isFav(s, key) ? '⭐ Favourite' : '☆ Favourite'), h('button', { class: 'btn sm ghost', onClick: () => contactSheet(p, key) }, DIR.hasCard(key) ? 'Contact card ▸' : '＋ Numbers & socials'))];
+  const out = [callRow(p, key), numLine, h('div', { class: 'row wrap', style: { gap: '6px', margin: '4px 0 8px' } }, c.note ? h('span', { class: 'small muted grow' }, c.note) : h('span', { class: 'grow' }), h('button', { class: `btn sm ghost fav-btn ${T.isFav(s, key) ? 'on' : ''}`, 'aria-pressed': T.isFav(s, key) ? 'true' : 'false', onClick: () => { ctx.update(x => T.toggleFav(x, key)); closeSheets(); ctx.render(); ctx.personSheet(p); } }, T.isFav(s, key) ? '⭐ Favourite' : '☆ Favourite'), h('button', { class: 'btn sm ghost', onClick: () => contactSheet(p, key) }, DIR.hasCard(key) ? 'Contact card ▸' : '＋ Numbers & socials'))];
   if (np) {
     const g = N.GROUPS[np.group], row = N.rowsFor(s, now).find(r => r.key === key), hist = N.history(s, key).slice(0, 5), end = contractEnds(s, now, 60).find(e => e.key === key);
     // today's place in the same three looks as the board: confirmed / heard ? / guess (last time?)
@@ -111,7 +117,7 @@ export function renderDirectory() {
       const chipOf = st?.yesterday ? st : t, stWord = st?.state === 'tail' ? `till ${hm(st.sh.hours.end)}` : st?.state === 'later' ? `from ${hm(st.sh.hours.start)}` : STATE_WORD[st?.state] || '';
       return h('div', { class: `item clickable dir-item ${st?.state === 'ended' ? 'done' : ''} ${isNow({ st }) ? 'on' : ''}`, onClick: () => ctx.personSheet(p) }, h('div', { class: `avatar ${catOf(p.units)}` }, initials(p.name)),
         h('div', { class: 'grow' }, h('div', { class: 'name row' }, h('span', { class: 'dir-nm' }, p.name), isMe(s, p) ? h('span', { class: 'chip sel dir-you' }, 'you') : null, T.isFav(s, p.key) ? h('span', { class: 'tiny', title: 'favourite colleague' }, '⭐') : c.friend ? h('span', { class: 'tiny', title: 'friend' }, '♥') : null, n && Object.values(n.days || {}).some(v => /PULL\s*OUT/i.test(String(v))) ? h('span', { class: 'chip pull dir-pull', title: 'Pulled out to another branch this month: her shifts here are not in the schedule' }, 'pulled out') : null),
-          h('div', { class: 'meta' }, [n ? g : p.title, n?.leader ? 'leader' : '', units, shared ? `${plural(shared, 'shift')} with you` : ''].filter(Boolean).join(' · '))),
+          h('div', { class: 'meta' }, [n ? g : units === 'GP' && /^general practitioner$/i.test(p.title || '') ? 'GP' : p.title, n?.leader ? 'leader' : '', !n && units === 'GP' ? '' : units, shared ? `${plural(shared, 'shift')} with you` : ''].filter(Boolean).join(' · '))),
         chipOf ? h('span', { class: 'sh-mini' }, ctx.shiftChip(chipOf.sh, chipOf.code), post || stWord ? h('small', {}, [post, stWord].filter(Boolean).join(' · ')) : null) : null, reachRow(p, p.key));
     }), shown.length > 150 ? h('div', { class: 'tiny dim', style: { padding: '8px' } }, `Showing 150 of ${shown.length}: search to narrow down`) : null].filter(Boolean));
   }

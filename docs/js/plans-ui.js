@@ -29,7 +29,7 @@ export function monthCard(y, mo) {
   const fm = FM.monthTotals(s, y, mo), fmOnOff = fm.days.filter(x => { const m = dayInfo(s, fromKey(x.key)).mine; return !m || m.shift.kind === 'off'; }).length;
   const top = Object.entries(r.sites).sort((a, b) => b[1] - a[1]).slice(0, 3), over = new Date(y, mo, 1) <= new Date();   // the month has ended
   const rate = r.otRate != null ? `Paid at ${r.otRate.toFixed(2)} SAR an hour (hourly + 50 % of basic) ≈ ${sar(r.otPay)}` : 'Paid at hourly wage + 50 % of basic (add your basic in Career to see the amount)';
-  return h('div', { class: 'card mr' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${MONTHS[mo - 1]} in numbers`), h('button', { class: 'btn sm ghost', onClick: () => shareImage(y, mo) }, '🖼 Share image')),
+  return h('div', { class: 'card mr' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${MONTHS[mo - 1]} in numbers`), h('button', { class: 'btn sm ghost', onClick: () => shareImage(y, mo) }, '🖼️ Share image')),
     h('div', { class: 'lw-stats' }, [stat(r.work - r.noHours, 'shifts'), stat(`${r.hours}h`, over ? 'worked' : 'rostered'), stat(r.nights, r.nights === 1 ? 'night' : 'nights'), stat(r.weekend, over ? 'Fri/Sat worked' : 'Fri/Sat shifts'), stat(r.longestStreak, 'longest run'), r.avgShiftH ? stat(`${r.avgShiftH}h`, 'average shift') : null, r.noHours ? stat(r.noHours, 'days on a posting') : null].filter(Boolean)),
     r.noHours ? h('div', { class: 'tiny dim', style: { marginTop: '4px' } }, `${Object.entries(r.away).map(([c, n]) => `${c} × ${n}`).join(' · ')}: the rota gives no hours for these days, so they are not in the hours or the overtime.`) : null,
     // "Check my rota against the law" off: no overtime verdict or flags here either (beta T02-13)
@@ -48,7 +48,7 @@ export function monthCard(y, mo) {
 function themeColours() {
   const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), span = document.createElement('span'); document.body.append(span);
   const get = (v, d) => { span.style.color = d; span.style.color = `var(${v}, ${d})`; const c = getComputedStyle(span).color; probe.clearRect(0, 0, 1, 1); probe.fillStyle = d; probe.fillStyle = c; probe.fillRect(0, 0, 1, 1); const [r, g, b] = probe.getImageData(0, 0, 1, 1).data; return { css: `rgb(${r},${g},${b})`, lum: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 }; };
-  const out = { bg: get('--bg', '#0f1117'), card: get('--card', '#1a1e2b'), line: get('--line', '#2a3043'), text: get('--text', '#f3f2ee'), muted: get('--muted', '#a0a6b8'), orange: get('--orange', '#ff7a1a'), orange2: get('--orange2', '#ffa052'), D: get('--day', '#ffc857'), N: get('--night', '#7d8cff'), E: get('--eve', '#c58cff'), leave: get('--green', '#5fd38d'), other: get('--cyan', '#7ffaee'), red: get('--red', '#ff5f6d') };
+  const out = { bg: get('--bg', '#0f1117'), card: get('--card', '#1a1e2b'), line: get('--line', '#2a3043'), text: get('--text', '#f3f2ee'), muted: get('--muted', '#a0a6b8'), orange: get('--orange', '#ff7a1a'), orange2: get('--orange2', '#ffa052'), D: get('--kD-solid', 'var(--day, #ffc857)'), N: get('--kN-bg', 'var(--night, #7d8cff)'), E: get('--kE-solid', 'var(--eve, #c58cff)'), leave: get('--green', '#5fd38d'), other: get('--cyan', '#7ffaee'), fm: get('--kF-solid', '#14B8A6'), red: get('--red', '#ff5f6d') };
   span.remove(); return out;
 }
 const ink = (c) => c.lum > 0.55 ? '#14161f' : '#ffffff'; // dark text on light fills (yellow day cells), white on dark ones
@@ -64,27 +64,30 @@ export async function shareImage(y, mo) {
   g.fillStyle = c.bg.css; g.fillRect(0, 0, W, H);
   g.fillStyle = c.orange.css; g.fillRect(0, 0, W, 250); const glow = g.createLinearGradient(0, 0, W, 250); glow.addColorStop(0, 'rgba(255,255,255,.22)'); glow.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, 250); // one hue under the text, so its contrast is known
   const hd = ink(c.orange); g.fillStyle = hd; g.font = F(700, 84, disp); g.fillText(`${MONTHS[mo - 1]} ${y}`, 60, 118);
-  g.font = F(600, 34); g.fillText([s.me?.name, `${r.work} shifts · ${r.hours}h · ${r.nights} nights · ${r.off} off`].filter(Boolean).join('  ·  ').slice(0, 64), 60, 182);
+  // overtime (field medicine) is on the picture too: a colleague who asks "when are you free?" must not read those days as off
+  const fmT = FM.monthTotals(s, y, mo), fmFree = fmT.days.filter(x => { const m = dayInfo(s, fromKey(x.key)).mine; return !m || m.shift.kind === 'off'; }).length;
+  g.font = F(600, 34); g.fillText([s.me?.name, `${r.work} shifts${fmT.shifts ? ` + ${fmT.shifts} overtime` : ''} · ${Math.round(r.hours + fmT.minutes / 60)}h · ${r.nights} nights · ${r.off - fmFree} off`].filter(Boolean).join('  ·  ').slice(0, 72), 60, 182);
   const first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate(), cw = (W - 120) / 7, ch = CELL_H, top = GRID_TOP, sites = new Map(); let anyMci = false;
   g.font = F(700, 26); g.fillStyle = c.muted.css; g.textAlign = 'center'; ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((x, i) => g.fillText(x, 60 + cw * i + cw / 2, top - 24));
   for (let d = 1; d <= days; d++) {
-    const date = new Date(y, mo - 1, d), i = first.getDay() + d - 1, x = 60 + (i % 7) * cw, yy = top + Math.floor(i / 7) * ch, mi = dayInfo(s, date).mine, sh = mi?.shift;
-    const fill = sh?.kind === 'work' ? (c[sh.type] || c.other) : sh?.kind === 'leave' ? c.leave : c.card, fg = sh?.kind === 'work' || sh?.kind === 'leave' ? ink(fill) : c.muted.css;
+    const date = new Date(y, mo - 1, d), i = first.getDay() + d - 1, x = 60 + (i % 7) * cw, yy = top + Math.floor(i / 7) * ch, di = dayInfo(s, date), fld = di.field, only = fld && di.mine?.shift.kind !== 'work' && di.mine?.shift.kind !== 'leave', mi = only ? fld : di.mine, sh = mi?.shift;
+    const fill = only ? c.fm : sh?.kind === 'work' ? (c[sh.type] || c.other) : sh?.kind === 'leave' ? c.leave : c.card, fg = sh?.kind === 'work' || sh?.kind === 'leave' ? ink(fill) : c.muted.css;
     g.fillStyle = fill.css; g.beginPath(); g.roundRect(x + 4, yy + 4, cw - 8, ch - 8, rad); g.fill();
     if (!sh || sh.kind === 'off') { g.strokeStyle = c.line.css; g.lineWidth = 2; g.stroke(); }
     g.fillStyle = fg; g.globalAlpha = 0.75; g.font = F(600, 22); g.textAlign = 'left'; g.fillText(d, x + 16, yy + 34); g.globalAlpha = 1; g.textAlign = 'center';
     if (sh?.kind === 'work') {
       // the full code (D1 / D2 / N3 …) so colleagues can read the site, not just "D"
-      g.font = F(800, 40, disp); g.fillText(sh.code || sh.type, x + cw / 2, yy + 78);
-      const st = sh.site; if (st) { const k = (sh.code || '').replace(/^[A-Z]+/i, '') || sh.code; if (k && !sites.has(k)) sites.set(k, st); }
+      g.font = F(800, 40, disp); g.fillText(only ? fld.code : sh.code || sh.type, x + cw / 2, yy + 78);
+      const st = sh.site; if (st && only) sites.set(sh.code, `${st} (overtime)`); else if (st) { const k = (sh.code || '').replace(/^[A-Z]+/i, '') || sh.code; if (k && !sites.has(k)) sites.set(k, st); }
       if (sh.hours) { g.font = F(600, 20); const hh = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''}`; g.fillText(`${hh(sh.hours.start)}–${hh(sh.hours.end)}`, x + cw / 2, yy + 104); }
+      if (fld && !only) { sites.set(fld.shift.code, `${fld.shift.place || 'overtime'} (overtime)`); g.fillStyle = c.fm.css; g.beginPath(); g.arc(x + cw - 22, yy + ch - 24, 10, 0, Math.PI * 2); g.fill(); g.strokeStyle = fg; g.lineWidth = 2; g.stroke(); }
       if (mi.mci) { anyMci = true; g.fillStyle = c.red.css; g.beginPath(); g.arc(x + cw - 22, yy + 24, 9, 0, Math.PI * 2); g.fill(); g.strokeStyle = fg; g.lineWidth = 2; g.stroke(); }
     } else if (sh?.kind === 'leave') { g.font = F(800, 34, disp); g.fillText('Leave', x + cw / 2, yy + 80); }
   }
   // legend: colours, the MCI dot and what each site number means
   const rows = Math.ceil((first.getDay() + days) / 7); let ly = top + rows * ch + 46, lx = 60; g.textAlign = 'left'; g.font = F(600, 24);
   const key = (fill, label, dot) => { g.fillStyle = fill.css; g.beginPath(); dot ? g.arc(lx + 11, ly - 8, 10, 0, Math.PI * 2) : g.roundRect(lx, ly - 20, 24, 24, 6); g.fill(); g.fillStyle = c.text.css; g.fillText(label, lx + 34, ly); lx += 34 + g.measureText(label).width + 30; };
-  for (const [t, l] of [['D', 'Day'], ['E', 'Evening'], ['N', 'Night']]) if (r.types[t]) key(c[t], l); if (Object.keys(r.types).some(t => !['D', 'E', 'N'].includes(t))) key(c.other, 'Other'); if (r.leave) key(c.leave, 'Leave'); if (anyMci) key(c.red, 'MCI', true);
+  for (const [t, l] of [['D', 'Day'], ['E', 'Evening'], ['N', 'Night']]) if (r.types[t]) key(c[t], l); if (Object.keys(r.types).some(t => !['D', 'E', 'N'].includes(t))) key(c.other, 'Other'); if (fmT.shifts) key(c.fm, 'Overtime'); if (r.leave) key(c.leave, 'Leave'); if (anyMci) key(c.red, 'MCI', true);
   ly += 44; g.fillStyle = c.muted.css; g.font = F(500, 24); let line = '';
   for (const [k, v] of [...sites].sort()) { const piece = `${k} ${v}`; if (g.measureText(line + '   ' + piece).width > W - 120 && line) { g.fillText(line, 60, ly); ly += 34; line = piece; } else line = line ? `${line}   ${piece}` : piece; }
   if (line) g.fillText(line, 60, ly);

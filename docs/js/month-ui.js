@@ -41,7 +41,7 @@ function overview(s, y, mo) {
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'swaps'; ctx.render(); } }, h('div', { class: 'title' }, 'Swaps & covers'), h('div', { class: 'small' }, n ? Object.entries(c).filter(([, v]) => v).map(([k, v]) => SW.countWords(k, v)).join(' · ') : 'None this month')));
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'log'; ctx.render(); } }, h('div', { class: 'title' }, 'Shift log'), h('div', { class: 'small' }, st.rated ? `${st.rated} shift${st.rated === 1 ? '' : 's'} rated · average ${st.avg}/5 ${SL.FACES[Math.round(st.avg) - 1] || ''}` : 'Nothing logged this month')));
   const uc = CHU.updatesCard(); if (uc) right.push(uc);
-  { const rv = ctx.reviewCard?.(); if (rv) right.unshift(rv); }   // the weekly review from Claude leads the right column
+  { const rv = ctx.reviewCard?.(); if (rv) right.unshift(rv); }   // the weekly review from Claude leads the right column, while there is one
   return [h('div', { class: 'cols' }, h('div', {}, ...left), h('div', {}, ...right))];
 }
 

@@ -167,7 +167,16 @@ function groupSite(C, legend) {
   }
   return '';
 }
+// Every screen asks this thousands of times for the same dozen codes (it was a third of the start-up work on a slow phone), so
+// each legend remembers its answers. Callers get their own copy: nobody can change another screen's shift.
+const seen = new WeakMap();
 export function interpretCode(code, legend, unitKind) {
+  if (!legend || typeof legend !== 'object') return readCode(code, legend || {}, unitKind);
+  let m = seen.get(legend); if (!m) seen.set(legend, m = new Map());
+  const k = `${unitKind || ''}|${code ?? ''}`; let v = m.get(k); if (!v) m.set(k, v = readCode(code, legend, unitKind));
+  return { ...v };
+}
+function readCode(code, legend, unitKind) {
   const c = str(code);
   const C = c.toUpperCase();
   const base = { code: c, kind: classify(c, legend).kind, label: c, site: '', hours: null, type: '' };
@@ -457,6 +466,24 @@ export function splitCoverage(rota) {
   const coverage = { ...(rota.coverage || {}) };
   for (const p of cov) coverage[String(p.name).replace(/\s+/g, ' ').trim()] = Object.fromEntries(Object.entries(p.days).filter(([, v]) => /^\d{1,2}$/.test(String(v).trim())).map(([d, v]) => [d, +v]));
   return { ...rota, people: rota.people.filter(p => !isCov(p)), coverage };
+}
+/** A schedule whose code table did not come through (a PDF whose table is a picture, a sheet sent without it) has shifts with no
+ *  hours: no alarm, no calendar entry, 0 h in the month. The codes mean the same from month to month, so what is missing is taken
+ *  from the nearest schedule of the same unit that has it. → { rota, borrowed: ['D1', …], from: that schedule or null, missing: [codes still without hours] } */
+export function borrowLegend(rota, others = []) {
+  const same = { rota, borrowed: [], from: null, missing: [] }; if (!rota || rota.unitKind === 'nurse') return same;
+  const used = [...new Set((rota.people || []).flatMap(p => Object.values(p.days || {}).map(c => str(c))).filter(Boolean))];
+  const bare = (legend) => used.filter(c => { const sh = interpretCode(c, legend, rota.unitKind); return sh.kind === 'work' && !sh.hours; });
+  let missing = bare(rota.legend); if (!missing.length) return same;
+  const at = (r) => r.year * 12 + r.month, near = others.filter(r => r && r.id !== rota.id && r.unitKind === rota.unitKind && Object.keys(r.legend || {}).length).sort((a, b) => Math.abs(at(a) - at(rota)) - Math.abs(at(b) - at(rota)));
+  for (const src of near) {
+    const known = missing.filter(c => interpretCode(c, src.legend, src.unitKind).hours); if (!known.length) continue;
+    const legend = { ...src.legend, ...rota.legend };
+    for (const c of known) if (!interpretCode(c, legend, rota.unitKind).hours) { const C = c.toUpperCase(); if (src.legend[C]) legend[C] = src.legend[C]; else delete legend[C]; }
+    const list = rota.legendList || [], legendList = list.length ? list : src.legendList || [];
+    missing = bare(legend); return { rota: { ...rota, legend, legendList, legendFrom: src.id }, borrowed: known, from: src, missing };
+  }
+  return { ...same, missing };
 }
 export function serializeRota(rota) {
   const legend = {};

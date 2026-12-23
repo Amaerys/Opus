@@ -4,6 +4,7 @@ import { parseRotaFile, interpretCode } from '../docs/js/rota-parser.js';
 import { fmtMin } from '../docs/js/util.js';
 
 const dir = path.join(path.dirname(new URL(import.meta.url).pathname), 'data');
+if (!fs.existsSync(path.join(dir, 'main.xlsx'))) { console.log('parse.test: skipped (no real rota files in test/data)'); process.exit(0); }
 for (const f of ['main.xlsx', 'uv.xlsx', 'fsed.xlsx']) {
   const buf = fs.readFileSync(path.join(dir, f));
   const rota = await parseRotaFile(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), f);

@@ -291,7 +291,8 @@ export async function ensureCalendar(name) {
 }
 /** Make the Opus-tagged events in a range match `wanted` (creates the missing, deletes the extra, leaves the rest). */
 export async function syncTaggedEvents(calendarId, tag, from, to, wanted) {
-  const existing = (await listEvents(calendarId, from, to)).filter(e => e.tag === tag);
+  // Google lists everything that OVERLAPS the range: an event that started before it (last month's final night) is another month's
+  const existing = (await listEvents(calendarId, from, to)).filter(e => e.tag === tag && e.start >= from && e.start < to);
   const key = (e) => `${e.title}|${e.start.toISOString()}|${e.end.toISOString()}`;
   const have = new Map(); const extra = [];
   for (const e of existing) { if (have.has(key(e))) extra.push(e); else have.set(key(e), e); }   // twins from an earlier lost answer

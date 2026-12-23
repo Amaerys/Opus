@@ -9,6 +9,7 @@ import { dueSoon, WARN_DAYS, dueWords } from './creds.js';
 import * as L from './labor.js';
 import { currentJob, upcoming } from './career.js';
 import { shortNames } from './today-model.js';
+import { minutesIn } from './field.js';
 const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
 const fn = (p) => capName(p.name.replace(/^Dr\.?\s*/i, '').split(' ')[0]);
 
@@ -52,7 +53,8 @@ export function briefing(s, now = new Date()) {
   const cfg = L.settings(s), wk = new Date(day); wk.setDate(wk.getDate() - wk.getDay()); let mins = 0; for (const w of L.windows(s, wk, addDays(wk, 7))) { const a = Math.max(w.start, wk), b = Math.min(w.end, addDays(wk, 7)); if (b > a) mins += (b - a) / 60000; }
   // a week that runs into a month with no rota is "so far", never "N h before overtime" (beta T1-14)
   const unloaded = Array.from({ length: 7 }, (_, i) => addDays(wk, i)).filter(d => !dayInfo(s, d).hasRota).map(d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]);
-  const cap = cfg.weeklyH || L.LAW.weeklyH, h = Math.round(mins / 6) / 10; if (mins) out.push({ icon: '⏱', text: `${h}h rostered this week${h > cap ? `, ${Math.round((h - cap) * 10) / 10}h over the ${cap}h limit` : unloaded.length ? ` so far (${[...new Set(unloaded)].join(', ')} not loaded)` : `, ${Math.round((cap - h) * 10) / 10}h left of the ${cap}h week`}` });
+  const cap = cfg.weeklyH || L.LAW.weeklyH, h = Math.round(mins / 6) / 10, ot = Math.round(minutesIn(s, wk, addDays(wk, 7)) / 6) / 10;
+  if (mins || ot) out.push({ icon: '⏱', text: `${mins ? `${h}h rostered this week` : `${ot}h overtime this week`}${mins && ot ? ` + ${ot}h overtime = ${Math.round((h + ot) * 10) / 10}h` : ''}${!mins ? '' : h > cap ? `, ${Math.round((h - cap) * 10) / 10}h over the ${cap}h limit` : unloaded.length ? ` so far (${[...new Set(unloaded)].join(', ')} not loaded)` : ot ? '' : `, ${Math.round((cap - h) * 10) / 10}h left of the ${cap}h week`}` });
   const job = currentJob(s); if (job) for (const k of upcoming(job, day, 14)) out.push({ icon: '📄', text: `${k.label} in ${k.days} days` });
   for (const c of dueSoon(s, day, WARN_DAYS)) out.push({ icon: '🪪', text: `${c.name} ${dueWords(c.days)}` });
   const ce = N.contractEnds(s, day, 7); if (ce.length) out.push({ icon: '📄', text: `Nurse contract ending: ${ce.slice(0, 2).map(c => fn(c)).join(', ')}` });

@@ -61,7 +61,7 @@ export function pairDays(s, date, withName, span = 31) {
   for (let i = -span; i <= span; i++) {
     if (!i) continue;
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate() + i), r = rotaPair(s, d, withName);
-    if (r.known && UP(r.mine) !== UP(r.theirs)) out.push({ date: d, key: keyOf(d), mine: r.mine, theirs: r.theirs });
+    if (r.known && UP(r.mine) !== UP(r.theirs)) out.push({ date: d, key: keyOf(d), mine: r.mine, theirs: r.theirs, overtime: s.field?.[keyOf(d)]?.code || '' });
   }
   return out;
 }
