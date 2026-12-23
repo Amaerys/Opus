@@ -1778,3 +1778,8 @@ button.chip, button.c-chip { display: inline-flex; justify-content: center; }
 html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; color: #fff !important; opacity: 1 !important; }
 :root[data-skin="v3"][data-ui="paper"] .chip.sel { background: var(--orange-soft); color: var(--orange2); border-color: var(--orange); }
 :root[data-skin="v3"][data-ui="paper"] .sheet .card.hero { margin-top: 8px; }
+:root[data-skin="v3"][data-ui="paper"] .week .wd .wh { color: inherit; opacity: .85; }
+.ds-head h2 { font-size: 19px; white-space: nowrap; flex: 0 1 auto; }
+.seg.view-mode { margin-bottom: 10px; }
+.seg button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.chip.fm { background: color-mix(in srgb, var(--cyan) 18%, transparent); color: var(--cyan); }

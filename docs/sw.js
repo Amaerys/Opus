@@ -1,6 +1,6 @@
 // Mandarin service worker: precached app shell, network-first with a short timeout, Google Fonts cached for offline,
 // and the share target: rota files shared from WhatsApp or Files arrive as a POST to ./share, are kept for one read, and the app imports them.
-const CACHE = 'mandarin-53ad0a329b';
+const CACHE = 'mandarin-31af371f36';
 const FONTS = 'mandarin-fonts-v1';
 const SHARE = 'mandarin-share';   // files shared to the app, read once by the page   // kept across releases: font files are immutable, no need to fetch them again
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Pixelify+Sans:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap';
@@ -27,6 +27,12 @@ async function cacheFonts() {
   } catch { /* offline at install time: fonts get cached on first online use instead */ }
 }
 
+// The PDF reader (a rota from WhatsApp is often a PDF): kept too, so an import works on no signal. Best effort, copied from the version
+// before when it is there: it is big and never changes.
+async function cachePdf(c) {
+  for (const f of ['./vendor/pdfjs/pdf.min.js', './vendor/pdfjs/pdf.worker.min.js']) try { const old = await caches.match(f); if (old) await c.put(f, old); else await c.add(f); } catch { /* read from the network when first needed */ }
+}
+
 // Cloudflare answers /index.html with a redirect to /. A redirected response may never answer a page load from a service worker
 // (Chrome shows ERR_FAILED: the installed app would not open), so the shell is cached as '/', and any redirected response is
 // copied into a plain one before it is stored or served. (Top level: 2.2.1 declared it inside the install handler, so every
@@ -38,7 +44,7 @@ self.addEventListener('install', e => {
     // the whole version or nothing: a half-downloaded update can never start (Galen 7.1.0, Mephisto 13.3.0)
     const c = await caches.open(CACHE);
     try { await c.addAll([...CORE, ...ASSETS]); } catch (err) { await caches.delete(CACHE); throw err; }
-    await cacheFonts();
+    await cacheFonts(); await cachePdf(c);
     // the first install takes over at once; a new version waits behind the "Update" banner and never reloads mid-task
     // 2.2.2 replaces a worker that could not serve any page, so it takes over at once instead of waiting for the banner
     await self.skipWaiting();

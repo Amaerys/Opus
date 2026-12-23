@@ -1063,7 +1063,7 @@ function needsYou(now) {
   rt.rateAsked = '';
   try { const skipped = rateSkipped(), u = SL.unlogged(s, now, 2).filter(x => !skipped.includes(x.key))[0];
     if (u) { rt.rateAsked = u.key; add(70, 'How was your last shift?', `${u.entry?.code || ''} · ${fmtDateShort(fromKey(u.key.slice(0, 10)))}`.trim(), '＋ Note', () => DU.logSheet(u.key), { label: 'Skip', run: () => { skipRate(u.key); render(); } }, DU.faces(u.key)); } } catch {}
-  try { const due = CRED.dueSoon(s, now, 30); if (due.length) add(due[0].days < 0 ? 99 : 80, due[0].days < 0 ? `${due[0].name || due[0].kind} has expired` : `${due[0].name || due[0].kind} expires in ${due[0].days} days`, due.length > 1 ? `and ${due.length - 1} more` : 'Renew before it lapses', 'Open', () => go('career', 'licences')); } catch {}
+  try { const due = CRED.dueSoon(s, now, 30); if (due.length) add(due[0].days < 0 ? 99 : 80, due[0].days < 0 ? `${due[0].name || due[0].kind} has expired` : `${due[0].name || due[0].kind} expires in ${due[0].days} days`, due.length > 1 ? `and ${due.length - 1} more` : 'Renew before it lapses', 'Open', () => go('career', 'creds')); } catch {}
   // nurses: only when postings are really open for the shift you are on (or tomorrow's, in the evening), and never when you have
   // switched Nurses off (tab and Today card both hidden): Simple shows no nurse nudges at all
   try { const cz = CZ.custom(s), pn = cz.tabs.hidden.includes('nurses') && cz.today.hidden.includes('Nurses') ? null : PU.postingNeed(now);
@@ -1726,7 +1726,7 @@ function daySheet(date) {
   else if (noHours) content.push(h('div', { class: 'card hero' }, h('div', { class: 'title' }, 'Your day'), h('div', { class: 'big' }, noHours.shift.label || noHours.code), h('div', { class: 'sub' }, `Working (${noHours.code}); the rota gives no hours for it.`)));
   else if (s.me) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, overnightTail ? (overnightTail.window.end > new Date() ? `On ${overnightTail.code} until ${fmtTime(overnightTail.window.end)}` : 'Off after night') : 'Day off'), overnightTail ? h('div', { class: 'sub' }, `Your ${overnightTail.code} ends ${fmtTime(overnightTail.window.end)}; the rest of the day is yours`) : null));
   // cover is for days ahead (beta T02-02); a correction needs your row in the rota
-  content.push(h('div', { class: 'row wrap ds-acts' }, known && !past && info.hasRota ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapHelper(date); } }, 'Who could cover?') : null,
+  content.push(h('div', { class: 'row wrap ds-acts' }, known && !past && info.mine?.shift.kind === 'work' ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapHelper(date); } }, 'Who could cover?') : null,
     known ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapSheet(date); } }, info.mine?.swap ? 'Edit correction' : 'Correct this day') : null,
     s.me ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); fieldSheet(date); } }, field ? 'Edit overtime' : '＋ Overtime shift') : null));
   content.push(...team);
@@ -1814,6 +1814,7 @@ function rotaReminder(now = new Date(), { ignoreSnooze = false } = {}) {
 }
 function rotaReminderCard(now = new Date()) {
   const r = rotaReminder(now); if (!r) return null;
+  { const t = dayInfo(S(), now); if (S().me && !t.mine && !TM.hasGpRota(t)) return null; }   // this month's rota is missing too: the hero asks for that one first, never two asks at once
   const M1 = MONTHS[r.month.getMonth()], what = r.kind === 'gp' ? 'GP rota' : r.kind ? `${UNIT_LABEL[r.kind] || 'rota'}` : 'rota';
   const when = r.daysLeft <= 0 ? `${M1} has started` : r.daysLeft === 1 ? `${M1} starts tomorrow` : `${M1} starts in ${r.daysLeft} days`;
   const folder = G.knownFolderIds()[`${S().settings.driveFolder}/Rotas`];
@@ -2102,6 +2103,8 @@ function renderMore() {
     people.length ? h('div', { class: 'field' }, h('label', { for: 'me-select' }, 'Which row is yours?'), h('select', { id: 'me-select', onChange: (e) => { const p = people.find(x => x.key === e.target.value); setMe(p || null); } },
       h('option', { value: '' }, '— choose —'), ...Object.entries(byUnit).map(([u, ps]) => h('optgroup', { label: UNIT_LABEL[u] || u }, ...ps.map(p => h('option', { value: p.key, selected: isMe(s, p) }, `${p.name}${p.title ? ' · ' + p.title : ''}${p.id ? ' · ' + p.id : ''}`))))),
       h('div', { class: 'row', style: { marginTop: '8px' } }, h('button', { class: 'btn sm', onClick: () => mePicker() }, '🔎 Find my row'), s.me ? h('span', { class: 'tiny dim grow' }, `Now: ${s.me.name}${s.me.id ? ` · ID ${s.me.id}` : ''}`) : null)) : h('div', { class: 'muted small' }, Object.keys(s.rotas).length ? 'Only the nurses’ schedule is loaded: import the GP rota to pick your row.' : 'Import a rota first')));
+  // Career is hidden in Simple, but the licence dates still matter: they warn on Today and go to the phone's calendar through Citrus
+  { const n = Object.keys(s.creds || {}).length; out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Licences'), h('div', { class: 'small muted' }, n ? `${n} saved. Opus warns 60 days before one runs out.` : 'SCFHS, BLS, ACLS: give Opus the expiry dates once and it warns you 60 days before.'), h('div', { style: { marginTop: '8px' } }, h('button', { class: 'btn', onClick: () => go('career', 'creds') }, n ? 'See the dates' : 'Add the dates')))); }
   out.push(alarmsCard());
   if (family()) out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Your apps'),
     h('div', { class: 'small muted' }, 'Opus tells your other apps when you work: your shifts and overtime, who is on, and when a licence runs out. No pay, notes or phone numbers. It never writes into another app’s files.'),

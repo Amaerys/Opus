@@ -447,7 +447,7 @@ export async function parseRotaFile(arrayBuffer, sourceName = '', force = null) 
  *  clinic column) is not read from a PDF: its Excel file is asked for instead. */
 export async function parseRotaPdf(arrayBuffer, sourceName = '', force = null) {
   const [{ pdfItems }, { pdfGrid }] = await Promise.all([import('./pdftext.js'), import('./pdf-grid.js')]);
-  let pages; try { pages = await pdfItems(arrayBuffer); } catch (e) { throw new Error('This PDF could not be opened on this device'); }
+  let pages; try { pages = await pdfItems(arrayBuffer); } catch (e) { throw new Error(/dynamically imported|import/i.test(e?.message || '') ? 'The PDF reader needs the internet the first time. Connect and try again, or import the Excel file' : 'This PDF could not be opened on this device'); }
   const g = pdfGrid(pages);
   if (!g) throw new Error('No schedule table found in this PDF (a scan or a photo has no text to read). Import the Excel file instead');
   const rota = parseRotaGrid(g.grid, { sourceName, ...(force ? { force } : {}) });
