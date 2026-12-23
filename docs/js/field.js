@@ -129,7 +129,7 @@ export function readMyRow(grid, me) {
   let idCol = -1; for (const row of grid.slice(0, 40)) { idCol = (row || []).findIndex(v => cell(v).toLowerCase() === 'national id'); if (idCol >= 0) break; }
   let mine = id && idCol >= 0 ? grid.find(row => cell((row || [])[idCol]) === id) : null, how = 'found by ID';
   if (!mine) {
-    // by name: every word of the shorter name must be in the longer one ("Dr. Amro" never matches on one word alone)
+    // by name: every word of the shorter name must be in the longer one ("Dr. Sam" never matches on one word alone)
     const w = words(me.name); how = 'found by name';
     const hits = w.length >= 2 ? grid.filter(row => left(row).some(v => { const x = words(v); return x.length >= 2 && w.every(k => x.includes(k)); })) : [];
     if (hits.length === 1) mine = hits[0];
