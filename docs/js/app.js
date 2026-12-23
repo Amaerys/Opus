@@ -41,7 +41,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.9.1';
+export const VERSION = '2.9.2';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -1063,7 +1063,8 @@ function todayRings(now) {
   const out = [];
   if (m['week-hours']) { const w = m['week-hours'], g = w.goal || 48, ot = st.extra.weekOvertimeHours || 0; out.push(ring(w.value + ot, ot ? Math.max(g, w.value + ot) : g, 'This week', ot ? `${Math.round(w.value)} rota + ${Math.round(ot)} overtime` : w.value > g ? `${Math.round(w.value - g)} h over ${g}` : `${Math.round(w.value)} of ${g} h`, w.value > g ? 'over' : '')); }
   const monthKnown = TM.hasGpRota(dayInfo(S(), now));   // a month with no rota has no "0 of 0 shifts" and no "0 nights" to show
-  if (m['shifts-left'] && monthKnown) { const y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate(); let total = 0; for (let d = 1; d <= dim; d++) if (myDay(S(), new Date(y, mo, d, 12)).today?.window) total++; const left = m['shifts-left'].value; if (total) out.push(ring(total - left, Math.max(1, total), 'Month', `${total - left} of ${total} shift${total === 1 ? '' : 's'} done`)); }
+  if (m['shifts-left'] && monthKnown) { const y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate(); let total = 0; for (let d = 1; d <= dim; d++) { const md = myDay(S(), new Date(y, mo, d, 12)); if (md.today?.window || md.noHours) total++; }   // a rota without hours still has shifts
+     const left = m['shifts-left'].value; if (total) out.push(ring(total - left, Math.max(1, total), 'Month', `${total - left} of ${total} shift${total === 1 ? '' : 's'} done`)); }
   if (m['nights-month'] && monthKnown) out.push(ring(m['nights-month'].value, Math.max(8, m['nights-month'].value), 'Nights', `${m['nights-month'].value} this month`, 'night'));
   if (m['shift-rating']) out.push(ring(m['shift-rating'].value, 5, 'How shifts felt', `${m['shift-rating'].value} of 5 this month`, 'mood'));
   // one ring alone (a month with no rota) only repeats the hours line of the card above it
