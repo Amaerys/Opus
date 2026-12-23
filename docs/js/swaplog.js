@@ -4,7 +4,8 @@
 // Older records have no kind: it is read from the record (a colleague → swap, a leave code → leave, else fix).
 import { interpretCode } from './rota-parser.js';
 import { dayInfo } from './model.js';
-import { fromKey, keyOf } from './util.js';
+import { fromKey, keyOf, fmtDate, DAY_NAMES } from './util.js';
+import { shiftName } from './sites.js';
 
 export const KINDS = [['swap', 'Swap', 'You traded shifts'], ['gave', 'I covered', 'You worked their shift: they owe you one'], ['got', 'Covered for me', 'They worked yours: you owe them'], ['leave', 'Leave', ''], ['cancel', 'Cancelled', 'The shift did not happen'], ['fix', 'Rota fix', 'The rota had it wrong']];
 export const KIND_LABEL = Object.fromEntries(KINDS.map(([k, l]) => [k, l]));
@@ -83,3 +84,30 @@ export function pairSwap(s, dateA, dateB, withName, note = '', now = Date.now())
 /** The other day of a two-day swap this correction belongs to (its key), when that day still points back; else ''. */
 export const pairOf = (s, key) => { const p = s.swaps?.[key]?.pair; return p && s.swaps?.[p]?.pair === key ? p : ''; };
 
+
+// ───────── the message that tells the team about a swap or a cover (2.30)
+const hm2 = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const bareName = (n) => String(n || '').replace(/\s*[-–]\s*(TL|team leader|in ?charge|IC)\s*$/i, '').trim();
+/** "UPV day 09:00–21:00" for a rota code on that day; '' when the code is off or unknown. */
+function shiftWords(s, date, code) {
+  if (!code) return ''; const rota = gpOf(dayInfo(s, date)), sh = interpretCode(code, rota?.legend || {}, 'gp'); if (sh.kind !== 'work') return '';
+  return `${shiftName(code, sh) || code}${sh.hours ? ` ${hm2(sh.hours.start)}–${hm2(sh.hours.end)}` : ''}`;
+}
+/** Who works what on each day of the swap or cover `key` belongs to, as a message for the group or the team leader, with the line
+ *  that asks the colleague to confirm (or says they have). Never the note: a reason is private and is yours to add.
+ *  → { title, them, text } or null when that day is no swap or cover with a colleague. */
+export function message(s, key, { confirmed = false } = {}) {
+  const rec = s.swaps?.[key], kind = rec ? kindOf(rec) : ''; if (!rec?.with || !['swap', 'gave', 'got'].includes(kind)) return null;
+  const me = s.me?.name || 'Me', them = bareName(rec.with), keys = [key, pairOf(s, key)].filter(Boolean).sort();
+  const lines = keys.map(k => {
+    const r = s.swaps[k], kd = kindOf(r), date = fromKey(k), rp = rotaPair(s, date, r.with), day = `${DAY_NAMES[date.getDay()]} ${fmtDate(date)}`;
+    const now = shiftWords(s, date, r.code), was = shiftWords(s, date, rp.mine), paren = (w) => (w ? ` (${w})` : '');
+    if (kd === 'got') return `${day}: ${them} works ${me}’s shift${paren(was)}.`;
+    if (kd === 'gave') return `${day}: ${me} works ${them}’s shift${paren(now)}.`;
+    if (now && was) return `${day}: ${me} works ${now}; ${them} works ${was}.`;
+    if (now) return `${day}: ${me} works ${them}’s shift${paren(now)}; ${them} is off.`;
+    return `${day}: ${them} works ${me}’s shift${paren(was)}; ${me} is off.`;
+  });
+  const title = kind === 'swap' ? 'Shift swap' : 'Shift cover';
+  return { title, them, text: `${title}: ${me} and ${them}\n\n${lines.join('\n')}\n\n${confirmed ? `${them} has confirmed.` : `${them}, please confirm by replying to this message.`}` };
+}

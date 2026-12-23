@@ -157,7 +157,11 @@ export function leaveSheet() {
       wins.length ? h('div', { class: 'lp-wins' }, wins.map(w => h('button', { class: `cr-key lp-win ${w.from === v.from && w.to === v.to ? 'on' : ''}`, onClick: () => { v.from = w.from; v.to = w.to; paint(); } }, h('div', { class: 'grow' }, h('b', {}, `${fd(w.from)} → ${fd(w.to)}`), h('div', { class: 'tiny dim' }, `replaces ${plural(w.covered, 'shift')}${w.nights ? `, ${plural(w.nights, 'night')}` : ''}`)),
         w.short ? h('span', { class: 'chip lw-warn' }, 'short notice') : null, h('span', { class: 'chip' }, `${Math.round(w.ratio * 100)} %`)))) : h('div', { class: 'small muted' }, 'Needs a loaded rota covering the dates ahead.'),
       h('div', { class: 'tiny dim', style: { marginTop: '8px' } }, 'The percentage is how much of the window is real shifts. Higher means the days you spend replace more work. “Short notice” starts within 30 days.'),
-      h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'This only pencils the days into your own rota. Your imported schedule is untouched, and the request still has to go to your employer.'));
+      h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'This only pencils the days into your own rota. Your imported schedule is untouched, and the request still has to go to your employer.'),
+      (() => { const r = s.settings?.leaveRemind || {}, weeks = P.QUARTER_WEEKS.includes(r.weeks) ? r.weeks : 4, set = (patch) => { ctx.update(st => P.setQuarterRemind(st, patch)); paint(); ctx.render(); };
+        return h('div', { class: 'card lp-quarter' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Remind me before each quarter'), h('div', { class: 'tiny dim' }, 'For a workplace where leave is asked for quarter by quarter. Today then says when the next quarter is near.')),
+          h('button', { type: 'button', class: `chip ${r.on ? 'sel' : ''}`, 'aria-pressed': r.on ? 'true' : 'false', 'aria-label': 'Remind me before each quarter', onClick: () => set({ on: !r.on, weeks }) }, r.on ? 'On' : 'Off')),
+          r.on ? h('div', { class: 'chips', style: { marginTop: '8px' }, role: 'group', 'aria-label': 'How long before' }, P.QUARTER_WEEKS.map(n => h('button', { type: 'button', class: `chip ${weeks === n ? 'sel' : ''}`, 'aria-pressed': weeks === n ? 'true' : 'false', onClick: () => set({ weeks: n }) }, `${n} weeks before`))) : null); })());
   }
   paint();
 }

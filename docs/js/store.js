@@ -44,6 +44,7 @@ function defaults() {
     creds: {},                // id -> licence / certificate {kind, name, number, issued, expires, provider}
     cme: {},                  // id -> CME activity {date, title, hours, cat, provider}
     cv: {},                   // {name, email, phone, summary, education[], skills, languages, at}  the CV builder's own lines
+    attend: {},               // dateKey -> when you really arrived and left, and missed swipes {in, out, missIn, missOut, why, sent} (attend.js)
     fromCitrus: {},           // 'cx-<id>' -> what Citrus handed over and what became of it {s: done|ask|no, type, date, key, why, at} (outbox.js)
     workNotes: {},            // id -> a work note {topic, text, from, said, until, checked, mine, at} (worknotes.js): the owner's own words
     reviews: {},              // week start -> a weekly Claude review (claudeloop.js parseReview) + {at, seen}
@@ -62,7 +63,7 @@ function defaults() {
 // so a collection added here is cleaned on load and merged record by record.
 export const RECORD_MAPS = {
   swaps: 'swap', field: 'field', fieldTeam: 'fteam', kit: 'kit', posts: 'post', rotaChanges: 'rchg', shiftLog: 'slog', favs: 'fav', jobs: 'job', offers: 'offer',
-  payslips: 'pay', creds: 'cred', cme: 'cme', inboxLog: 'inbox', reviews: 'crev', workNotes: 'wnote', fromCitrus: 'cx',
+  payslips: 'pay', creds: 'cred', cme: 'cme', inboxLog: 'inbox', reviews: 'crev', workNotes: 'wnote', fromCitrus: 'cx', attend: 'att',
 };
 // Fields the views use without checking (`.toLowerCase()`, `.filter()`): repaired to the right type rather than dropping the record.
 const FIELDS = {

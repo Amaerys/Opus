@@ -7,6 +7,7 @@ import * as D from './daily.js';
 import * as SL from './shiftlog.js';
 import * as JL from './journal-link.js';
 import * as T from './team.js';
+import { dueSoon } from './creds.js';
 let ctx = null;
 export function initDaily(c) { ctx = c; }
 const S = () => ctx.S(), field = (l, input) => { const id = input.id || (input.id = 'df-' + Math.random().toString(36).slice(2, 8)); return h('div', { class: 'field' }, h('label', { for: id }, l), input); };
@@ -18,7 +19,9 @@ const fn = (p) => String(p.name || '').replace(/^Dr\.?\s*/i, '').split(' ')[0];
 const ON_HERO = new Set(['stethoscope', 'people', 'clock', 'coffee', 'palm', 'moon']);
 export function todayCards(now = new Date()) {
   const s = S(), out = [], hr = now.getHours(), onShift = D.onShiftNow(s, now);
-  const b = D.briefing(s, now), more = b.filter(l => !ON_HERO.has(l.icon)); if (more.length) out.push({ el: briefCard(b, more, hr >= D.NIGHT_ENDS && hr < 14, now), score: hr < D.NIGHT_ENDS ? 30 : hr < 12 ? 95 : hr < 18 ? 60 : 35, label: hr < 5 ? 'Overnight' : 'Briefing' });
+  // the licence that "Needs you" already names is not said a second time under "Also today" (it stays in "Copy my day")
+  const top = (() => { try { return dueSoon(s, now, 30)[0]; } catch { return null; } })();
+  const b = D.briefing(s, now), more = b.filter(l => !ON_HERO.has(l.icon) && !(l.icon === 'id' && top?.name && l.text.startsWith(`${top.name} `))); if (more.length) out.push({ el: briefCard(b, more, hr >= D.NIGHT_ENDS && hr < 14, now), score: hr < D.NIGHT_ENDS ? 30 : hr < 12 ? 95 : hr < 18 ? 60 : 35, label: hr < 5 ? 'Overnight' : 'Briefing' });
   // Tonight is for the evening and the small hours, and steps back while a shift is running: you can't act on it then (beta T01-11)
   if (hr >= 18 || hr < D.NIGHT_ENDS) { const w = windCard(now, onShift); if (w) out.push({ el: w, score: onShift ? 28 : 90, label: 'Tonight' }); }
   // a shift rated from the card keeps its row for this session, so a mis-tap can be changed (T1-07)

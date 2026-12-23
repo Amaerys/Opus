@@ -47,7 +47,8 @@ function overview(s, y, mo) {
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'swaps'; ctx.render(); } }, h('div', { class: 'title' }, 'Swaps & covers'), h('div', { class: 'small' }, n ? Object.entries(c).filter(([, v]) => v).map(([k, v]) => SW.countWords(k, v)).join(' · ') : 'None this month')));
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'log'; ctx.render(); } }, h('div', { class: 'title' }, 'Shift log'), h('div', { class: 'small' }, st.rated ? [`${st.rated} shift${st.rated === 1 ? '' : 's'} rated · average ${st.avg}/5 `, SL.MOODS[Math.round(st.avg) - 1] ? art(SL.MOODS[Math.round(st.avg) - 1]) : null] : 'Nothing logged this month')));
   const uc = CHU.updatesCard(); if (uc) right.push(uc);
-  { const wn = ctx.workNotesCard?.(); if (wn) right.push(wn); }   // your own notes about work, when you keep any (2.27)
+  { const wn = ctx.workNotesCard?.(); if (wn) right.push(wn); }
+  { const at = ctx.attendCard?.(y, mo); if (at) right.push(at); }   // real arrival times and missed swipes, once you wrote one (2.30)   // your own notes about work, when you keep any (2.27)
   { const rv = ctx.reviewCard?.(); if (rv) right.unshift(rv); }   // the weekly review from Claude leads the right column, while there is one
   return [h('div', { class: 'cols' }, h('div', {}, ...left), h('div', {}, ...right))];
 }

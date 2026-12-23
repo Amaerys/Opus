@@ -20,6 +20,7 @@ import * as LU from './labor-ui.js';
 import * as RU from './career-ui.js';
 import * as CP from './career-plus-ui.js';
 import * as XU from './plans-ui.js';
+import * as PLN from './plans.js';
 import * as DU from './daily-ui.js';
 import * as RC from './changes.js';
 import * as CHU from './changes-ui.js';
@@ -39,6 +40,7 @@ import * as SL from './shiftlog.js';
 import * as SW from './swaplog.js';
 import * as OB from './outbox.js';
 import * as OBU from './outbox-ui.js';
+import * as ATU from './attend-ui.js';
 import * as FM from './field.js';
 import * as FT from './fieldteam.js';
 import * as KU from './kit-ui.js';
@@ -55,7 +57,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.29.0';
+export const VERSION = '2.30.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -153,7 +155,7 @@ async function boot() {
   window.addEventListener('online', () => { rt.online = true; renderSync(); flushOutbox().then(render).catch(() => {}); });
   window.addEventListener('offline', () => { rt.online = false; renderSync(); });
   const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet, family, solo, menuSheet, personMenu, dayMenu };
-  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); PHO.initPhoto({ ...sub, fieldCodes: () => FM.guide(S()).map(g => g.code), zoneName: (c) => zoneFull(FM.shiftOf(c, S())) || c, codeText: (c, base) => { const n = shiftName(c, interpretCode(c, base?.legend || {}, base?.unitKind || 'gp')); return n || c; } }); DU.initDaily(sub); WN.initWorkNotes(sub); OBU.initOutbox({ ...sub, logSheet: (k) => DU.logSheet(k), shiftLabel: (k) => { const d = fromKey(k), md = myDay(S(), d), e = md.today || md.noHours || md.field; return `${fmtDateShort(d)}${e ? ` · ${md.er || md.noHours ? shiftName(e.code, e.shift) : zoneOf(e.shift).name || 'Overtime'}` : ''}`; } }); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard, workNotesCard: () => WN.card({ owner: family() }) }); TV.initTeam({ ...sub, personKeyOf, importButton });
+  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); PHO.initPhoto({ ...sub, fieldCodes: () => FM.guide(S()).map(g => g.code), zoneName: (c) => zoneFull(FM.shiftOf(c, S())) || c, codeText: (c, base) => { const n = shiftName(c, interpretCode(c, base?.legend || {}, base?.unitKind || 'gp')); return n || c; } }); DU.initDaily(sub); WN.initWorkNotes(sub); ATU.initAttend(sub); OBU.initOutbox({ ...sub, logSheet: (k) => DU.logSheet(k), shiftLabel: (k) => { const d = fromKey(k), md = myDay(S(), d), e = md.today || md.noHours || md.field; return `${fmtDateShort(d)}${e ? ` · ${md.er || md.noHours ? shiftName(e.code, e.shift) : zoneOf(e.shift).name || 'Overtime'}` : ''}`; } }); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard, workNotesCard: () => WN.card({ owner: family() }), attendCard: (y, m) => ATU.card(y, m) }); TV.initTeam({ ...sub, personKeyOf, importButton });
   initRoster({ ...sub, personKeyOf, importButton, cover: swapHelper });
   PU.initPeople({ ...sub, apps: () => ({}), personKeyOf, shiftChip, importButton, inbox: () => inboxItems(), acceptInbox, dismissInbox: (p) => store.update(s => IN.dismiss(s, p.ref)), cardUrl: () => DIR.source() === 'clementine' ? CLEMENTINE_URL : `${CITRUS_URL}#social` });
   KU.initKit(sub);
@@ -956,6 +958,7 @@ function dayMenu(date) {
     known && !past && info.mine?.shift.kind === 'work' ? { icon: 'search', label: 'Who could cover?', run: () => swapHelper(date) } : null,
     s.me && overtimeOn() ? { icon: 'plus', label: field ? 'Edit overtime' : 'Overtime shift', run: () => fieldSheet(date) } : null,
     ended ? { icon: 'note', label: s.shiftLog?.[k] ? 'Edit the shift note' : 'Counts and a note', run: () => DU.logSheet(k) } : null,
+    ATU.canLog(k) ? { icon: 'clock', label: 'Arrival and swipes', meta: ATU.line(k) || 'real times, a missed swipe', run: () => ATU.open(k) } : null,
   ]);
 }
 const held = (el, date) => { onHold(el, () => dayMenu(date)); return el; };
@@ -1219,6 +1222,8 @@ function needsYou(now) {
   try { const n = inboxItems().length; if (n) add(95, `${n} proposal${n > 1 ? 's' : ''} from Claude`, 'Postings, swaps or nurse notes to take or dismiss', 'Review', () => document.querySelector('.inbox-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) || (getUi()[UI_MORE] || setUi({ [UI_MORE]: true }), render())); } catch {}
   try { const k = kitOffer(); if (k) add(98, k.again ? 'Your shift kit has an update' : 'Your overtime shift kit is ready', k.what, k.again ? 'Update' : 'Add', () => kitDone(KU.take)); const need = KU.listNeed(now); if (need) add(97, need.text, need.sub, 'Add', need.run); } catch (e) { console.warn('kit', e); }
   try { const c = OBU.need(); if (c) add(94, c.text, c.sub, 'Look', c.run); } catch (e) { console.warn('outbox', e); }
+  try { const a = ATU.need(); if (a) add(72, a.text, a.sub, 'Text', a.run); } catch (e) { console.warn('attend', e); }
+  try { const q = PLN.quarterNudge(s, now); if (q) add(50, `Leave for ${q.label}: time to ask`, q.days > 0 ? `The quarter starts in ${q.days} day${q.days === 1 ? '' : 's'}` : 'The quarter has started', 'Plan', () => XU.leaveSheet(), { label: 'Done', run: () => { store.update(x => PLN.setQuarterRemind(x, { done: q.id })); render(); toast(`Ticked off for ${q.label}`, 'ok', { action: { label: 'Undo', run: () => { store.update(x => PLN.setQuarterRemind(x, { done: '' })); render(); } } }); } }); } catch (e) { console.warn('quarter', e); }
   try { const o = notesOffer(); if (o) add(96, 'Work notes from Claude are ready', o.what, 'Add', () => notesDone(WN.take), { label: 'Not now', run: () => notesDone(WN.dismiss) }); const d = WN.need(now); if (d) add(40, d.text, d.sub, 'Look', d.run); } catch (e) { console.warn('work notes', e); }
   // one ask per shift (2.7.0): the newest unrated shift of the last two days, with Skip; a skipped shift is not asked about again
   // on this device, and the Shift log card does not ask the same question a second time further down
@@ -1950,7 +1955,9 @@ function daySheet(date) {
   content.push(h('div', { class: 'row wrap ds-acts' }, known && !past && info.mine?.shift.kind === 'work' ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapHelper(date); } }, 'Who could cover?') : null,
     known ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapSheet(date); } }, info.mine?.swap ? 'Edit correction' : 'Correct this day') : null,
     s.me && overtimeOn() ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); fieldSheet(date); } }, field ? 'Edit overtime' : '＋ Overtime shift') : null,
-    field && Object.keys(s.kit || {}).length ? h('button', { class: 'btn primary grow', onClick: () => { topSheet()?.remove(); KU.openPart('now'); } }, 'Shift kit') : null));
+    field && Object.keys(s.kit || {}).length ? h('button', { class: 'btn primary grow', onClick: () => { topSheet()?.remove(); KU.openPart('now'); } }, 'Shift kit') : null,
+    ATU.canLog(k) ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); ATU.open(k); } }, 'Arrival and swipes') : null));
+  { const al = ATU.line(k); if (al) content.push(h('div', { class: 'small muted at-line' }, al.charAt(0).toUpperCase() + al.slice(1))); }
   content.push(...team);
   // all sites: yours first, then the places with a site name by how many are there, then the rest (Admin day, SF…) by name
   const nm = namerFor(info), pill = (e) => personPill(e, null, nm), mySite = info.mine?.shift.kind === 'work' ? (info.mine.shift.site || info.mine.shift.label) : '';
@@ -1978,7 +1985,7 @@ function daySheet(date) {
   if (today && today.window.end <= new Date()) { const lg = s.shiftLog?.[k]; content.push(h('div', { class: 'card slog-day' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Shift log'), h('button', { class: 'btn sm ghost', onClick: () => { topSheet()?.remove(); DU.logSheet(k); } }, lg ? '✎ Edit' : '＋ Counts and a note')),
     lg?.rating ? h('div', { class: 'small' }, art(SL.MOODS[lg.rating - 1]), ' ', [`${lg.rating} of 5`, ...SL.COUNTS.filter(([c]) => Number.isFinite(lg[c])).map(([c, l]) => `${lg[c]} ${l.toLowerCase()}`)].join(' · '), lg.note ? h('div', { class: 'tiny dim' }, lg.note) : null) : DU.faces(k))); }
   if (info.mine?.swap) { const sw = info.mine.swap, kd = SW.kindOf(sw), who = sw.with ? { swap: `swapped with ${sw.with}`, gave: `you covered ${sw.with}`, got: `${sw.with} covered you` }[kd] || `with ${sw.with}` : '';
-    content.splice(1, 0, h('div', { class: 'row small sw-line', style: { margin: '6px 0 10px' } }, h('span', { class: `chip sw-k ${kd}` }, SW.KIND_LABEL[kd]), h('span', { class: 'muted' }, [`rota: ${raw ? shiftName(raw, rawSh) : 'off'}`, who, sw.note].filter(Boolean).join(' · ')))); }
+    content.splice(1, 0, h('div', { class: 'row small sw-line', style: { margin: '6px 0 10px' } }, h('span', { class: `chip sw-k ${kd}` }, SW.KIND_LABEL[kd]), h('span', { class: 'muted grow' }, [`rota: ${raw ? shiftName(raw, rawSh) : 'off'}`, who, sw.note].filter(Boolean).join(' · ')), SW.message(s, k) ? h('button', { class: 'btn sm', onClick: () => { topSheet()?.remove(); swapMessageSheet(k); } }, 'Message') : null)); }
   if (family()) content.push(h('div', { class: 'row wrap' }, h('a', { class: 'btn ghost grow', href: `${CITRUS_URL}?from=mandarin#plan`, target: '_blank', rel: 'noopener' }, 'Plan in Citrus ▸')));
   const r = sheet(content); r.box.parentElement.dataset.daySheet = k;
 }
@@ -2160,6 +2167,7 @@ function openSearch() {
       for (const x of SW.list(s)) if (`${x.with} ${x.note} ${SW.KIND_LABEL[x.kind]}`.toLowerCase().includes(rest)) items.push({ label: `${SW.KIND_LABEL[x.kind]} · ${fmtDateShort(x.date)}`, meta: [x.with, x.note].filter(Boolean).join(' · '), run: () => openDay(x.date) });
       const pages = [['payslip', 'Career › Pay', () => go('career', 'pay')], ['licence', 'Career › Licences', () => go('career', 'creds')], ['cme', 'Career › Licences', () => go('career', 'creds')], ['cv', 'Career › CV', () => go('career', 'cv')], ['leave', 'Month › Plan leave', () => go('month', 'leave')], ['swap', 'Month › Swaps and covers', () => go('month', 'swaps')], ['labour', 'Month › Labour law', () => go('month')], ['labor', 'Month › Labour law', () => go('month')], ['log', 'Month › Shift log', () => go('month', 'log')]];
       try { items.push(...KU.search(rest)); } catch (e) { console.warn('kit search', e); }
+      try { if ('arrival and swipes'.includes(rest) || /^(swipe|arriv|late|attend|punch)/.test(rest)) { const tk = keyOf(new Date()), n = new Date(); items.push({ label: 'Arrival and swipes', meta: ATU.canLog(tk) ? 'today’s times' : 'this month', run: () => (ATU.canLog(tk) ? ATU.open(tk) : ATU.list(n.getFullYear(), n.getMonth() + 1)) }); } } catch (e) { console.warn('attend search', e); }
       try { items.push(...WN.search(rest)); if ((family() || Object.keys(s.workNotes || {}).length) && ('work notes'.includes(rest) || rest.startsWith('note'))) items.push({ label: 'Work notes', meta: 'open', run: () => WN.openList() }); } catch (e) { console.warn('notes search', e); }
       for (const [w, l, run] of pages) if (w.startsWith(rest) || rest.startsWith(w)) items.push({ label: l, meta: 'open', run });
       // every setting, by its name or a word for it (2.21: Settings is four groups now, so search is the short way to one switch)
@@ -2180,6 +2188,19 @@ function openSearch() {
 }
 
 // ---------------- swaps: your own corrections on top of the imported rota ----------------
+/** The message for the group or the team leader: who works what on each day. Editable before it goes; the reason is never in it. */
+function swapMessageSheet(k) {
+  const first = SW.message(S(), k); if (!first) return toast('That day is no swap or cover with a colleague');
+  let confirmed = false;
+  const ta = h('textarea', { rows: 8, class: 'inp at-form', 'aria-label': 'Message' }, first.text);
+  const flip = h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onClick: (e) => { confirmed = !confirmed; e.currentTarget.classList.toggle('sel', confirmed); e.currentTarget.setAttribute('aria-pressed', confirmed ? 'true' : 'false'); ta.value = SW.message(S(), k, { confirmed })?.text || ta.value; } }, `${firstName(first.them)} has confirmed`);
+  sheet([h('h2', {}, `${first.title} message`), h('div', { class: 'small muted' }, 'For the group or your team leader. It says who works what; the reason stays out, and you can change any word before you send it.'), ta,
+    h('div', { class: 'chips', style: { margin: '8px 0 2px' } }, flip),
+    h('div', { class: 'row wrap sh-foot' }, navigator.share ? h('button', { class: 'btn primary grow', onClick: () => navigator.share({ text: ta.value }).catch(() => {}) }, 'Share') : null,
+      h('button', { class: `btn grow ${navigator.share ? '' : 'primary'}`, onClick: async () => { try { await navigator.clipboard.writeText(ta.value); toast('Copied', 'ok'); } catch { toast('Could not copy: select the text and copy it', 'err'); } } }, 'Copy'))]);
+}
+/** After a new swap or cover for a day that is still ahead: the message is the next thing to do, so it opens by itself. */
+function offerSwapMessage(k, keys) { const today = keyOf(new Date()); if (keys.some(x => x >= today) && SW.message(S(), k)) setTimeout(() => swapMessageSheet(k), 450); }
 function swapSheet(date) {
   const s = S(); const k = keyOf(date);
   const info = dayInfo(s, date);
@@ -2248,13 +2269,13 @@ function swapSheet(date) {
           const rest = restWarning(date, made.recs[k], made.recs) || restWarning(d2, made.recs[k2], made.recs); if (rest && !err.dataset.ok) { err.textContent = `${rest} Save again to keep it.`; err.dataset.ok = '1'; return; }
           const before = { [k]: s.swaps?.[k], [k2]: s.swaps?.[k2] };
           store.update(x => { const deleted = { ...(x.deleted || {}) }; delete deleted[`swap:${k}`]; delete deleted[`swap:${k2}`]; return { ...x, swaps: { ...(x.swaps || {}), ...made.recs }, deleted }; });
-          close(); toast(`Swap saved for ${fmtDateShort(date)} and ${fmtDateShort(d2)}`, 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(store.revert(x, 'swaps', 'swap', k, before[k]), 'swaps', 'swap', k2, before[k2])) } }); render(); return;
+          close(); toast(`Swap saved for ${fmtDateShort(date)} and ${fmtDateShort(d2)}`, 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(store.revert(x, 'swaps', 'swap', k, before[k]), 'swaps', 'swap', k2, before[k2])) } }); render(); offerSwapMessage(k < k2 ? k : k2, [k, k2]); return;
         }
         const rec = { code: kind === 'cancel' ? '' : code.value, with: withSel.value, note: note.value.trim().slice(0, 200), at: Date.now() }; rec.kind = kind || SW.kindOf(rec);
         const why = problem(rec); if (why) { err.textContent = why; return; }
         const rest = restWarning(date, rec); if (rest && !err.dataset.ok) { err.textContent = `${rest} Save again to keep it.`; err.dataset.ok = '1'; return; }
         store.update(x => { const deleted = { ...(x.deleted || {}) }; delete deleted[`swap:${k}`]; return { ...x, swaps: { ...(x.swaps || {}), [k]: rec }, deleted }; });
-        close(); toast('Saved', 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(x, 'swaps', 'swap', k, cur)) } }); render();
+        close(); toast('Saved', 'ok', { action: { label: 'Undo', run: () => store.update(x => store.revert(x, 'swaps', 'swap', k, cur)) } }); render(); if (!cur) offerSwapMessage(k, [k]);
       } }, 'Save'),
       cur ? (() => { const k2 = SW.pairOf(s, k), cur2 = k2 ? s.swaps[k2] : null;
         return h('button', { class: 'btn danger', onClick: () => { store.update(x => { let y = store.revert(x, 'swaps', 'swap', k, undefined); if (k2) y = store.revert(y, 'swaps', 'swap', k2, undefined); return y; }); close();

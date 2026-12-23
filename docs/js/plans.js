@@ -182,3 +182,18 @@ export function plannedLeave(s) {
   }
   return out.sort((a, b) => a.from.localeCompare(b.from)).map(r => ({ ...r, days: Math.round((fromKey(r.to) - fromKey(r.from)) / 864e5) + 1 }));
 }
+
+// ───────── a reminder before each quarter to ask for leave (2.30). Off until you switch it on in Plan leave; Opus knows no
+// workplace's rule about it, only the calendar: quarters start on 1 January, April, July and October.
+export const QUARTER_WEEKS = [2, 4, 6, 8];
+/** → { id: '2027-Q1', label: 'January to March 2027', days, start } when the next quarter starts within the weeks you chose and you
+ *  have not ticked it off; else null. */
+export function quarterNudge(s, now = new Date()) {
+  const r = s.settings?.leaveRemind; if (!r?.on) return null;
+  const q = Math.floor(now.getMonth() / 3) + 1, start = new Date(now.getFullYear(), q * 3, 1), y = start.getFullYear(), n = Math.floor(start.getMonth() / 3) + 1, id = `${y}-Q${n}`;
+  const days = Math.round((startOfDay(start) - startOfDay(now)) / 864e5), weeks = QUARTER_WEEKS.includes(r.weeks) ? r.weeks : 4;
+  if (days > weeks * 7 || r.done === id) return null;
+  const M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return { id, label: `${M[start.getMonth()]} to ${M[start.getMonth() + 2]} ${y}`, days, start: keyOf(start) };
+}
+export const setQuarterRemind = (s, patch) => ({ ...s, settings: { ...(s.settings || {}), leaveRemind: { ...(s.settings?.leaveRemind || {}), ...patch } } });
