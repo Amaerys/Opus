@@ -19,6 +19,9 @@ await p.reload().catch(() => {}); check(!!(await p.waitForSelector('.view.active
 await ctx.setOffline(false);
 const swErrors = await p.evaluate(async () => { const r = await fetch('./js/app.js'); return r.ok; });
 check(swErrors, 'files are answered through the worker');
+await p.evaluate(() => { document.querySelector('#btnMore').click(); }); await sleep(600); await p.evaluate(() => document.querySelectorAll('#view-more details').forEach(d => { d.open = true; })); await sleep(900);
+const copy = await p.evaluate(() => { const row = [...document.querySelectorAll('#view-more *')].find(e => e.children.length === 0 && /^Offline copy$/.test(e.textContent.trim())); return row?.parentElement?.innerText.replace(/\s+/g, ' ') || ''; });
+check(/this release, whole \(\d+ files\)/.test(copy), `Settings says whether the release is whole on the device: "${copy.slice(0, 60)}"`);
 check(!errors.length, `no page errors ${errors.join(' | ')}`);
 await browser.close(); server.close();
 if (bad()) { console.log(`${bad()} FAILED`); process.exit(1); } else console.log('all passed');

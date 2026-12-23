@@ -53,7 +53,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.27.0';
+export const VERSION = '2.27.1';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -2253,8 +2253,15 @@ function restWarning(date, rec, also = {}) {
   return '';
 }
 
+/** Which release the device keeps for starting without a connection: the one this page belongs to, an older one, or none yet. */
+async function checkOfflineCopy() {
+  try { const rel = document.querySelector('meta[name=release]')?.content || '', names = (await caches.keys()).filter(k => /^mandarin-[0-9a-f]{10}$/.test(k)), have = names.includes(`mandarin-${rel}`), n = have ? (await (await caches.open(`mandarin-${rel}`)).keys()).length : 0;
+    const say = have ? `this release, whole (${n} files)` : names.length ? 'the release before this one, until the new one is whole' : navigator.serviceWorker?.controller || (await navigator.serviceWorker?.getRegistration())?.installing ? 'being fetched' : 'none yet';
+    if (say !== rt.offlineCopy) { rt.offlineCopy = say; if (rt.view === 'more') render(); }
+  } catch { rt.offlineCopy = 'cannot tell in this browser'; }
+}
 function diagnosticsCard() {
-  const s = S();
+  const s = S(); checkOfflineCopy();
   const rows = [
     ['Google', G.isSignedIn() ? `signed in as ${G.accountEmail() || s.google.email || '?'}` : G.wasSignedIn() ? 'session expired — tap Sign in' : 'not signed in'],
     ['Session', G.isSignedIn() ? `${G.tokenMinutesLeft()} min left · renews on your next tap` : '—'],
@@ -2271,6 +2278,7 @@ function diagnosticsCard() {
     ['Work data', `${Object.keys(s.swaps || {}).length} corrections · ${Object.keys(s.posts || {}).length} nurse postings · ${Object.keys(s.shiftLog || {}).length} shift logs · ${Object.keys(s.jobs || {}).length} jobs · ${Object.keys(s.payslips || {}).length} payslips · ${Object.keys(s.creds || {}).length} licences`],
     ['Taken over from Citrus', s.migrated ? (s.migrated.from === 'skipped' ? 'skipped' : `${new Date(s.migrated.at).toLocaleDateString('en-GB')} · ${MIG.describe(s.migrated.counts || {})}`) : 'not yet'],
     ['Version', VERSION],
+    ['Offline copy', rt.offlineCopy || 'checking…'],   // is this release whole on the device (sw.js checks every file before it keeps one)
     ['Online', rt.online ? 'yes' : 'no'],
     ['Installed', isStandalone() ? 'yes (home screen)' : 'browser tab'],
   ];

@@ -89,7 +89,7 @@ const FILE = { format: 'opus-work-notes', id: 'made-up-notes', title: 'Notes', n
   check(W.search(a.state, 'bus 07').length === 1 && W.search(a.state, 'rota lead')[0].id === 'ask-1' && !W.search(a.state, 'zzz').length, 'the search finds a note by its words');
   check('workNotes' in ST.RECORD_MAPS && JSON.stringify(BK.checkBackup(JSON.parse(JSON.stringify({ ...a.state, app: 'mandarin', rotas: {} }))).state.workNotes) === JSON.stringify(a.state.workNotes), 'notes merge between devices record by record and survive a backup');
   const src = (await import('node:fs')).readFileSync(new URL('../docs/js/worknotes.js', import.meta.url), 'utf8') + (await import('node:fs')).readFileSync(new URL('../docs/js/worknotes-ui.js', import.meta.url), 'utf8');
-  check(!/hospital|habib|swipe machine|07:\d\d/i.test(src), 'no workplace fact is written in the code: every note is data');
+  check(!/hospital|clinic rule|swipe machine|07:\d\d/i.test(src), 'no workplace fact is written in the code: every note is data');
 }
 { const { p, ctx, errors } = await open({ change: (s) => { Object.assign(s, W.apply(s, W.readFile(JSON.stringify(FILE)), 5).state); } });
   const today = await p.evaluate(() => document.querySelector('#view-today').innerText);
