@@ -76,6 +76,13 @@ console.log('The reminder before a quarter, and the licence said once');
   await row.locator('button:text-is("Done")').click(); await sleep(400); check(await p.locator('#view-today .ny-row:has-text("time to ask")').count() === 0 && (await state(p)).settings.leaveRemind.done === '2027-Q1', 'Done ticks it off for that quarter');
   check(!errors.length, `no page errors ${errors.slice(0, 2).join(' | ')}`); await ctx.close(); }
 
+console.log('Someone on the Simple set-up is not shown one more button');
+{ const { p, ctx, errors } = await open({ ui: 'mariam', change: (s) => { s.settings = { ...(s.settings || {}), family: false, custom: { preset: 'simple' } }; delete s.migrated; } });
+  await day(p, 22); check(await p.locator('.sheet button:has-text("Arrival and swipes")').count() === 0, 'a worked day’s sheet has no Arrival and swipes button on Simple');
+  await shut(p); await p.click('header button[aria-label="Search"]'); await sleep(300); await p.keyboard.type('swipe'); await sleep(500);
+  check(/Arrival and swipes/.test(await p.evaluate(() => document.body.innerText)), 'the search still finds it');
+  check(!errors.length, `no page errors ${errors.slice(0, 2).join(' | ')}`); await ctx.close(); }
+
 console.log('Someone new sees none of it');
 { const { p, ctx, errors } = await open({ ui: 'mariam', empty: true });
   const all = []; for (const v of ['today', 'calendar', 'month']) { await go(p, v); all.push(await p.locator(`#view-${v}`).innerText()); }

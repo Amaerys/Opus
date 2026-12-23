@@ -4,6 +4,7 @@ import { ico, art } from './icons.js';
 import { h, toast, keyOf, fromKey, MONTHS, saveFile } from './util.js';
 import * as P from './payslips.js';
 import * as K from './creds.js';
+import * as KF from './kit-files.js';
 import * as CV from './cv.js';
 import { currentJob, total, jobList, bulletsIn, bulletsToDid, cleanJob } from './career.js';
 import { revert } from './store.js';
@@ -70,10 +71,14 @@ function slipSheet(month = '') {
 export function renderCreds() {
   const s = S(), now = new Date(), list = K.credList(s), cme = K.cmeProgress(s, now);
   const credRows = list.map(c => { const st = K.credState(c, now), word = st.state === 'none' ? 'no expiry' : st.state === 'expired' ? `expired ${fd(c.expires)}` : `to ${fd(c.expires)}${st.days <= 60 ? ` · in ${st.days} d` : ''}`;
-    return h('button', { class: `item clickable cred ${st.state}`, onClick: () => credSheet(c) }, h('div', { class: 'grow' }, h('div', { class: 'name' }, c.name), h('div', { class: 'meta' }, [K.KIND_LABEL[c.kind] !== c.name ? K.KIND_LABEL[c.kind] : '', c.number, c.provider].filter(Boolean).join(' · '))), h('span', { class: `chip ${st.state === 'expired' ? 'late' : st.state === 'soon' ? 'warnc' : ''}` }, word)); });
+    const row = h('button', { class: `item clickable cred grow ${st.state}`, onClick: () => credSheet(c) }, h('div', { class: 'grow' }, h('div', { class: 'name' }, c.name), h('div', { class: 'meta' }, [K.KIND_LABEL[c.kind] !== c.name ? K.KIND_LABEL[c.kind] : '', c.number, c.provider, hasDoc(c) ? 'file on this phone' : ''].filter(Boolean).join(' · '))), h('span', { class: `chip ${st.state === 'expired' ? 'late' : st.state === 'soon' ? 'warnc' : ''}` }, word));
+    // its file in one tap, where the phone can share files: for the day someone asks for it on WhatsApp
+    return hasDoc(c) && canShareFiles() ? h('div', { class: 'row cred-row' }, row, h('button', { class: 'btn icon cred-share', 'aria-label': `Share the file of ${c.name}`, title: 'Share its file', onClick: () => shareDoc(c) }, ico('share'))) : row; });
+  docsReady(s);
   const missing = ['scfhs', 'bls', 'acls'].filter(k => !list.some(c => c.kind === k));
   const credCard = h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Licences and certificates'), h('button', { class: 'btn sm primary', onClick: () => credSheet() }, '＋ Add')),
     list.length ? h('div', { class: 'list' }, credRows) : h('div', { class: 'small muted' }, 'Your SCFHS licence, BLS and ACLS, with their expiry dates. Opus warns 60 days ahead on Today' + (ctx.family?.() === false ? '.' : ' (and in Citrus, if you use it).')),
+    list.length ? h('div', { class: 'tiny dim', style: { marginTop: '8px' } }, 'A passport, a contract or any other paper fits here too, each with a photo or PDF kept on this phone.') : null,
     missing.length ? h('div', { class: 'chips', style: { marginTop: '8px' } }, missing.map(k => h('button', { class: 'chip', onClick: () => credSheet({ kind: k }) }, `＋ ${K.KIND_LABEL[k]}`))) : null);
   const cmeCard = h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'CME hours'), h('button', { class: 'btn sm primary', onClick: () => cmeSheet() }, '＋ Log')),
     h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', { class: 'big-n' }, String(cme.last12)), h('span', { class: 'small muted' }, ` of ${cme.target} h in the last 12 months · ${cme.thisYear} h in ${now.getFullYear()}`)), h('button', { class: 'btn sm ghost', 'aria-label': 'CME target', onClick: targetSheet }, ico('gear'))),
@@ -82,6 +87,39 @@ export function renderCreds() {
     !cme.count ? h('div', { class: 'small muted' }, 'Log courses, conferences and modules as you do them. The target is yours to set (the gear button).') : null);
   return [h('div', { class: 'cols' }, h('div', {}, credCard), h('div', {}, cmeCard))];
 }
+// ───────── the file of a licence or paper (2.31): a photo or a PDF, on this device only
+let docsAsked = false;
+const hasDoc = (c) => KF.have.has(K.docId(c.id));
+const canShareFiles = () => { try { return !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], 'a.pdf', { type: 'application/pdf' })] }); } catch { return false; } };
+const sizeOf = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const fileOf = (rec, c) => new File([rec.buf], rec.name || `${c.name}.${/pdf/.test(rec.mime) ? 'pdf' : 'jpg'}`, { type: rec.mime || 'application/octet-stream' });
+/** The files store is read once; then the list is drawn again so the rows that have a file say so. Files of licences that were
+ *  removed more than ten minutes ago (past the Undo) are dropped from the device. */
+function docsReady(s) {
+  if (docsAsked) return; docsAsked = true;
+  KF.load().then(async () => { let any = false;
+    for (const k of [...KF.have.keys()]) { if (!k.startsWith('doc:')) continue; const id = k.slice(4), gone = S().deleted?.[`cred:${id}`]; if (!S().creds?.[id] && gone && Date.now() - gone > 600000) await KF.del(k); else any = true; }
+    if (any) ctx.render(); }).catch(() => {});
+}
+async function shareDoc(c) {
+  try { const rec = await KF.get(K.docId(c.id)); if (!rec) return toast('Its file is not on this phone'); await navigator.share({ files: [fileOf(rec, c)], title: c.name }); } catch (e) { if (e?.name !== 'AbortError') toast('Could not share the file', 'err'); }
+}
+function openDoc(rec) { const u = URL.createObjectURL(new Blob([rec.buf], { type: rec.mime })); const w = window.open(u, '_blank'); if (!w) { const a = h('a', { href: u, download: rec.name || 'document' }); document.body.append(a); a.click(); a.remove(); } setTimeout(() => URL.revokeObjectURL(u), 120000); }
+function docBlock(c) {
+  const id = K.docId(c.id), wrap = h('div', { class: 'card cred-doc' });
+  const pick = h('input', { type: 'file', accept: 'image/*,application/pdf', hidden: '', 'aria-label': 'Photo or PDF of this document', onChange: async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    if (!K.docOk(f)) return toast(f.size > K.DOC_MAX ? 'That file is over 20 MB: take a smaller photo or a lighter PDF' : 'Only a photo or a PDF fits here', 'err');
+    try { await KF.put(id, await f.arrayBuffer(), { rev: 'own', mime: f.type, name: String(f.name || '').slice(0, 120) }); toast('Kept on this phone', 'ok'); paint(); ctx.render(); } catch (err) { toast(err.message || 'The file could not be kept', 'err'); } } });
+  const paint = async () => { await KF.load().catch(() => {}); const rec = KF.have.has(id) ? await KF.get(id).catch(() => null) : null;
+    wrap.replaceChildren(h('div', { class: 'title' }, 'Its file'), pick,
+      rec ? h('div', { class: 'small' }, `${rec.name || 'File'} · ${sizeOf(rec.buf.byteLength)}`) : null,
+      h('div', { class: 'tiny dim' }, rec ? 'On this phone only: not in your backup, not in your Drive. A new phone needs it attached again.' : 'A photo or a PDF of it, to have at hand when someone asks. It stays on this phone only: not in your backup, not in your Drive.'),
+      h('div', { class: 'row wrap', style: { marginTop: '8px' } }, rec && canShareFiles() ? h('button', { class: 'btn primary grow', type: 'button', onClick: () => shareDoc(c) }, ico('share'), 'Share') : null,
+        rec ? h('button', { class: `btn grow ${canShareFiles() ? '' : 'primary'}`, type: 'button', onClick: () => openDoc(rec) }, 'Open') : null,
+        h('button', { class: `btn grow ${rec ? '' : 'primary'}`, type: 'button', onClick: () => pick.click() }, rec ? 'Replace' : 'Attach a photo or PDF'),
+        rec ? h('button', { class: 'btn ghost danger', type: 'button', onClick: async () => { await KF.del(id); toast('File removed from this phone', 'ok', { action: { label: 'Undo', run: async () => { await KF.put(id, rec.buf, { rev: 'own', mime: rec.mime, name: rec.name }); if (wrap.isConnected) paint(); ctx.render(); } } }); paint(); ctx.render(); } }, 'Remove file') : null)); };
+  paint(); return wrap;
+}
 function credSheet(c = {}) {
   const v = { kind: 'scfhs', ...c }, errs = { name: errBox(), expires: errBox() };
   const kind = h('select', { onChange: (e) => { v.kind = e.target.value; if (!name.value) name.placeholder = K.KIND_LABEL[v.kind]; } }, K.KINDS.map(([k, l]) => h('option', { value: k, selected: v.kind === k }, l)));
@@ -89,7 +127,7 @@ function credSheet(c = {}) {
   const num = h('input', { value: c.number || '', maxlength: 40, placeholder: 'Licence or certificate number', onInput: (e) => { v.number = e.target.value; } });
   const iss = h('input', { type: 'date', value: c.issued || '', onInput: (e) => { v.issued = e.target.value; } }), exp = h('input', { type: 'date', value: c.expires || '', onInput: (e) => { v.expires = e.target.value; } });
   const prov = h('input', { value: c.provider || '', maxlength: 80, placeholder: 'e.g. SCFHS, AHA, SHA', onInput: (e) => { v.provider = e.target.value; } });
-  const box = ctx.sheet([h('h2', {}, c.id ? c.name : 'Add a licence or certificate'), field('Kind', kind), field('Name', name, errs.name), field('Number', num), h('div', { class: 'grid2' }, field('Issued', iss), field('Expires', exp, errs.expires)), field('Issued by', prov),
+  const box = ctx.sheet([h('h2', {}, c.id ? c.name : 'Add a licence or certificate'), field('Kind', kind), field('Name', name, errs.name), field('Number', num), h('div', { class: 'grid2' }, field('Issued', iss), field('Expires', exp, errs.expires)), field('Issued by', prov), c.id ? docBlock(c) : h('div', { class: 'tiny dim' }, 'Save it first; then you can attach a photo or a PDF of it.'),
     h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => { const e = K.credErrors(v); for (const [k, el] of Object.entries(errs)) el.textContent = e[k] || ''; if (Object.keys(e).length) return toast('Fix the highlighted field first', 'err'); ctx.update(x => K.saveCred(x, v)); box.close(); toast('Saved', 'ok'); } }, 'Save'),
       c.id ? h('button', { class: 'btn ghost danger', onClick: () => { const before = S().creds?.[c.id]; ctx.update(x => K.deleteCred(x, c.id)); box.close(); undo(`${c.name} removed`, before, c.id, 'creds'); } }, 'Remove') : null)]);
 }
@@ -115,7 +153,7 @@ export function renderCv() {
   const move = () => { const before = waiting; ctx.update(x => ({ ...x, jobs: { ...x.jobs, ...Object.fromEntries(before.map(j => [j.id, cleanJob(bulletsToDid(j))])) } })); ctx.render?.(); toast('Moved to “What I did”', 'ok', { action: { label: 'Undo', run: () => { ctx.update(x => ({ ...x, jobs: { ...x.jobs, ...Object.fromEntries(before.map(j => [j.id, { ...j, at: Date.now() }])) } })); ctx.render?.(); } } }); };
   const n = waiting.reduce((a, j) => a + bulletsIn(j).length, 0);
   return [h('div', { class: 'card' }, h('div', { class: 'title' }, hinted('CV', 'What goes on the CV', 'Built from your jobs, licences and CME, plus the lines you write here. Pay, ratings and notes never appear on it.')),
-    h('div', { class: 'small', style: { margin: '8px 0' } }, `${jobs.length} job${jobs.length === 1 ? '' : 's'} · ${K.credList(s).length} licences · ${filled} of ${CV.CV_FIELDS.length} lines filled`),
+    h('div', { class: 'small', style: { margin: '8px 0' } }, `${jobs.length} job${jobs.length === 1 ? '' : 's'} · ${K.credList(s).filter(c => !K.PAPERS.has(c.kind)).length} licences · ${filled} of ${CV.CV_FIELDS.length} lines filled`),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn', onClick: cvSheet }, '✎ Edit my lines'), h('button', { class: 'btn primary', onClick: openCv }, 'Open printable CV'), h('button', { class: 'btn', onClick: downloadCv }, ico('download'), 'Download'))),
     n ? h('div', { class: 'card row wrap' }, h('div', { class: 'grow small' }, `${n} line${n === 1 ? '' : 's'} about what you did ${n === 1 ? 'is' : 'are'} in your job notes, which stay off the CV.`), h('button', { class: 'btn primary', onClick: move }, 'Put them on the CV')) : null,
     h('div', { class: 'card cv-prev' }, h('iframe', { title: 'CV preview', class: 'cv-frame', sandbox: '', srcdoc: CV.cvHtml(s) }))];

@@ -15,7 +15,10 @@ console.log('Google says yes');
   check(k?.access_token === 'fresh' && k.email === 'someone@example.com', 'the new key is kept, and whose it is'); check(t.api() > 0, 'and used: it syncs by itself');
   check(await t.p.locator('iframe').count() === 0, 'the hidden frame is gone'); check(!/#access_token/.test(t.p.url()), 'nothing in the address');
   check(!(await t.p.getByRole('button', { name: 'Sign in' }).filter({ visible: true }).count()), 'nothing asks for a tap');
-  await t.p.clock.runFor(57 * 60000); await sleep(600); check(t.asked() === 2, 'five minutes before the key ends it fetches the next one'); check(!t.errors.length, `no page errors ${t.errors.slice(0, 2).join(' | ')}`); await t.ctx.close(); }
+  // the clock is moved in small steps near the end: the renewal asks a hidden frame, which needs real time to load, and one jump of
+  // 57 minutes could run the frame's own 9-second limit out before its request had left (the check then failed one time in five)
+  await t.p.clock.runFor(54 * 60000); for (let i = 0; i < 80 && t.asked() < 2; i++) { await t.p.clock.runFor(3000); await sleep(120); }
+  await sleep(300); check(t.asked() === 2, `five minutes before the key ends it fetches the next one (asked ${t.asked()} times)`); check(!t.errors.length, `no page errors ${t.errors.slice(0, 2).join(' | ')}`); await t.ctx.close(); }
 console.log('Google says no');
 { const t = await start(q => new URLSearchParams({ error: 'interaction_required', state: q.get('state') })), k = await t.key();
   check(k?.access_token === 'old', 'the old key stays as it was'); check(await t.p.getByRole('button', { name: 'Sign in' }).filter({ visible: true }).count() > 0, 'the app asks for a tap, as before');

@@ -2,7 +2,7 @@
 // The CV is built from what Opus already knows (jobs, licences, CME) plus a few lines of your own (state.cv), as a
 // self-contained printable page. Lessons: when you weigh an offer, past jobs you rated badly or would not repeat speak up.
 import { jobList, ASPECTS } from './career.js';
-import { credList, cmeProgress, KIND_LABEL, credState } from './creds.js';
+import { credList, cmeProgress, KIND_LABEL, credState, PAPERS } from './creds.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -19,7 +19,7 @@ export function cvJobs(s) {
 }
 /** The printable CV as one HTML document (no scripts, no outside files). */
 export function cvHtml(s, now = new Date()) {
-  const c = { ...cleanCv(s.cv || {}), ...(s.cv || {}) }, jobs = cvJobs(s), creds = credList(s).filter(x => credState(x, now).state !== 'expired'), cme = cmeProgress(s, now);
+  const c = { ...cleanCv(s.cv || {}), ...(s.cv || {}) }, jobs = cvJobs(s), creds = credList(s).filter(x => credState(x, now).state !== 'expired' && !PAPERS.has(x.kind)), cme = cmeProgress(s, now);
   const sec = (t, body) => body ? `<section><h2>${esc(t)}</h2>${body}</section>` : '';
   const ul = (a) => a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
   const exp = jobs.map(j => `<div class="job"><div class="jh"><b>${esc(j.role || c.title || 'Doctor')}</b><span>${esc([j.from, j.to].filter(Boolean).join(' – '))}</span></div><div class="je">${esc([j.employer, j.city].filter(Boolean).join(', '))}</div>${j.sites.length ? `<div class="js">${esc(j.sites.join(' · '))}</div>` : ''}${ul(j.did)}</div>`).join('');

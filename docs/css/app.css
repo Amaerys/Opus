@@ -2175,3 +2175,6 @@ body:has(.sheet-bg) .update-bar { display: none; }
 /* ── arrival and swipes, the swap message, the quarter reminder (2.30) */
 .at-time { gap: 6px; align-items: center; } .at-time input { flex: 1; min-width: 0; } .at-times { gap: 10px; } .at-why { margin-bottom: 8px; } .at-why .chip { cursor: pointer; min-height: 36px; }
 .at-form { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 1.45; min-height: 150px; margin-top: 8px; } .at-line { margin-top: 8px; } .lp-quarter { margin-top: 12px; } .lp-quarter .chip { cursor: pointer; min-height: 36px; }
+
+/* ── a licence's or paper's file (2.31): the row with its one-tap share, and the block in its sheet */
+.cred-row { gap: 6px; align-items: stretch; } .cred-row > .item { min-width: 0; } .cred-share { align-self: center; min-width: 44px; min-height: 44px; } .cred-doc { margin: 10px 0 4px; }

@@ -38,7 +38,7 @@ export function seedBig({ year = 2026, month = 12, ui = {} } = {}) {
     swaps: { [`${ym}-21`]: { code: '', with: 'Dr Ann Able', note: 'swap', at: 5 } },
     shiftLog: { [`${ym}-19`]: { rating: 4, note: 'A steady day', at: 6 } },
     jobs: { j1: { id: 'j1', employer: 'Test Clinic', role: 'GP', status: 'current', start: '2025-03-02', end: '2027-03-01', renews: true, renewNoticeDays: 60, basic: 9000, housing: 2000, hoursWeek: 48, leave: 30, at: 1 } },
-    creds: { c1: { id: 'c1', kind: 'BLS', name: 'BLS', expires: `${year + 1}-01-12`, at: 1 } },
+    creds: { c1: { id: 'c1', kind: 'bls', name: 'BLS', expires: `${year + 1}-01-12`, at: 1 } },
     migrated: { from: 'skipped', at: 1 }, settings: { family: true, custom: { preset: 'everything' } } };
   s = K.applyPack(s, K.readPack(JSON.stringify(pack))).state;
   // an updated file came in: a schedule change is on record, already looked at ("Last schedule update")

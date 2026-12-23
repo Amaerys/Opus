@@ -7,8 +7,17 @@ export const KINDS = [
   ['scfhs', 'SCFHS licence', 'Saudi Commission for Health Specialties registration / classification'],
   ['bls', 'BLS', 'Basic Life Support'], ['acls', 'ACLS', 'Advanced Cardiovascular Life Support'], ['pals', 'PALS', 'Paediatric Advanced Life Support'],
   ['atls', 'ATLS', 'Advanced Trauma Life Support'], ['iqama', 'Work permit', 'Residence / work permit'], ['malpractice', 'Malpractice insurance', ''],
+  ['passport', 'Passport', ''], ['contract', 'Contract', ''], ['paper', 'Other document', 'A letter, a degree, a card: any paper you are asked for'],
   ['other', 'Other', ''],
 ];
+// Papers to have at hand (2.31), kept beside the licences for their expiry date and their file. They are not qualifications: never
+// in the CV, and what other apps read names them by kind only, never by the name you typed.
+export const PAPERS = new Set(['passport', 'contract', 'paper']);
+export const publicName = (c) => (PAPERS.has(c.kind) ? (c.kind === 'paper' ? 'Document' : KIND_LABEL[c.kind]) : c.name);
+// The file of a licence or paper (a photo or a PDF) lives on this device only, in the files store, under this id.
+export const DOC_MAX = 20 * 1024 * 1024;
+export const docId = (id) => `doc:${id}`;
+export const docOk = (f) => !!f && /^image\/|^application\/pdf$/.test(f.type || '') && f.size > 0 && f.size <= DOC_MAX;
 export const KIND_LABEL = Object.fromEntries(KINDS.map(([k, l]) => [k, l]));
 /** One warning window everywhere: Today, the briefing and Citrus (beta T4-12). */
 export const WARN_DAYS = 60;
@@ -50,7 +59,7 @@ export function dueSoon(s, now = new Date(), within = WARN_DAYS) {
 export const LEAD = { scfhs: 60, iqama: 60, malpractice: 30, bls: 45, acls: 45, pals: 45, atls: 45, other: 30 };
 export function licenceDates(s, now = new Date(), url = '') {
   return credList(s).filter(c => c.expires && c.id).map(c => ({ c, n: days(c.expires, now) })).filter(x => x.n >= 0 && x.n <= 400).slice(0, 40)
-    .map(({ c }) => ({ id: `opus:cred:${c.id}`, title: `${txt(c.kind === 'other' ? c.name : KIND_LABEL[c.kind], 40)} expires`, date: c.expires, kind: 'licence', lead: LEAD[c.kind] || 30, url }));
+    .map(({ c }) => ({ id: `opus:cred:${c.id}`, title: `${txt(c.kind === 'other' ? c.name : PAPERS.has(c.kind) ? publicName(c) : KIND_LABEL[c.kind], 40)} expires`, date: c.expires, kind: 'licence', lead: LEAD[c.kind] || 30, url }));
 }
 
 // ───────── CME

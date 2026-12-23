@@ -3,13 +3,16 @@
 import * as A from './attend.js';
 import { h, toast, keyOf, fromKey, fmtDateShort, MONTHS } from './util.js';
 
-let S, update, sheet, render;
-export function initAttend(x) { ({ S, update, sheet, render } = x); }
+let S, update, sheet, render, family;
+export function initAttend(x) { ({ S, update, sheet, render, family } = x); }
 const day = (k) => fmtDateShort(fromKey(k)), field = (label, ...kids) => h('div', { class: 'field grow' }, h('label', {}, label), ...kids);
 const nowHm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copied', 'ok'); } catch { toast('Could not copy: select the text and copy it', 'err'); } }
 /** Whether that day can have real times: today or earlier, with a shift of yours (or something already written). */
 export const canLog = (key) => key <= keyOf(new Date()) && !!(A.shiftOf(S(), key) || A.of(S(), key));
+/** Whether a day's sheet offers it. Someone on the Simple set-up who never wrote a day is not shown one more button; the search
+ *  ("swipe", "arrival") still opens it, and once a day is written it is offered everywhere. */
+export const offered = (key) => canLog(key) && !!(A.of(S(), key) || family?.() || Object.keys(S().attend || {}).length || S().settings?.custom?.preset !== 'simple');
 export const line = (key) => A.line(S(), key);
 
 /** The day's sheet: when you arrived and left, a missed swipe, why. */

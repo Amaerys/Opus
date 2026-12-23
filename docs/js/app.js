@@ -57,7 +57,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.30.0';
+export const VERSION = '2.31.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -958,7 +958,7 @@ function dayMenu(date) {
     known && !past && info.mine?.shift.kind === 'work' ? { icon: 'search', label: 'Who could cover?', run: () => swapHelper(date) } : null,
     s.me && overtimeOn() ? { icon: 'plus', label: field ? 'Edit overtime' : 'Overtime shift', run: () => fieldSheet(date) } : null,
     ended ? { icon: 'note', label: s.shiftLog?.[k] ? 'Edit the shift note' : 'Counts and a note', run: () => DU.logSheet(k) } : null,
-    ATU.canLog(k) ? { icon: 'clock', label: 'Arrival and swipes', meta: ATU.line(k) || 'real times, a missed swipe', run: () => ATU.open(k) } : null,
+    ATU.offered(k) ? { icon: 'clock', label: 'Arrival and swipes', meta: ATU.line(k) || 'real times, a missed swipe', run: () => ATU.open(k) } : null,
   ]);
 }
 const held = (el, date) => { onHold(el, () => dayMenu(date)); return el; };
@@ -1956,7 +1956,7 @@ function daySheet(date) {
     known ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapSheet(date); } }, info.mine?.swap ? 'Edit correction' : 'Correct this day') : null,
     s.me && overtimeOn() ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); fieldSheet(date); } }, field ? 'Edit overtime' : '＋ Overtime shift') : null,
     field && Object.keys(s.kit || {}).length ? h('button', { class: 'btn primary grow', onClick: () => { topSheet()?.remove(); KU.openPart('now'); } }, 'Shift kit') : null,
-    ATU.canLog(k) ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); ATU.open(k); } }, 'Arrival and swipes') : null));
+    ATU.offered(k) ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); ATU.open(k); } }, 'Arrival and swipes') : null));
   { const al = ATU.line(k); if (al) content.push(h('div', { class: 'small muted at-line' }, al.charAt(0).toUpperCase() + al.slice(1))); }
   content.push(...team);
   // all sites: yours first, then the places with a site name by how many are there, then the rest (Admin day, SF…) by name

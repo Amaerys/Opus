@@ -132,7 +132,7 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   for (let d = 1; d <= dim; d++) { const x = dayOut(s, new Date(y, m, d)); if (x?.kind === 'work') { if (x.type === 'N') nights++; if (x.date > keyOf(now) || (x.date === keyOf(now) && !(md.today && now >= md.today.window.end))) left++; } }   // today's shift is no longer "left" once it has ended
   const pending = [], inbox = [];
   const unlogged = SL.unlogged(s, now, 3); if (unlogged.length) pending.push(`${unlogged.length} shift${unlogged.length > 1 ? 's' : ''} to log`);
-  for (const c of K.dueSoon(s, now, K.WARN_DAYS)) pending.push(`${c.name} ${K.dueWords(c.days)}`);
+  for (const c of K.dueSoon(s, now, K.WARN_DAYS)) pending.push(`${K.publicName(c)} ${K.dueWords(c.days)}`);
   if (extra.unposted) pending.push(`${extra.unposted} nurses not posted for tomorrow`);
   if (extra.inbox) pending.push(`${extra.inbox} proposal${extra.inbox > 1 ? 's' : ''} waiting in Opus`);
   // the month you are in: from the 1st the file is late, and every app that plans around work should say so instead of "off"
