@@ -173,12 +173,12 @@ export function buildStatus(s, now = new Date(), extra = {}) {
 /** swaps.json (2.28), for the people app: the shifts you and a colleague took for each other, from your own corrections. Each item is
  *  the day, which way round ('swap' you traded, 'gave' you worked theirs, 'got' they worked yours) and who: the rota key when that
  *  name is on a rota you hold, and the name as you picked it. Never the note, the shift code, a count or a balance; leave, cancelled
- *  shifts and rota fixes are not in it, nor is a cover with nobody named. The newest 1000. */
+ *  shifts and rota fixes are not in it, nor is a cover with nobody named. The last 400 days and everything ahead. */
 export function buildSwaps(s, now = new Date()) {
   const keys = new Map(), low = (n) => String(n || '').trim().toLowerCase(), bare = (n) => String(n || '').replace(/\s*[-–]\s*(TL|team leader|in ?charge|IC)\s*$/i, '').trim();
   for (const r of Object.values(s.rotas || {})) for (const p of r.people || []) { const key = p.id ? `id:${p.id}` : `name:${low(p.name)}`; for (const n of [low(p.name), low(bare(p.name))]) { if (!n) continue; const had = keys.get(n); keys.set(n, had && had !== key ? '?' : key); } }   // a name two people share names nobody
-  const items = [];
+  const items = [], from = keyOf(addDays(startOfDay(now), -400));   // the last 400 days and everything ahead
   for (const x of SW.list(s)) { if (!['swap', 'gave', 'got'].includes(x.kind) || !x.with) continue; const name = bare(x.with).slice(0, 80); if (!name) continue;
-    const k = keys.get(low(x.with)) || keys.get(low(name)) || ''; items.push({ date: x.key, kind: x.kind, who: k === '?' ? '' : k.slice(0, 80), name }); if (items.length >= 1000) break; }
+    if (x.key < from) continue; const k = keys.get(low(x.with)) || keys.get(low(name)) || ''; items.push({ date: x.key, kind: x.kind, ...(k && k !== '?' ? { who: k.slice(0, 80) } : {}), name }); if (items.length >= 1000) break; }
   return { app: 'mandarin', kind: 'swaps', contract: 1, updatedAt: now.toISOString(), items };
 }

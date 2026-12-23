@@ -123,12 +123,13 @@ await t('swaps.json: who took whose shift and the day; never the note, the code,
     '2026-12-10': { code: 'N1', with: 'Someone Not On A Rota', kind: 'gave', at }, '2026-12-05': { code: '', with: 'Dr. Cy Mockley', kind: 'got', at }, '2026-12-03': { code: 'VL', kind: 'leave', at }, '2026-12-02': { code: 'D2', note: 'rota was wrong', kind: 'fix', at }, '2026-12-01': { code: '', kind: 'cancel', at }, '2026-11-30': { code: 'D1', kind: 'gave', with: '', at } } };
   const f = HUB.buildSwaps(sw, now);
   assert.deepEqual({ app: f.app, kind: f.kind, contract: f.contract }, { app: 'mandarin', kind: 'swaps', contract: 1 });
-  assert.deepEqual(f.items, [{ date: '2026-12-22', kind: 'swap', who: 'id:3', name: 'Dr. Cy Mockley' }, { date: '2026-12-20', kind: 'swap', who: 'id:3', name: 'Dr. Cy Mockley' }, { date: '2026-12-10', kind: 'gave', who: '', name: 'Someone Not On A Rota' }, { date: '2026-12-05', kind: 'got', who: 'id:3', name: 'Dr. Cy Mockley' }]);
+  assert.deepEqual(f.items, [{ date: '2026-12-22', kind: 'swap', who: 'id:3', name: 'Dr. Cy Mockley' }, { date: '2026-12-20', kind: 'swap', who: 'id:3', name: 'Dr. Cy Mockley' }, { date: '2026-12-10', kind: 'gave', name: 'Someone Not On A Rota' }, { date: '2026-12-05', kind: 'got', who: 'id:3', name: 'Dr. Cy Mockley' }]);
   const text = JSON.stringify(f); assert.ok(!/reason|rota was wrong|"note"|"code"|D1|N1|VL|balance|count|pair/.test(text), 'no note, no shift code, no count');
   assert.deepEqual(Object.keys(f).sort(), ['app', 'contract', 'items', 'kind', 'updatedAt']); assert.deepEqual(HUB.buildSwaps(crew, now).items, []);
   // two people on the rotas with one name: the key names nobody, the name still goes
   const twin = { ...sw, rotas: { ...sw.rotas, extra: { id: 'extra', year: 2026, month: 11, unitKind: 'gp', people: [{ id: '77', name: 'Dr. Cy Mockley', days: { 1: 'D1' } }], legend: {} } } };
-  assert.equal(HUB.buildSwaps(twin, now).items[0].who, '');
+  assert.equal(HUB.buildSwaps(twin, now).items[0].who, undefined);
+  const old = { ...sw, swaps: { ...sw.swaps, '2025-11-01': { code: '', with: 'Dr. Cy Mockley', kind: 'got', at } } }; assert.ok(!HUB.buildSwaps(old, now).items.some(x => x.date === '2025-11-01'), 'a swap of more than 400 days ago is left out');
 });
 await t('overtime.json: colleagues by rota key, the day and the code without its stars, the place of each code, and nothing else', () => {
   const now = new Date(2026, 11, 20, 10), off = FT.put(s2, { year: 2026, month: 12 }, { 'id:3': { 24: 'ZL-E**' } }, { from: 24, to: 24 });

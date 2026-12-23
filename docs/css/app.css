@@ -2178,3 +2178,17 @@ body:has(.sheet-bg) .update-bar { display: none; }
 
 /* ── a licence's or paper's file (2.31): the row with its one-tap share, and the block in its sheet */
 .cred-row { gap: 6px; align-items: stretch; } .cred-row > .item { min-width: 0; } .cred-share { align-self: center; min-width: 44px; min-height: 44px; } .cred-doc { margin: 10px 0 4px; }
+
+/* ── 2.31.1, from a walk as a brand-new user
+   The folded corner is a button now (press it and the card closes), so a card that cannot close draws none: the day card and the
+   rings on Today, the welcome card, the calendar, the Team list, an empty card without a name. */
+.view > .card:not(.can-fold)::after, .view .cols > div > .card:not(.can-fold)::after, .view .grid3 > div > .card:not(.can-fold)::after, .view .col3 > div > .card:not(.can-fold)::after { content: none; }
+/* The corner's press area reaches about 32 px into the card. The row that holds the card's name keeps clear of it, so a button at
+   its right end ("Share image", "Open", "Add") is never half under the corner. */
+.card.can-fold > .fold-path, .card.can-fold > .fold-title { padding-right: 30px; } .card.can-fold > .fold-path > .fold-title { padding-right: 0; }
+:root[data-skin="v3"][data-ui="paper"] .card.can-fold > .fold-path, :root[data-skin="v3"][data-ui="paper"] .card.can-fold > .fold-title { padding-right: 32px; }
+/* "A new version of Opus is ready": as wide as its words allow, up to the screen. Centred with left: 50% it could only use half the
+   screen and broke into four short lines on a phone. */
+.update-bar { left: 12px; right: 12px; transform: none; width: fit-content; max-width: none; margin-inline: auto; }
+.update-bar > span { flex: 1 1 auto; min-width: 0; } .update-bar > .btn { flex: none; }
+.cal-month { white-space: nowrap; }
