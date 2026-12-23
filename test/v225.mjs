@@ -68,6 +68,63 @@ async function openG({ token = null, family = true } = {}) {
   check(!t.asked.some(u => /accounts\.google\.com/.test(u)), 'and Google\'s sign-in is not asked for anything while the key is good');
   check(!t.errors.length, `no page errors${t.errors.length ? ': ' + t.errors[0] : ''}`); await t.ctx.close(); }
 
+// ───────── work notes (2.27): the owner's own facts about work, each one editable, removable and able to run out
+console.log('Work notes');
+globalThis.location ||= { href: 'https://opus.test/' };
+const W = await import('../docs/js/worknotes.js'), ST = await import('../docs/js/store.js'), BK = await import('../docs/js/backup-check.js');
+const FILE = { format: 'opus-work-notes', id: 'made-up-notes', title: 'Notes', notes: [
+  { id: 'leave-1', topic: 'Leave', text: 'Made-up rule: ask for leave four weeks ahead.', from: 'Dr Sample Lead', said: '2026-12-01' },
+  { id: 'bus-1', topic: 'Transport', text: 'Made-up fact: the staff bus leaves at 07:10 this month.', from: 'A made-up group chat', said: '2026-12-05', until: '2026-12-20' },
+  { id: 'ask-1', topic: 'Who to ask', text: 'Made-up fact: swaps go to the rota lead.', said: '2026-12-10', until: '2027-01-31' },
+  { id: 'bad', topic: 'Leave', text: '   ' }, { topic: 'No id', text: 'ignored' }] };
+{ const now = new Date('2026-12-23T18:30:00+03:00'), pack = W.readFile(JSON.stringify(FILE)), a = W.apply({ workNotes: {}, deleted: {} }, pack, 5);
+  check(!pack.error && Object.keys(pack.notes).length === 3 && a.added === 3 && W.count(a.state) === 3, 'a file of notes: the three real notes come in, an empty one and one without an id do not');
+  check(W.readFile('{"format":"opus-shift-kit"}').error && W.readFile('not json').error && W.readFile({ format: W.FORMAT, id: 'x', notes: [] }).error, 'a kit file, plain text or an empty file is refused with a sentence');
+  check(W.due(a.state, now).map(n => n.id).join() === 'bus-1' && W.soon(a.state, new Date('2027-01-27T10:00:00+03:00')).map(n => n.id).join() === 'ask-1', 'a note whose "until" day has passed is asked about; one that ends within a week is a heads-up');
+  const kept = W.keep(a.state, 'bus-1', '', now); check(!W.due(kept, now).length && kept.workNotes['bus-1'].until === '' && kept.workNotes['bus-1'].checked === '2026-12-23', '"It still holds" stops the question and can drop the date');
+  const mine = W.put(a.state, 'leave-1', { ...a.state.workNotes['leave-1'], text: 'My own wording.' }, 9), gone = W.remove(mine, 'ask-1', 10), again = W.apply(gone, pack, 11);
+  check(again.state.workNotes['leave-1'].text === 'My own wording.' && !again.state.workNotes['ask-1'] && again.kept === 2 && again.added === 0, 'the same file again: a note you reworded keeps your words, and one you removed stays removed');
+  const raw2 = JSON.stringify({ ...FILE, id: 'made-up-notes-2', notes: [{ ...FILE.notes[1], text: 'Made-up fact: the staff bus leaves at 07:25 now.', until: '2027-02-01' }] }), v2 = W.readFile(raw2), up = W.apply(a.state, v2, 12);
+  check(up.updated === 1 && /07:25/.test(up.state.workNotes['bus-1'].text) && !W.due(up.state, now).length && W.pending(up.state, raw2) === null && W.pending(a.state, raw2), 'a newer file changes a note you left as it came, and is offered only while it has something new');
+  check(W.search(a.state, 'bus 07').length === 1 && W.search(a.state, 'rota lead')[0].id === 'ask-1' && !W.search(a.state, 'zzz').length, 'the search finds a note by its words');
+  check('workNotes' in ST.RECORD_MAPS && JSON.stringify(BK.checkBackup(JSON.parse(JSON.stringify({ ...a.state, app: 'mandarin', rotas: {} }))).state.workNotes) === JSON.stringify(a.state.workNotes), 'notes merge between devices record by record and survive a backup');
+  const src = (await import('node:fs')).readFileSync(new URL('../docs/js/worknotes.js', import.meta.url), 'utf8') + (await import('node:fs')).readFileSync(new URL('../docs/js/worknotes-ui.js', import.meta.url), 'utf8');
+  check(!/hospital|habib|swipe machine|07:\d\d/i.test(src), 'no workplace fact is written in the code: every note is data');
+}
+{ const { p, ctx, errors } = await open({ change: (s) => { Object.assign(s, W.apply(s, W.readFile(JSON.stringify(FILE)), 5).state); } });
+  const today = await p.evaluate(() => document.querySelector('#view-today').innerText);
+  check(/Does this note still hold\?/.test(today) && /Transport: Made-up fact: the staff bus/.test(today), 'Today asks about the note whose date has passed');
+  await go(p, 'month', 'Overview');
+  const card = await p.evaluate(() => { const c = document.querySelector('#view-month .wn-card'); return c ? { text: c.innerText.replace(/\s+/g, ' '), w: document.documentElement.scrollWidth <= innerWidth && c.getBoundingClientRect().right <= innerWidth } : null; });
+  check(card && /Work notes/.test(card.text) && /Leave 1/.test(card.text) && /Transport 1/.test(card.text) && /1 to look at again/.test(card.text) && card.w, `Month has the card: "${card?.text.slice(0, 80)}"`);
+  await p.evaluate(() => document.querySelector('#view-month .wn-card .btn').click()); await sleep(350);
+  const list = await p.evaluate(() => { const s = document.querySelector('.sheet'); return { notes: [...s.querySelectorAll('.wn-note')].map(n => n.innerText.replace(/\s+/g, ' ')), heads: [...s.querySelectorAll('.wn-topic')].map(h => h.textContent), wide: s.scrollWidth > s.clientWidth + 1, small: [...s.querySelectorAll('button')].filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 36).length }; });
+  check(list.notes.length === 3 && list.heads.join() === 'Leave,Who to ask,Transport' && /Dr Sample Lead, Tue 01\/12/.test(list.notes[0]) && /until Sun 31\/01\/2027/.test(list.notes[1]) && /still true\?/.test(list.notes[2]) && !list.wide && !list.small, `the list shows each note with who said it and when, by topic: ${list.heads.join(', ')}`);
+  // change one
+  await p.evaluate(() => [...document.querySelectorAll('.sheet .wn-note')][0].click()); await sleep(350);
+  const box = await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(), t = s.querySelector('textarea'); return { title: s.querySelector('h2').textContent, text: t.value, topic: s.querySelector('input[list]').value, dates: [...s.querySelectorAll('input[type=date]')].map(i => i.value) }; });
+  check(box.title === 'Edit note' && /four weeks ahead/.test(box.text) && box.topic === 'Leave' && box.dates[0] === '2026-12-01', 'a note opens for editing with its text, topic and dates filled in');
+  await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(), t = s.querySelector('textarea'); t.value = 'Made-up rule: ask six weeks ahead.'; t.dispatchEvent(new Event('input', { bubbles: true })); const u = s.querySelectorAll('input[type=date]')[1]; u.value = '2027-06-30'; u.dispatchEvent(new Event('input', { bubbles: true })); [...s.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save').click(); }); await sleep(400);
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('mandarin.state.v1')).workNotes['leave-1']);
+  check(/six weeks/.test(saved.text) && saved.until === '2027-06-30' && saved.mine === true && saved.from === 'Dr Sample Lead', 'saving keeps the change, who said it, and marks the note as yours');
+  // the question about the one that ran out
+  await p.evaluate(() => document.querySelectorAll('.sheet-bg').forEach(b => b.remove())); await sleep(450); await go(p, 'today');
+  await p.evaluate(() => [...document.querySelectorAll('#view-today .ny-row')].find(r => /still hold/.test(r.innerText)).querySelector('button:last-of-type').click()); await sleep(350);
+  const ask = await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); return { title: s.querySelector('h2').textContent, text: s.innerText, btns: [...s.querySelectorAll('.sh-foot button')].map(b => b.textContent.trim()) }; });
+  check(ask.title === 'Does this still hold?' && /staff bus leaves at 07:10/.test(ask.text) && ask.btns.join() === 'It still holds,Change it,Remove', `the question shows the note and three answers: ${ask.btns.join(', ')}`);
+  await p.evaluate(() => [...[...document.querySelectorAll('.sheet')].pop().querySelectorAll('button')].find(b => b.textContent.trim() === 'Remove').click()); await sleep(400);
+  const after = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('mandarin.state.v1')); return { has: !!s.workNotes['bus-1'], tomb: !!s.deleted['wnote:bus-1'], today: document.querySelector('#view-today').innerText, undo: !!document.querySelector('.toast button, .toast .btn') }; });
+  check(!after.has && after.tomb && !/still hold/.test(after.today) && after.undo, 'Remove takes the note away for good (with Undo for a moment) and Today stops asking');
+  // the search on top
+  await p.evaluate(() => document.querySelector('#btnSearch').click()); await sleep(300);
+  const hit = await p.evaluate(async () => { const inp = document.querySelector('.search input, input[type=search]'); inp.value = 'rota lead'; inp.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 300)); return [...document.querySelectorAll('.search .item, .search button, .search [role=option]')].map(x => x.textContent.trim()).filter(t => /work note/.test(t)).join(' | '); });
+  check(/swaps go to the rota lead/.test(hit) && /Who to ask/.test(hit), `the search on top finds a note by its words: "${hit.slice(0, 70)}"`);
+  check(!errors.length, `no page errors${errors.length ? ': ' + errors[0] : ''}`); await ctx.close(); }
+{ // somebody else with the app: no card, no word of it
+  const { p, ctx } = await open({ change: (s) => { s.settings.family = false; s.kit = {}; s.field = {}; s.fieldTeam = {}; } }); await go(p, 'month', 'Overview');
+  const t = await p.evaluate(() => ({ card: !!document.querySelector('.wn-card'), text: document.querySelector('#view-month').innerText + document.querySelector('#view-today').innerText }));
+  check(!t.card && !/Work notes|still hold/.test(t.text), 'someone who keeps no notes and is not the owner sees no Work notes card and no question'); await ctx.close(); }
+
 await browser.close(); server.close();
 console.log(bad() ? `\n${bad()} check(s) failed` : '\nAll 2.25 checks pass');
 process.exit(bad() ? 1 : 0);

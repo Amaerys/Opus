@@ -1,6 +1,6 @@
 // Career › Pay, Licences and CV. Logic in payslips.js, creds.js and cv.js.
 import { hinted } from './hint.js';
-import { ico } from './icons.js';
+import { ico, art } from './icons.js';
 import { h, toast, keyOf, fromKey, MONTHS, saveFile } from './util.js';
 import * as P from './payslips.js';
 import * as K from './creds.js';
@@ -29,7 +29,7 @@ export function renderPay() {
     sum.missing.length ? h('div', { class: 'chips', style: { marginTop: '8px' } }, sum.missing.map(m => h('button', { class: 'chip', onClick: () => slipSheet(m) }, `＋ ${ymLabel(m)}`))) : null);
   const rows = sum.list.map(sl => { const c = P.checkSlip(s, sl), worst = c.lines.find(l => l.level === 'warn') ? 'warn' : c.lines.find(l => l.level === 'info') ? 'info' : 'ok';
     return h('div', { class: `card pay-row ${worst}` }, h('div', { class: 'row' }, h('b', { class: 'grow' }, ymLabel(sl.month)), h('span', { class: 'small' }, h('b', {}, sar(sl.net)), h('span', { class: 'dim' }, ` net · ${sar(c.gross)} gross`)), h('button', { class: 'btn sm ghost', 'aria-label': `Edit ${ymLabel(sl.month)}`, onClick: () => slipSheet(sl.month) }, '✎')),
-      c.lines.map(l => h('div', { class: `small pay-l ${l.level}` }, l.level === 'warn' ? '⚠ ' : l.level === 'ok' ? '✓ ' : '· ', l.msg))); });
+      c.lines.map(l => h('div', { class: `small pay-l ${l.level}` }, l.level === 'warn' ? [art('warn', { size: 20 }), ' '] : l.level === 'ok' ? '✓ ' : '· ', l.msg))); });
   return [head, ...rows];
 }
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

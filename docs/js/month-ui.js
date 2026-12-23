@@ -2,7 +2,7 @@
 // who owes whom, and the after-shift log in numbers. Logic in plans.js, labor.js, swaplog.js and shiftlog.js.
 import { hinted } from './hint.js';
 import { onSwipe } from './hold.js';
-import { ico } from './icons.js';
+import { ico, art } from './icons.js';
 import { shiftName, codeNameOn } from './sites.js';
 import { h, toast, fromKey, fmtDateShort, MONTHS } from './util.js';
 import { monthSummary } from './model.js';
@@ -45,8 +45,9 @@ function overview(s, y, mo) {
   const c = SW.monthCounts(s, y, mo), n = Object.values(c).reduce((a, b) => a + b, 0), st = SL.monthStats(s, y, mo);
   if (!report) right.push(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, hinted('Leave', 'What Plan leave does', 'Finds the windows that cost the fewest shifts, checks the notice and the labour-law rest, and pencils the days in (you can undo).')), h('button', { class: 'btn sm primary', onClick: () => XU.leaveSheet() }, ico('leave'), 'Plan leave'))));
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'swaps'; ctx.render(); } }, h('div', { class: 'title' }, 'Swaps & covers'), h('div', { class: 'small' }, n ? Object.entries(c).filter(([, v]) => v).map(([k, v]) => SW.countWords(k, v)).join(' · ') : 'None this month')));
-  right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'log'; ctx.render(); } }, h('div', { class: 'title' }, 'Shift log'), h('div', { class: 'small' }, st.rated ? `${st.rated} shift${st.rated === 1 ? '' : 's'} rated · average ${st.avg}/5 ${SL.FACES[Math.round(st.avg) - 1] || ''}` : 'Nothing logged this month')));
+  right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'log'; ctx.render(); } }, h('div', { class: 'title' }, 'Shift log'), h('div', { class: 'small' }, st.rated ? [`${st.rated} shift${st.rated === 1 ? '' : 's'} rated · average ${st.avg}/5 `, SL.MOODS[Math.round(st.avg) - 1] ? art(SL.MOODS[Math.round(st.avg) - 1]) : null] : 'Nothing logged this month')));
   const uc = CHU.updatesCard(); if (uc) right.push(uc);
+  { const wn = ctx.workNotesCard?.(); if (wn) right.push(wn); }   // your own notes about work, when you keep any (2.27)
   { const rv = ctx.reviewCard?.(); if (rv) right.unshift(rv); }   // the weekly review from Claude leads the right column, while there is one
   return [h('div', { class: 'cols' }, h('div', {}, ...left), h('div', {}, ...right))];
 }
@@ -69,7 +70,7 @@ function log(s, y, mo) {
     todo.length ? h('div', { class: 'chips', style: { marginTop: '8px' } }, todo.map(x => h('button', { class: 'chip', onClick: () => logSheet(x.key) }, `＋ ${fmtDateShort(x.date)} ${shiftName(x.entry.code, x.entry.shift)}`))) : null,
     h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Counts only: no names, file numbers or anything that identifies a patient.'));
   const ppl = st.withPeople.length ? h('div', { class: 'card' }, h('div', { class: 'title' }, 'Your best-rated shifts were with'), st.withPeople.map(x => h('div', { class: 'sl-bar' }, h('span', { class: 'grow small' }, x.name.replace(/^Dr\.?\s*/i, '')), h('span', { class: 'bar' }, h('i', { style: { width: `${x.avg / 5 * 100}%` } })), h('b', { class: 'small' }, `${x.avg}`), h('span', { class: 'tiny dim' }, ` ×${x.n}`))), h('div', { class: 'tiny dim' }, 'Colleagues with two or more rated shifts together this month.')) : null;
-  const notes = st.notes.length ? h('div', { class: 'card' }, h('div', { class: 'title' }, 'Notes'), st.notes.map(n => h('button', { class: 'item clickable', onClick: () => logSheet(n.key) }, h('span', {}, n.rating ? SL.FACES[n.rating - 1] : '·'), h('div', { class: 'grow' }, h('div', { class: 'meta' }, fmtDateShort(fromKey(n.key))), h('div', { class: 'small' }, n.note))))) : null;
+  const notes = st.notes.length ? h('div', { class: 'card' }, h('div', { class: 'title' }, 'Notes'), st.notes.map(n => h('button', { class: 'item clickable', onClick: () => logSheet(n.key) }, n.rating ? art(SL.MOODS[n.rating - 1], { label: `${n.rating} of 5, ${SL.MOOD_WORDS[n.rating - 1]}` }) : h('span', { class: 'slog-none', 'aria-hidden': 'true' }, '·'), h('div', { class: 'grow' }, h('div', { class: 'meta' }, fmtDateShort(fromKey(n.key))), h('div', { class: 'small' }, n.note))))) : null;
   if (!st.logged && !todo.length) return h('div', { class: 'card' }, h('div', { class: 'empty' }, 'Nothing logged this month'), h('div', { class: 'small muted' }, 'After each shift, Today asks how it went: one tap, with optional counts and a note.'));
   return [h('div', { class: 'cols' }, h('div', {}, head, bars(st.byType, 'By shift'), bars(st.bySite, 'By site')), h('div', {}, ppl, notes))];
 }

@@ -2153,3 +2153,15 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root[data-skin="v3"][data-ui="paper"] .fold-btn:hover i { opacity: 1; }
 /* the button at the top (quiet.js, showTop): signed out, a pill with the word stands where the round arrow was. The same in every Citrus app */
 #btnReconnect { min-height: 44px; padding: 0 14px; font-size: 14px; flex: none; white-space: nowrap; } #btnReconnect[hidden], #btnRefresh[hidden] { display: none; } #btnReconnect:disabled { opacity: .75; }
+
+/* 2.27: work notes. The list is plain reading: the note, then one small line with who said it and until when */
+.wn-topics { margin-top: 8px; } .wn-topics .chip { cursor: pointer; } .wn-due { color: var(--orange); font-weight: 600; margin-top: 8px; }
+.wn-list { display: grid; gap: 8px; margin: 10px 0 4px; grid-template-columns: minmax(0, 1fr); } .wn-pick { margin: 8px 0 2px; } .wn-pick .chip { cursor: pointer; min-height: 36px; } .wn-pick .chip.active { background: var(--orange-soft, rgba(251, 140, 0, .18)); border-color: var(--orange); color: var(--text); }
+.wn-topic { margin: 8px 0 0; font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .03em; text-transform: uppercase; }
+.wn-note { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card2, var(--card)); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; min-height: 48px; }
+.wn-note.due { border-color: var(--orange); } .wn-note.found { outline: 2px solid var(--orange); outline-offset: 1px; } .wn-note .wn-due { margin-top: 3px; }
+.wn-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.4; } .wn-note .tiny { margin-top: 3px; } .wn-quote { margin: 8px 0; } .wn-empty { padding: 14px 2px; } .wn-box { width: 100%; box-sizing: border-box; }
+/* Drawn art (js/seventies.js, shown through art() in js/icons.js): no emojis on any screen. A dark page gets five lighter inks. */
+:root[data-theme="dark"] { --art-n: #8f4a39; --art-m: #b9415d; --art-b: #c25a38; --art-d: #64945f; --art-t: #4d9f94; }
+.art { flex: none; vertical-align: middle; }
+.rate-f .art, .fav-star .art, .fav-star .ic { display: block; margin: 0 auto; } .slog-none { flex: none; width: 24px; text-align: center; } .dir-mark { flex: none; display: inline-flex; }

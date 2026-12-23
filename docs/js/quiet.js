@@ -15,6 +15,8 @@
 //   Sign out:                                      signOutShared(key)
 // A key is { access_token, exp, email, own }; email may be ''; own: true means this app is on another Google account than the shared sign-in.
 // Always pass the address this app already belongs to (email / hint): that is what keeps two accounts from being mixed up. The return address (this app's origin + "/") must be under "Authorized redirect URIs".
+// narrow: true (Dragonfruit only) keeps the app to its own few permissions: it uses the shared sign-in when another app made one, but its own tap asks
+// Google for nothing more, for an hour, and leaves nothing lasting behind (a clinic's computer).
 // The short script at the top of index.html hands the frame's answer over and stops there, so the app never runs twice.
 
 const SERVICE = 'https://yuzu.citrusgrove.dev/api/google/suite', MARK = 'citrus_on', DOMAIN = 'citrusgrove.dev';
@@ -86,7 +88,7 @@ export function quietToken(o) {
       if (a.status === 'ok' && a.access_token && same(a.email, o.hint) && allows(a.scope, o.scope)) return mine === round && !isOut(mark()) ? keyOf(a) : null;
       if (/^(invalid_grant|old|changed|twice|none)$/.test(a.why) && mark() === m) setMark('');   // it can't work any more; a newer one (another window) stays
     }
-    r = await frame(o); if (!r) { if (away) awayAt = Date.now(); else { failedAt = Date.now(); failedMark = mark(); } }
+    r = o.narrow ? null : await frame(o); if (!r) { if (away) awayAt = Date.now(); else { failedAt = Date.now(); failedMark = mark(); } }
     return mine === round && !isOut(mark()) ? r : null;
   })().catch(() => null).finally(() => { run = null; });
 }
@@ -121,7 +123,7 @@ let leaving = null, returning = false;
  * app starts again with `signInReturn`. Throws an Error with one plain sentence when neither happened, so no tap ends in nothing.
  */
 export function tapSignIn(o) { return leaving || (leaving = toGoogle(o).finally(() => { leaving = null; })); }
-async function toGoogle({ clientId, scope, hint = '' }) {
+async function toGoogle({ clientId, scope, hint = '', narrow = false }) {
   if (!clientId) throw new Error('Add the Google client ID in Settings first.');
   if (!online()) throw new Error(SAY.offline);
   const address = location.origin + '/';
@@ -131,14 +133,14 @@ async function toGoogle({ clientId, scope, hint = '' }) {
     a = await ask('', {}, 5000);
     if (a.status === 'ok' && a.access_token && same(a.email, hint) && allows(a.scope, scope)) { quietReset(); return keyOf(a); }
   }
-  const lasting = ['ok', 'signin'].includes(a.status) && !!crypto.subtle, state = random(18), q = new URLSearchParams({ client_id: clientId, redirect_uri: address, state, ...(hint ? { login_hint: hint } : {}) });
+  const lasting = !narrow && ['ok', 'signin'].includes(a.status) && !!crypto.subtle, state = random(18), q = new URLSearchParams({ client_id: clientId, redirect_uri: address, state, ...(hint ? { login_hint: hint } : {}) });
   const back = { state, at: Date.now(), search: location.search, hash: location.hash, scope };
   if (lasting) {
     back.verifier = random(48);
     const c = b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(back.verifier))));
     // "consent" is what makes Google hand out a sign-in that lasts
     for (const [k, v] of Object.entries({ response_type: 'code', scope: ALL, access_type: 'offline', prompt: 'consent', code_challenge: c, code_challenge_method: 'S256' })) q.set(k, v);
-  } else for (const [k, v] of Object.entries({ response_type: 'token', scope, include_granted_scopes: 'true' })) q.set(k, v);   // no prompt: Google shows a screen only when it needs one
+  } else for (const [k, v] of Object.entries({ response_type: 'token', scope, include_granted_scopes: String(!narrow) })) q.set(k, v);   // no prompt: Google shows a screen only when it needs one
   if (!ls.set(BACK, JSON.stringify(back))) throw new Error(SAY.full);
   return new Promise((_, no) => {
     // still here: Google did not open, or the way back was the back button (the browser then shows the old page again)

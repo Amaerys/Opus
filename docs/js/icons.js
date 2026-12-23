@@ -1,5 +1,6 @@
 // Small line icons for buttons, drawn like the tab bar's: 24 × 24, one stroke, no fill, the colour of the text beside them.
 // A button says what it does in words; the icon only helps the eye find it. So every icon is aria-hidden.
+import { signSvg } from './seventies.js';
 const NS = 'http://www.w3.org/2000/svg', el = (t, a, ...kids) => { const e = document.createElementNS(NS, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); e.append(...kids); return e; };
 
 const D = {
@@ -29,12 +30,20 @@ const D = {
   people: 'M9 4.500a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 20a6.5 6.5 0 0 1 13 0M17 6.500a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM15.5 14.500a5 5 0 0 1 6 5',
   plus: 'M12 5v14M5 12h14',
   help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.500a2.5 2.5 0 1 1 3.7 2.200c-.8.5-1.2 1-1.2 1.800M12 17h.01',
+  star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.2 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.2 5.9-.8z',
+  share: 'M12 15V3M8 7l4-4 4 4M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2',
 };
 export const hasIco = (name) => Object.hasOwn(D, name);
 /** A line icon as an inline SVG, or null for a name Opus has no drawing for. */
 export function ico(name, size = 17) {
   if (!hasIco(name)) return null;
   return el('svg', { viewBox: '0 0 24 24', width: size, height: size, class: `ic ic-${name}`, 'aria-hidden': 'true', focusable: 'false' }, el('path', { d: D[name] }));
+}
+/** A drawn picture (docs/js/seventies.js) as an element: `key` is a picture's name ('mood-4', 'star', 'moon') or a saved emoji,
+ *  which is shown through the art's own map and never rewritten. Beside words it is hidden from screen readers; a picture that
+ *  stands alone gets `label`. Only for the screen: text that leaves it (calendar, notifications, shared text) holds no picture. */
+export function art(key, { size = 24, label = '', cls = '' } = {}) {
+  const box = document.createElement('span'); box.innerHTML = signSvg(key, { size, label, cls }); return box.firstChild;
 }
 /** Icon then words: what a button holds. */
 export const iw = (name, ...words) => [ico(name), ...words];

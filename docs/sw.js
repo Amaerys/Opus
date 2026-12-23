@@ -1,15 +1,28 @@
-// Mandarin service worker: precached app shell, network-first with a short timeout, Google Fonts cached for offline,
+// Mandarin service worker: the app shell kept whole on this device (each release checked file by file before it takes over), Google Fonts cached for offline,
 // and the share target: rota files shared from WhatsApp or Files arrive as a POST to ./share, are kept for one read, and the app imports them.
-const CACHE = 'mandarin-aaf712fcd6';
+const CACHE = 'mandarin-7f4ff9393d';
 const FONTS = 'mandarin-fonts-v1';
 const SHARE = 'mandarin-share';   // files shared to the app, read once by the page   // kept across releases: font files are immutable, no need to fetch them again
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Pixelify+Sans:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap';
-// Without these the app cannot start offline: install fails (and the old worker stays) if one is missing.
-const CORE = ['./', './css/app.css', './js/app.js', './js/util.js', './manifest.webmanifest'];
-// Everything else in docs/js (test/D17.mjs checks this list against the folder). Fetched one by one so a
-// file that was renamed or merged away does not block the install; it just is not cached.
-const JS = ['backup-check','board','career-plus-ui','career-ui','career','changes-ui','changes','claudeloop','cloudparts','creds','custom','cv','daily-ui','daily','daymap','devstore','directory','field','fieldteam','fold','google','hint','hold','hub','icons','ics','inbound','inbox','journal-link','kit-files','kit-ui','kit','labor-ui','labor','migrate','model','month-ui','monthlook','moods','names','nurse-board','nurses','payslips','pdf-grid','pdftext','people-logic','people-ui','photo-geom','photo-net','photo-read','photo-rota','photo-ui','photo-wasm','photo-work','places','plans-ui','plans','quiet','roster-ui','rota-codes','rota-parser','shiftlog','sites-id','sites','store-alerts','store','swaplog','team-ui','team','today-model','xlsx-lite','zones'];
-const ASSETS = [...JS.map(f => `./js/${f}.js`), './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png', './icons/apple-touch-icon.png', './manifest-kit.webmanifest', './vendor/reader/reader.bin'];   // reader.bin: the picture reader's letters (120 KB), so a photo of a rota can be read with no signal
+// Every file of the app with the start of its SHA-256 (scripts-bump.sh writes this line). A release is fetched in the background,
+// checked file by file against this list, and takes over only when all of it is here: in the minute after a deploy the host may still
+// answer with old files beside new ones, and a cache filled then mixed two releases (an empty screen until the next release).
+// The page is './' and never index.html (the host answers /index.html with a redirect). It has no sum, because a proxy may add to
+// it: it must carry the release's name instead.
+const FILES = { './': 'has:content="7f4ff9393d"', './css/app.css': '8306f4d51eae9f3d', './js/app.js': '15425a85e36a38c9', './js/backup-check.js': '5768969308d1cbe4', './js/board.js': 'e5f15e8f46476a08', './js/career-plus-ui.js': 'ebe76706196ce701', './js/career-ui.js': '859cf8eea7effb96', './js/career.js': 'b678e156639914f7', './js/changes-ui.js': '79e3caecc8f1646f', './js/changes.js': 'd3156dbd7d611627', './js/claudeloop.js': 'bb01c5b3217978cc', './js/cloudparts.js': 'cf3503e6f7eea220', './js/creds.js': '6d5576e01cda86b4', './js/custom.js': '79796730c6a10906', './js/cv.js': '264adf6b59a9dc35', './js/daily-ui.js': 'deaae764a7220c57', './js/daily.js': '26ac93a48a027caf', './js/daymap.js': '9166d9cc4bf5e205', './js/devstore.js': 'c03c49a25208d5f8', './js/directory.js': '2de040454416c750', './js/field.js': '4f8ba0c4f6b94376', './js/fieldteam.js': '5f784caca3a2bbcb', './js/fold.js': 'f875d065710e4e02', './js/google.js': '75321f2d3edb4a62', './js/hint.js': '07a88c596dfbbc7b', './js/hold.js': '0ddae38c2b12799d', './js/hub.js': '6f218ed3db6b0cbf', './js/icons.js': 'b343c4c7aed594b1', './js/ics.js': '7a7bdc8a5ee27c73', './js/inbound.js': 'c467eba43cacaf40', './js/inbox.js': '2bdbbec21d552953', './js/journal-link.js': '1630baafdfdc38c8', './js/kit-files.js': '08f146e85dc70414', './js/kit-ui.js': 'e5c3c9fbd239d51a', './js/kit.js': 'de4f603ed366eadd', './js/labor-ui.js': '8073f43be63667d0', './js/labor.js': 'be8c6c23ad53c0d5', './js/migrate.js': 'f16e67031a47baf1', './js/model.js': '48f0b1b053cb326c', './js/month-ui.js': 'f028dff1b543e140', './js/monthlook.js': '98250ab683e07208', './js/moods.js': '245ddf8329491871', './js/names.js': 'e4d858777f5b7558', './js/nurse-board.js': '0bb39f71b6c808f4', './js/nurses.js': '8145e5d4c0e7b4c4', './js/payslips.js': '3dee66805a1a846f', './js/pdf-grid.js': 'f54df2ac97e30801', './js/pdftext.js': '4d2caedc597d0997', './js/people-logic.js': '153adff7cd9bde19', './js/people-ui.js': 'aa08f6162905bc39', './js/photo-geom.js': 'e171c91057dd0e3f', './js/photo-net.js': '0e08e0c7e102ed00', './js/photo-read.js': 'bab3b20c253e2be4', './js/photo-rota.js': 'e7833b8071ce85e3', './js/photo-ui.js': 'f30b35eaf6450518', './js/photo-wasm.js': '94874ebe8e048f88', './js/photo-work.js': 'eca51a9ef1c20c1c', './js/places.js': 'a6e45c91c424321d', './js/plans-ui.js': '90ca28f6ff67c5a4', './js/plans.js': '1e172d6b02584955', './js/quiet.js': '25d0aa0385c4a6a0', './js/roster-ui.js': '898c490a49b8bfa1', './js/rota-codes.js': 'b59bd46721c33238', './js/rota-parser.js': '59fb3d786153ecdb', './js/seventies.js': '1afaf22160968b9a', './js/shiftlog.js': '0ff8190384055ed6', './js/sites-id.js': '4bbe7a8a0bc15864', './js/sites.js': '89ed5170ab2e4fe9', './js/store-alerts.js': '1a1b336752db6207', './js/store.js': '62104acc5a133a62', './js/swaplog.js': '202fa0ee7c9de527', './js/team-ui.js': 'a24c9b6d821ddb30', './js/team.js': '83412fd2a14934b6', './js/today-model.js': 'c9c545738f10d6a1', './js/util.js': '84e68bcd48c8e358', './js/worknotes-ui.js': 'f9eb120c0fc4be88', './js/worknotes.js': 'bde2cfd3320d0456', './js/xlsx-lite.js': '2577b89be02c9c46', './js/zones.js': '9da0692efd630c6a', './icons/apple-touch-icon.png': 'e08052123b8f9020', './icons/icon-192.png': '761752ab027d1e5e', './icons/icon-512-maskable.png': '9e4802ffea7c14d2', './icons/icon-512.png': '19231ef39af1f359', './icons/icon.svg': 'fbeb88e5f68aa2ce', './manifest.webmanifest': '0e1c1e8cc0144fcb', './manifest-kit.webmanifest': '1ec6c33629afee34', './vendor/reader/reader.bin': '6cbf8c95aa85bef8' };
+const TRIES = 6, PAUSE = 1500;
+const sum = async (buf) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+const right = async (res, want) => !want || (want.startsWith('has:') ? (await res.clone().text()).includes(want.slice(4)) : (await sum(await res.clone().arrayBuffer())) === want);
+/** One file of this release: from an older cache when it did not change (the photo reader's numbers never do), else from the network,
+ *  again and again until it is the right one. */
+async function get(url, want, old) {
+  if (want && !want.startsWith('has:')) for (const c of old) { const r = await c.match(url); if (r && await right(r, want)) return r; }
+  for (let i = 0; ; i++) {
+    try { const r = await plain(await fetch(url, { cache: 'no-cache' })); if (r.ok && await right(r, want)) return r; } catch {}
+    if (i + 1 >= TRIES) throw new Error(`This release is not complete yet: ${url}`);
+    await new Promise(res => setTimeout(res, PAUSE * (i + 1)));
+  }
+}
 const NET_TIMEOUT = 2500;   // on weak signal ("lie-fi") serve the cached shell after 2.5 s instead of hanging on the fetch
 
 const isFont = (u) => u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com';
@@ -41,12 +54,13 @@ async function plain(res) { if (!res || !res.redirected) return res; return new 
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
-    // the whole version or nothing: a half-downloaded update can never start (Galen 7.1.0, Mephisto 13.3.0)
-    const c = await caches.open(CACHE);
-    try { await c.addAll([...CORE, ...ASSETS]); } catch (err) { await caches.delete(CACHE); throw err; }
+    // the whole release, every file checked, or nothing: when one is missing or still the old one the install fails, the release
+    // before it stays, and the next start tries again
+    const names = (await caches.keys()).filter(k => k.startsWith('mandarin-') && k !== CACHE && k !== FONTS && k !== SHARE), old = await Promise.all(names.map(k => caches.open(k)));
+    const all = await Promise.all(Object.entries(FILES).map(async ([url, want]) => [url, await get(url, want, old)]));
+    const c = await caches.open(CACHE); for (const [url, r] of all) await c.put(url, r);
     await cacheFonts(); await cachePdf(c);
-    // the first install takes over at once; a new version waits behind the "Update" banner and never reloads mid-task
-    // 2.2.2 replaces a worker that could not serve any page, so it takes over at once instead of waiting for the banner
+    // a checked release takes over at once, as before: the open page keeps the modules it started with
     await self.skipWaiting();
   })());
 });

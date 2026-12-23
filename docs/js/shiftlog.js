@@ -5,7 +5,10 @@ import { keyOf, fromKey, addDays, startOfDay } from './util.js';
 
 export const COUNTS = [['seen', 'Patients seen'], ['transfers', 'Transfers'], ['referrals', 'Referrals']];
 export const MAX_COUNT = 300;
-export const FACES = ['😞', '😕', '😐', '🙂', '😄'];
+// The five ratings as pictures (drawn art, icons.js art(key)) and as words for a screen reader and for plain text such as a toast.
+// The log itself stores the number 1 to 5, so nothing saved changes.
+export const MOODS = ['mood-1', 'mood-2', 'mood-3', 'mood-4', 'mood-5'];
+export const MOOD_WORDS = ['a hard shift', 'a rough shift', 'an okay shift', 'a good shift', 'a great shift'];
 const KEY_RE = /^\d{4}-\d\d-\d\d$/;
 const int = (v) => { const n = Math.round(+v); return Number.isFinite(n) && n >= 0 ? Math.min(MAX_COUNT, n) : undefined; };
 

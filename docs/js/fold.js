@@ -12,7 +12,7 @@ const save = (set) => { try { localStorage.setItem(KEY, JSON.stringify([...set].
 // the cards that carry the corner: the top-level ones of a screen (the same list the corner's own style uses)
 const CARDS = ':scope > .card, :scope .cols > div > .card, :scope .grid3 > div > .card, :scope .col3 > div > .card';
 // what stays in view on a closed card
-const MUST = '.ny-t, .rc-card.new .row .small, .lw-flag.bad, .lw-flag.warn, .cr-key.soon, .chip.lw-warn, .cal-note.warn, .late, .err, [role="alert"]';
+const MUST = '.ny-t, .rc-card.new .row .small, .lw-flag.bad, .lw-flag.warn, .cr-key.soon, .chip.lw-warn, .cal-note.warn, .wn-due, .late, .err, [role="alert"]';
 const titleOf = (card) => card.querySelector(':scope > .title, :scope > .row > .title, :scope > .row > .grow > .title, :scope > .grow > .title');
 const words = (el) => { const c = el.cloneNode(true); c.querySelectorAll('.hint, button, .chip').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
 // one name per card and screen; a month or a number in the title ("December in numbers") must not make it a new card every month

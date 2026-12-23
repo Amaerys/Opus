@@ -1,6 +1,6 @@
 // Today cards for work: the briefing (morning), Tonight (sleep before the next shift), the after-shift log, and
 // tomorrow's team (the evening before a shift). The pure logic lives in daily.js, shiftlog.js and team.js.
-import { ico } from './icons.js';
+import { ico, art } from './icons.js';
 import { shiftName, siteName } from './sites.js';
 import { h, toast, startOfDay, fromKey, fmtTime, DAY_SHORT, DAY_NAMES, MONTHS } from './util.js';
 import * as D from './daily.js';
@@ -15,7 +15,7 @@ const fd = (k) => { const d = fromKey(k); return `${DAY_SHORT[d.getDay()]} ${d.g
 const fn = (p) => String(p.name || '').replace(/^Dr\.?\s*/i, '').split(' ')[0];
 
 /** Briefing lines the hero above already shows (shift, team, hours, day off): the card keeps only what is news; Copy still sends all of it. */
-const ON_HERO = new Set(['🩺', '👥', '⏱', '☕', '🌴', '🌙']);
+const ON_HERO = new Set(['stethoscope', 'people', 'clock', 'coffee', 'palm', 'moon']);
 export function todayCards(now = new Date()) {
   const s = S(), out = [], hr = now.getHours(), onShift = D.onShiftNow(s, now);
   const b = D.briefing(s, now), more = b.filter(l => !ON_HERO.has(l.icon)); if (more.length) out.push({ el: briefCard(b, more, hr >= D.NIGHT_ENDS && hr < 14, now), score: hr < D.NIGHT_ENDS ? 30 : hr < 12 ? 95 : hr < 18 ? 60 : 35, label: hr < 5 ? 'Overnight' : 'Briefing' });
@@ -31,7 +31,7 @@ function briefCard(lines, shown, open, now) {
   const text = () => D.briefingText(lines, now);
   const share = h('div', { class: 'row brief-acts' }, navigator.share ? h('button', { class: 'btn sm ghost', onClick: () => navigator.share({ title: 'Today', text: text() }).catch(() => {}) }, 'Share my day') : null, h('button', { class: 'btn sm ghost', onClick: async () => { try { await navigator.clipboard.writeText(text()); toast('Copied', 'ok'); } catch { toast('Could not copy', 'err'); } } }, navigator.share ? 'Copy' : 'Copy my day'));
   return h('details', { class: 'card brief2', open: open ? '' : null }, h('summary', {}, h('span', { class: 'title' }, 'Also today'), h('span', { class: 'tiny dim' }, open ? '' : `${shown.length} thing${shown.length === 1 ? '' : 's'}`)),
-    shown.map(l => h('div', { class: 'row ch-line' }, h('span', { class: 'ch-ic sm' }, l.icon), h('div', { class: 'grow small' }, l.text))), share);
+    shown.map(l => h('div', { class: 'row ch-line' }, h('span', { class: 'ch-ic sm' }, art(l.icon)), h('div', { class: 'grow small' }, l.text))), share);
 }
 const dur = (m) => `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}m` : ''}`;
 function windCard(now, onShift) {
@@ -67,8 +67,8 @@ function sleepSheet() {
 const ratedHere = new Set(), lastAsk = new Map();
 export function faces(key, onDone) {
   const cur = SL.logOf(S(), key)?.rating || 0;
-  const group = h('div', { class: 'rate-faces', role: 'group', 'aria-label': 'How was the shift?' }, SL.FACES.map((f, i) => h('button', { type: 'button', class: `rate-f ${cur === i + 1 ? 'sel' : ''}`, 'aria-label': `${i + 1} of 5`, 'aria-pressed': cur === i + 1 ? 'true' : 'false',
-    onClick: () => { const before = SL.logOf(S(), key); ratedHere.add(key); ctx.update(x => SL.logShift(x, key, { rating: i + 1 })); group.replaceWith(faces(key, onDone)); toast(cur ? `Changed to ${f}` : `Saved ${f}`, 'ok', { action: { label: 'Undo', run: () => ctx.update(x => before ? { ...x, shiftLog: { ...x.shiftLog, [key]: before } } : SL.clearLog(x, key)) } }); onDone?.(); } }, f)));
+  const group = h('div', { class: 'rate-faces', role: 'group', 'aria-label': 'How was the shift?' }, SL.MOODS.map((f, i) => h('button', { type: 'button', class: `rate-f ${cur === i + 1 ? 'sel' : ''}`, 'aria-label': `${i + 1} of 5, ${SL.MOOD_WORDS[i]}`, 'aria-pressed': cur === i + 1 ? 'true' : 'false',
+    onClick: () => { const before = SL.logOf(S(), key); ratedHere.add(key); ctx.update(x => SL.logShift(x, key, { rating: i + 1 })); group.replaceWith(faces(key, onDone)); toast(cur ? `Changed to ${i + 1} of 5` : `Saved: ${i + 1} of 5, ${SL.MOOD_WORDS[i]}`, 'ok', { action: { label: 'Undo', run: () => ctx.update(x => before ? { ...x, shiftLog: { ...x.shiftLog, [key]: before } } : SL.clearLog(x, key)) } }); onDone?.(); } }, art(f, { size: 30 }))));
   return group;
 }
 function logCard(ask) {
@@ -105,10 +105,10 @@ export function logSheet(key) {
 // ───────── tomorrow's team: the evening before a shift (or the morning of a night), who you will be with
 function teamCard(t) {
   const e = t.entry, s = S(), when = t.tonight ? 'Tonight' : 'Tomorrow', w = e.window;
-  const pill = (p, sub, cls = '') => h('button', { class: `tm-pill ${cls}`, onClick: () => ctx.personSheet(p) }, T.isFav(s, T.pkey(p)) ? '⭐ ' : '', fn(p), sub ? h('small', {}, sub) : null);
+  const pill = (p, sub, cls = '') => h('button', { class: `tm-pill ${cls}`, onClick: () => ctx.personSheet(p) }, T.isFav(s, T.pkey(p)) ? art('star', { size: 20 }) : null, fn(p), sub ? h('small', {}, sub) : null);
   const docs = t.doctors.map(d => pill(d.person, d.sameShift ? '' : shiftName(d.code, d.shift), d.sameShift ? 'same' : ''));
   return h('div', { class: 'card tmr-team' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${when}’s team`), h('span', { class: 'tiny dim' }, `${siteName(e.code, e.shift)} · ${fmtTime(w.start)}–${fmtTime(w.end)}${e.shift.site ? ' · ' + e.shift.site : ''}`)),
-    t.favs.length ? h('div', { class: 'small tmr-fav' }, `⭐ ${t.favs.map(fn).join(', ')} ${t.favs.length > 1 ? 'are' : 'is'} on with you`) : null,
+    t.favs.length ? h('div', { class: 'small tmr-fav' }, art('star', { size: 20 }), ` ${t.favs.map(fn).join(', ')} ${t.favs.length > 1 ? 'are' : 'is'} on with you`) : null,
     h('div', { class: 'tm-line' }, h('span', { class: 'tm-lab' }, 'Doctors'), h('div', { class: 'tm-pills' }, docs.length ? docs : h('span', { class: 'tm-alone' }, `Alone at ${e.shift.site || 'your site'}`))),
     t.specialists.length ? h('div', { class: 'tm-line' }, h('span', { class: 'tm-lab' }, 'Specialist'), h('div', { class: 'tm-pills' }, t.specialists.slice(0, 2).map(x => pill(x.person, x.code)))) : null,
     h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'btn sm ghost', onClick: () => ctx.openDay(startOfDay(w.start)) }, 'Open the day')));

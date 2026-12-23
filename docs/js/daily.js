@@ -38,28 +38,28 @@ export function briefing(s, now = new Date()) {
   const out = [], day = startOfDay(now), md = myDay(s, day), info = md.info, mine = info.mine, key = keyOf(day);
   // names that stay unique among everyone on the day's rotas: "Mohammed M.", not one of four Mohammeds
   const short = shortNames((info.entries || []).map(e => e.person)), nm = (p) => short.get(p.id ? `id:${p.id}` : `name:${String(p.name).toLowerCase()}`) || fn(p);
-  if (md.today) { const w = md.today.shift; out.push({ icon: w.type === 'N' ? '🌙' : '🩺', text: `${shiftLabel(w)} (${Math.round(w.hours.durationMin / 60 * 10) / 10}h)${md.today.mci ? ' · MCI 2nd' : ''}` }); }
-  else if (mine?.shift.kind === 'leave') out.push({ icon: '🌴', text: 'On leave today' });
-  else if (md.noHours) out.push({ icon: '🩺', text: `${md.noHours.shift.label || md.noHours.code}: a working day with no hours in the rota` });
-  else if (info.hasRota && mine) out.push({ icon: '☕', text: md.afterNight ? 'Off after a night, rest first' : 'Day off' });
-  if (md.afterNight) { const e = md.overnightTail.window.end, t = hm(e.getHours() * 60 + e.getMinutes()); out.push({ icon: '🌙', text: now < e ? `Your night ends at ${t}` : `Your night ended at ${t}: rest first` }); }   // past tense once it is over (beta T1-13)
-  if (info.withMe?.length) out.push({ icon: '👥', text: `With you: ${info.withMe.slice(0, 4).map(e => nm(e.person)).join(', ')}${info.withMe.length > 4 ? ` +${info.withMe.length - 4}` : ''}` });
+  if (md.today) { const w = md.today.shift; out.push({ icon: w.type === 'N' ? 'moon' : 'stethoscope', text: `${shiftLabel(w)} (${Math.round(w.hours.durationMin / 60 * 10) / 10}h)${md.today.mci ? ' · MCI 2nd' : ''}` }); }
+  else if (mine?.shift.kind === 'leave') out.push({ icon: 'palm', text: 'On leave today' });
+  else if (md.noHours) out.push({ icon: 'stethoscope', text: `${md.noHours.shift.label || md.noHours.code}: a working day with no hours in the rota` });
+  else if (info.hasRota && mine) out.push({ icon: 'coffee', text: md.afterNight ? 'Off after a night, rest first' : 'Day off' });
+  if (md.afterNight) { const e = md.overnightTail.window.end, t = hm(e.getHours() * 60 + e.getMinutes()); out.push({ icon: 'moon', text: now < e ? `Your night ends at ${t}` : `Your night ended at ${t}: rest first` }); }   // past tense once it is over (beta T1-13)
+  if (info.withMe?.length) out.push({ icon: 'people', text: `With you: ${info.withMe.slice(0, 4).map(e => nm(e.person)).join(', ')}${info.withMe.length > 4 ? ` +${info.withMe.length - 4}` : ''}` });
   // During last night's tail (after midnight) the nurses with you are last night's, not tonight's (beta T04-07)
-  if (md.overnightTail && now < md.overnightTail.window.end && N.nurseRotas(s).length) { const y = addDays(day, -1), t = nurseLine(N.workingWithMe(s, y, dayInfo(s, y).mine)); if (t) out.push({ icon: '💉', text: `Now: ${t.text}` }); }
-  if (md.field && md.er && md.field.window) out.push({ icon: '🩺', text: `Also: ${shiftLabel(md.field.shift)} (${Math.round(md.field.shift.hours.durationMin / 6) / 10}h)` });
-  if (md.er && N.nurseRotas(s).length) { const t = nurseLine(N.workingWithMe(s, day, mine)); if (t) out.push({ icon: '💉', text: t.text }); if (t?.head) out.push({ icon: '🧭', text: t.head }); }
-  if (md.today) { const fav = info.withMe.filter(e => T.isFav(s, T.pkey(e.person))).map(e => fn(e.person)); if (fav.length) out.push({ icon: '⭐', text: `Favourites on with you: ${fav.join(', ')}` }); }
-  if (info.mci?.length && md.today && !md.today.mci) out.push({ icon: '🚨', text: `MCI 2nd today: ${info.mci.slice(0, 2).map(e => nm(e.person)).join(', ')}` });
+  if (md.overnightTail && now < md.overnightTail.window.end && N.nurseRotas(s).length) { const y = addDays(day, -1), t = nurseLine(N.workingWithMe(s, y, dayInfo(s, y).mine)); if (t) out.push({ icon: 'syringe', text: `Now: ${t.text}` }); }
+  if (md.field && md.er && md.field.window) out.push({ icon: 'stethoscope', text: `Also: ${shiftLabel(md.field.shift)} (${Math.round(md.field.shift.hours.durationMin / 6) / 10}h)` });
+  if (md.er && N.nurseRotas(s).length) { const t = nurseLine(N.workingWithMe(s, day, mine)); if (t) out.push({ icon: 'syringe', text: t.text }); if (t?.head) out.push({ icon: 'compass', text: t.head }); }
+  if (md.today) { const fav = info.withMe.filter(e => T.isFav(s, T.pkey(e.person))).map(e => fn(e.person)); if (fav.length) out.push({ icon: 'star', text: `Favourites on with you: ${fav.join(', ')}` }); }
+  if (info.mci?.length && md.today && !md.today.mci) out.push({ icon: 'siren', text: `MCI 2nd today: ${info.mci.slice(0, 2).map(e => nm(e.person)).join(', ')}` });
   const cfg = L.settings(s), wk = new Date(day); wk.setDate(wk.getDate() - wk.getDay()); let mins = 0; for (const w of L.windows(s, wk, addDays(wk, 7))) { const a = Math.max(w.start, wk), b = Math.min(w.end, addDays(wk, 7)); if (b > a) mins += (b - a) / 60000; }
   // a week that runs into a month with no rota is "so far", never "N h before overtime" (beta T1-14)
   const unloaded = Array.from({ length: 7 }, (_, i) => addDays(wk, i)).filter(d => !dayInfo(s, d).hasRota).map(d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]);
   const cap = cfg.weeklyH || L.LAW.weeklyH, h = Math.round(mins / 6) / 10, ot = Math.round(minutesIn(s, wk, addDays(wk, 7)) / 6) / 10;
-  if (mins || ot) out.push({ icon: '⏱', text: `${mins ? `${h}h rostered this week` : `${ot}h overtime this week`}${mins && ot ? ` + ${ot}h overtime = ${Math.round((h + ot) * 10) / 10}h` : ''}${!mins ? '' : h > cap ? `, ${Math.round((h - cap) * 10) / 10}h over the ${cap}h limit` : unloaded.length ? ` so far (${[...new Set(unloaded)].join(', ')} not loaded)` : ot ? '' : `, ${Math.round((cap - h) * 10) / 10}h left of the ${cap}h week`}` });
-  const job = currentJob(s); if (job) for (const k of upcoming(job, day, 14)) out.push({ icon: '📄', text: `${k.label} in ${k.days} days` });
-  for (const c of dueSoon(s, day, WARN_DAYS)) out.push({ icon: '🪪', text: `${c.name} ${dueWords(c.days)}` });
-  const ce = N.contractEnds(s, day, 7); if (ce.length) out.push({ icon: '📄', text: `Nurse contract ending: ${ce.slice(0, 2).map(c => fn(c)).join(', ')}` });
+  if (mins || ot) out.push({ icon: 'clock', text: `${mins ? `${h}h rostered this week` : `${ot}h overtime this week`}${mins && ot ? ` + ${ot}h overtime = ${Math.round((h + ot) * 10) / 10}h` : ''}${!mins ? '' : h > cap ? `, ${Math.round((h - cap) * 10) / 10}h over the ${cap}h limit` : unloaded.length ? ` so far (${[...new Set(unloaded)].join(', ')} not loaded)` : ot ? '' : `, ${Math.round((cap - h) * 10) / 10}h left of the ${cap}h week`}` });
+  const job = currentJob(s); if (job) for (const k of upcoming(job, day, 14)) out.push({ icon: 'page', text: `${k.label} in ${k.days} days` });
+  for (const c of dueSoon(s, day, WARN_DAYS)) out.push({ icon: 'id', text: `${c.name} ${dueWords(c.days)}` });
+  const ce = N.contractEnds(s, day, 7); if (ce.length) out.push({ icon: 'page', text: `Nurse contract ending: ${ce.slice(0, 2).map(c => fn(c)).join(', ')}` });
   // Settings › Customise › Briefing switches lines off; the shift line always stays
-  const ID_OF = { '👥': 'team', '⭐': 'team', '🚨': 'team', '💉': 'nurses', '🧭': 'nurses', '⏱': 'hours', '📄': 'contract', '🪪': 'contract' };
+  const ID_OF = { people: 'team', star: 'team', siren: 'team', syringe: 'nurses', compass: 'nurses', clock: 'hours', page: 'contract', id: 'contract' };
   return out.filter(l => !ID_OF[l.icon] || briefOn(s, ID_OF[l.icon]));
 }
 
@@ -78,7 +78,7 @@ export function nurseLine(w) {
 /** What Copy / Share sends: the date, then exactly the lines on the card (beta T01-14). */
 export function briefingText(lines, now = new Date()) {
   const d = startOfDay(now), title = `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]} ${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}`;
-  return [title, ...lines.map(l => `${l.icon} ${l.text}`)].join('\n');
+  return [title, ...lines.map(l => l.text)].join('\n');   // words only: a shared text holds no picture
 }
 
 /** Tonight: when to sleep for the next shift, using your sleep target and getting-ready time.

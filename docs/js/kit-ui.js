@@ -118,7 +118,7 @@ function partNow(s, now, sh, z) {
   const at = soon && ui.at === 'shift' ? new Date(+sh.entry.window.start + 60000) : now;
   if (sh) {
     const recApp = K.all(s, 'steps');
-    out.push(h('div', { class: 'card' }, h('div', { class: 'row wrap kit-pins' }, ...pinBtns(z, sh.entry).slice(0, 4), ...recApp.filter(v => v.url).map(v => linkBtn('btn', v.url, `${v.short || v.title} ↗`)), z ? h('button', { class: 'btn ghost', onClick: () => setTab('zone') }, 'Zone details') : null),
+    out.push(h('div', { class: 'card' }, h('div', { class: 'row wrap kit-pins' }, ...pinBtns(z, sh.entry).slice(0, 4), ...recApp.filter(v => v.url).map(v => linkBtn('btn', v.url, v.short || v.title, ico('open', 14))), z ? h('button', { class: 'btn ghost', onClick: () => setTab('zone') }, 'Zone details') : null),
       z ? clockLine(z) : h('div', { class: 'small muted' }, `No zone saved for ${sh.entry.code} yet.`),
       on && !fresh ? null : parkingLines(z), !on || ending ? lines(K.busLines(z, sh.entry.shift.hours)) : null,
       recApp.map(v => fold(`st:${v.id}`, `${v.title}: ${v.items.length} steps`, h('ol', { class: 'kit-ol' }, v.items.map(i => h('li', {}, i.t, i.who ? h('span', { class: 'tiny dim' }, ` · ${i.who}`) : null))), v.note ? h('div', { class: 'small muted' }, v.note) : null, source(v)))));

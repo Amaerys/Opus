@@ -148,17 +148,18 @@ export function buildStatus(s, now = new Date(), extra = {}) {
   ];
   const avg = SL.monthAverage(s, now); if (avg) metrics.push({ key: 'shift-rating', label: 'Shift rating (month)', value: avg, goal: 5, unit: '/5', date: keyOf(now) });
   const base = SITE_URL;
+  // icons are names from the family's list (Citrus draws them), never a character: no emoji in what apps write for each other
   const actions = [
-    { id: 'today', label: 'Today at work', url: `${base}#today`, icon: '🗓️' },
-    { id: 'calendar', label: 'Calendar', url: `${base}#calendar`, icon: '📅' },
-    { id: 'nurses', label: 'Post nurses', url: `${base}#nurses`, icon: '💉', minutes: 5 },
-    { id: 'log', label: 'Log last shift', url: `${base}#log`, icon: '📝', minutes: 2 },
-    { id: 'leave', label: 'Plan leave', url: `${base}?do=leave`, icon: '🏖' },
-    { id: 'month', label: 'This month', url: `${base}#month`, icon: '📊' },
+    { id: 'today', label: 'Today at work', url: `${base}#today`, icon: 'shift' },
+    { id: 'calendar', label: 'Calendar', url: `${base}#calendar`, icon: 'date' },
+    { id: 'nurses', label: 'Post nurses', url: `${base}#nurses`, icon: 'people', minutes: 5 },
+    { id: 'log', label: 'Log last shift', url: `${base}#log`, icon: 'log', minutes: 2 },
+    { id: 'leave', label: 'Plan leave', url: `${base}?do=leave`, icon: 'plan' },
+    { id: 'month', label: 'This month', url: `${base}#month`, icon: 'chart' },
   ];
   const doneToday = !!today && today.kind !== 'unknown' && today.kind !== 'work' || (md.today && now >= md.today.window.end && !!s.shiftLog?.[keyOf(now)]);
   return {
-    app: 'mandarin', title: 'Opus', icon: '🗓️', color: '#8a919c', url: base, contract: CONTRACT,
+    app: 'mandarin', title: 'Opus', icon: 'shift', color: '#8a919c', url: base, contract: CONTRACT,
     drive: { byTag: true },   // Opus finds its folders by appProperties.citrusApp: Citrus may move them (claude/drive-layout.md)
     updatedAt: now.toISOString(),
     summary: bits.join(' · ').slice(0, 140),

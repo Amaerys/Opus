@@ -3,7 +3,7 @@
 // Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
 import { hint } from './hint.js';
 import { onHold, onSwipe } from './hold.js';
-import { ico } from './icons.js';
+import { ico, art } from './icons.js';
 import { siteName, shiftName, mark, partOf, hoursOf } from './sites.js';
 import { placeCls, placeIcon, icon } from './places.js';
 import { zoneOf, zoneIcon } from './zones.js';
@@ -77,13 +77,13 @@ export function personBlock(p) {
   // say which number the buttons dial when it is not the rota's, so two numbers on one sheet make sense
   const numLine = c.phone && !PL.dialable(c.phone) ? h('div', { class: 'tiny pc-note bad' }, `Saved phone “${c.phone}” is not a number, so Call uses ${p.mobile ? 'the rota’s ' + shown(p.mobile) : 'nothing'}. Edit the contact to fix it.`)
     : c.phone && PL.phoneKey(c.phone) !== PL.phoneKey(p.mobile) ? h('div', { class: 'tiny dim' }, `Call and WhatsApp use your saved ${shown(phone)}${p.mobile ? ` · rota: ${shown(p.mobile)}` : ''}`) : null;
-  const out = [callRow(p, key), numLine, h('div', { class: 'row wrap', style: { gap: '6px', margin: '4px 0 8px' } }, c.note ? h('span', { class: 'small muted grow' }, c.note) : h('span', { class: 'grow' }), h('button', { class: `btn sm ghost fav-btn ${T.isFav(s, key) ? 'on' : ''}`, 'aria-pressed': T.isFav(s, key) ? 'true' : 'false', onClick: () => { ctx.update(x => T.toggleFav(x, key)); closeSheets(); ctx.render(); ctx.personSheet(p); } }, T.isFav(s, key) ? '⭐ Favourite' : '☆ Favourite'), DIR.hasCard(key) || ctx.family?.() !== false ? h('button', { class: 'btn sm ghost', onClick: () => contactSheet(p, key) }, DIR.hasCard(key) ? 'Contact card ▸' : '＋ Numbers & socials') : null)];
+  const out = [callRow(p, key), numLine, h('div', { class: 'row wrap', style: { gap: '6px', margin: '4px 0 8px' } }, c.note ? h('span', { class: 'small muted grow' }, c.note) : h('span', { class: 'grow' }), h('button', { class: `btn sm ghost fav-btn ${T.isFav(s, key) ? 'on' : ''}`, 'aria-pressed': T.isFav(s, key) ? 'true' : 'false', onClick: () => { ctx.update(x => T.toggleFav(x, key)); closeSheets(); ctx.render(); ctx.personSheet(p); } }, T.isFav(s, key) ? art('star', { size: 20 }) : ico('star'), 'Favourite'), DIR.hasCard(key) || ctx.family?.() !== false ? h('button', { class: 'btn sm ghost', onClick: () => contactSheet(p, key) }, DIR.hasCard(key) ? 'Contact card ▸' : '＋ Numbers & socials') : null)];
   if (np) {
     const g = N.GROUPS[np.group], row = N.rowsFor(s, now).find(r => r.key === key), hist = N.history(s, key).slice(0, 5), end = contractEnds(s, now, 60).find(e => e.key === key);
     // today's place in the same three looks as the board: confirmed / heard ? / guess (last time?)
     const where = !row ? null : row.post ? h('span', { class: 'nb-t sure' }, ` · ✓ at ${N.siteLabel(row.post)}`) : row.tip ? h('span', { class: `nb-t ${row.tip.guess ? 'guess' : 'heard'}` }, ` · ${tipText(row.tip)} · not confirmed`) : N.isFloater(row.group) ? h('span', { class: 'dim' }, ' · not posted yet') : null;
     out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Nurse'), h('div', { class: 'small' }, [g?.label, np.clinic ? `clinic ${np.clinic}` : '', np.leader ? 'team leader' : N.canLead(s, key) ? 'can lead' : '', np.fa ? 'first aider' : ''].filter(Boolean).join(' · '), np.pulledOut ? h('span', { class: 'chip late nb-tag' }, `pulled out → ${np.pulledOut}`) : null),
-      end ? h('div', { class: 'small nb-end', style: { marginTop: '6px' } }, `⏳ Contract ${end.inDays < 0 ? 'ended' : 'ends'} ${dayLabel(end.date)}${end.inDays > 0 ? ` (in ${plural(end.inDays, 'day')})` : ''}${end.lastShift ? ` · last shift ${dayLabel(end.lastShift)}` : ''}`) : null,
+      end ? h('div', { class: 'small nb-end', style: { marginTop: '6px' } }, art('hourglass', { size: 20 }), ` Contract ${end.inDays < 0 ? 'ended' : 'ends'} ${dayLabel(end.date)}${end.inDays > 0 ? ` (in ${plural(end.inDays, 'day')})` : ''}${end.lastShift ? ` · last shift ${dayLabel(end.lastShift)}` : ''}`) : null,
       row ? h('div', { class: 'small', style: { marginTop: '6px' } }, `Today: ${row.shift.label}`, where) : null,
       !np.leader && N.isFloater(np.group) ? h('button', { class: `chip ${N.canLead(s, key) ? 'sel' : ''}`, style: { marginTop: '6px' }, 'aria-pressed': N.canLead(s, key) ? 'true' : 'false', onClick: () => { ctx.update(x => N.setCanLead(x, key, !N.canLead(x, key))); closeSheets(); ctx.render(); ctx.personSheet(p); } }, N.canLead(s, key) ? '★ Can be team leader' : '☆ Can be team leader?') : null,
       hist.length ? h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Recent confirmed postings: ' + hist.map(x => `${dayLabel(fromKey(x.date))} ${x.site}`).join(' · ')) : null));
@@ -101,7 +101,7 @@ export function setTeamMode(k) { dirMode = k === 'list' ? 'list' : 'roster'; try
 const heldRow = (p, el) => { onHold(el, () => ctx.personMenu(p)); return el; };
 export function renderDirectory() {
   const s = S(), people = allPeople(s);
-  if (!people.length) return h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '👥'), 'Import a schedule to see people'), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import schedules')));
+  if (!people.length) return h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, art('people', { size: 44 })), 'Import a schedule to see people'), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import schedules')));
   if (dirMode === 'roster') return renderRoster();
   const now = new Date(), today = startOfDay(now), counts = { all: people.length }; people.forEach(p => { const c = catOf(p.units); counts[c] = (counts[c] || 0) + 1; });
   if (!counts[cat]) cat = 'all';
@@ -132,7 +132,7 @@ export function renderDirectory() {
       const units = cat === 'all' || !n ? p.units.map(u => unitWord[u]).filter(w => w && w.toLowerCase() !== String(p.title || '').toLowerCase()).join(' + ') : '';
       const chipOf = st?.yesterday ? st : t, stWord = st?.state === 'tail' ? `till ${hm(st.sh.hours.end)}` : st?.state === 'later' ? `from ${hm(st.sh.hours.start)}` : STATE_WORD[st?.state] || '';
       return heldRow(p, h('div', { class: `item clickable dir-item ${st?.state === 'ended' ? 'done' : ''} ${isNow({ st }) ? 'on' : ''}`, onClick: () => ctx.personSheet(p) }, h('div', { class: `avatar ${catOf(p.units)}` }, initials(p.name)),
-        h('div', { class: 'grow' }, h('div', { class: 'name row' }, h('span', { class: 'dir-nm' }, p.name), isMe(s, p) ? h('span', { class: 'chip sel dir-you' }, 'you') : null, T.isFav(s, p.key) ? h('span', { class: 'tiny', title: 'favourite colleague' }, '⭐') : c.friend ? h('span', { class: 'tiny', title: 'friend' }, '♥') : null, n && Object.values(n.days || {}).some(v => /PULL\s*OUT/i.test(String(v))) ? h('span', { class: 'chip pull dir-pull', title: 'Pulled out to another branch this month: her shifts here are not in the schedule' }, 'pulled out') : null),
+        h('div', { class: 'grow' }, h('div', { class: 'name row' }, h('span', { class: 'dir-nm' }, p.name), isMe(s, p) ? h('span', { class: 'chip sel dir-you' }, 'you') : null, T.isFav(s, p.key) ? h('span', { class: 'dir-mark', title: 'favourite colleague' }, art('star', { label: 'favourite colleague' })) : c.friend ? h('span', { class: 'dir-mark', title: 'friend' }, art('heart', { label: 'friend' })) : null, n && Object.values(n.days || {}).some(v => /PULL\s*OUT/i.test(String(v))) ? h('span', { class: 'chip pull dir-pull', title: 'Pulled out to another branch this month: her shifts here are not in the schedule' }, 'pulled out') : null),
           h('div', { class: 'meta' }, [n ? g : units === 'GP' && /^general practitioner$/i.test(p.title || '') ? 'GP' : p.title, n?.leader ? 'leader' : '', !n && units === 'GP' ? '' : units, shared ? `${plural(shared, 'shift')} with you` : ''].filter(Boolean).join(' · '))),
         chipOf ? h('span', { class: 'sh-mini' }, ctx.shiftChip(chipOf.sh, chipOf.code), post || stWord ? h('small', {}, [post, stWord].filter(Boolean).join(' · ')) : null) : null, reachRow(p, p.key)));
     }), shown.length > 150 ? h('div', { class: 'tiny dim', style: { padding: '8px' } }, `Showing 150 of ${shown.length}: search to narrow down`) : null].filter(Boolean));
@@ -229,7 +229,7 @@ export function renderNurses() {
   const today = startOfDay(new Date()), on = myShiftNow(s, new Date()), tail = on.live && +on.date < +today ? on.date : null;
   const quick = h('div', { class: 'chips nb-quick' }, tail ? h('button', { class: `chip ${+date === +tail ? 'sel' : ''}`, title: 'The night you are on now', onClick: () => to(tail) }, 'Last night (on now)') : null, h('button', { class: `chip ${+date === +today ? 'sel' : ''}`, onClick: () => to(today) }, 'Today'), h('button', { class: `chip ${+date === +addDays(today, 1) ? 'sel' : ''}`, onClick: () => to(addDays(today, 1)) }, 'Tomorrow'), rota ? h('button', { class: 'chip', onClick: () => pasteSheet(date) }, ico('list'), 'Paste list') : null);
   const board = h('div', { class: 'nb-board', onTouchstart: (e) => { const t = e.touches[0]; swipeX = e.target.closest('input, textarea, .nb-strip') ? null : [t.clientX, t.clientY]; }, onTouchend: (e) => { if (!swipeX) return; const t = e.changedTouches[0], dx = t.clientX - swipeX[0], dy = t.clientY - swipeX[1]; swipeX = null; if (Math.abs(dx) > 70 && Math.abs(dy) < 45) to(addDays(nDate, dx < 0 ? 1 : -1)); } }, nav, dayStrip(s, date), quick);
-  if (!rota) { board.append(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '🩺'), `No nurse schedule for ${MONTHS[date.getMonth()]} ${date.getFullYear()}`), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import nurse schedule')))); return board; }
+  if (!rota) { board.append(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, art('stethoscope', { size: 44 })), `No nurse schedule for ${MONTHS[date.getMonth()]} ${date.getFullYear()}`), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import nurse schedule')))); return board; }
   const st = N.staffing(s, date), floaters = st.rows.filter(r => (N.isFloater(r.group) || r.pulledFrom) && r.group !== 'head'), unposted = floaters.filter(r => !r.post), sug = unposted.filter(r => r.suggest);
   const heardN = unposted.filter(r => r.tip && !r.tip.guess).length, guessN = unposted.filter(r => r.tip?.guess).length, openN = unposted.length - heardN - guessN, head = st.rows.filter(r => r.group === 'head');
   const ends = contractEnds(s, date, 21).filter(e => e.inDays >= 0);
@@ -237,7 +237,7 @@ export function renderNurses() {
     h('div', { class: 'nb-meter', role: 'img', 'aria-label': `${floaters.length - unposted.length} confirmed, ${heardN} heard, ${guessN} guessed, ${openN} open` }, ['sure', 'heard', 'guess', 'open'].map((k, i) => { const n = [floaters.length - unposted.length, heardN, guessN, openN][i]; return n ? h('i', { class: k, style: { flexGrow: n } }) : null; })),
     h('div', { class: 'chips nb-legend' }, h('span', { class: 'chip sure' }, `✓ ${floaters.length - unposted.length} confirmed`), heardN ? h('span', { class: 'chip tip' }, `${heardN} heard?`) : null, guessN ? h('span', { class: 'chip guess' }, `${guessN} guesses`) : null, openN ? h('span', { class: 'chip late' }, `${openN} open`) : floaters.length && !unposted.length ? h('span', { class: 'chip sel' }, 'all confirmed') : null),
     head.length ? h('div', { class: 'tiny dim nb-line' }, `Head nurse on: ${head.map(r => `${nm(r)} ${hrs(r.shift)}`).join(', ')} · supervises all sites`) : null,
-    ends.map(e => h('button', { class: 'tiny nb-line nb-end', onClick: () => { const p = N.nurses(s).find(n => N.keyOfPerson(n) === e.key); if (p) ctx.personSheet(p); } }, `⏳ ${names.get(e.key) || e.name}: contract ends ${dayLabel(e.date)}${e.inDays ? ` (in ${plural(e.inDays, 'day')})` : ' (today)'}${e.lastShift ? ` · last shift ${dayLabel(e.lastShift)}` : ''}`)));
+    ends.map(e => h('button', { class: 'tiny nb-line nb-end', onClick: () => { const p = N.nurses(s).find(n => N.keyOfPerson(n) === e.key); if (p) ctx.personSheet(p); } }, art('hourglass', { size: 20 }), ` ${names.get(e.key) || e.name}: contract ends ${dayLabel(e.date)}${e.inDays ? ` (in ${plural(e.inDays, 'day')})` : ' (today)'}${e.lastShift ? ` · last shift ${dayLabel(e.lastShift)}` : ''}`)));
   const myInfo = dayInfo(s, date), wc = myInfo.mine ? withMeCard(date, myInfo.mine, true) : null; if (wc) wc.classList.add('nb-o2');
   const confirmHeard = unposted.filter(r => r.tip && !r.tip.guess);
   const posts = h('div', { class: 'card nb-o3' }, h('div', { class: 'row wrap' }, h('div', { class: 'title grow' }, 'Postings'),
@@ -285,7 +285,7 @@ export function withMeCard(date, mine, onBoard = false) {
   const shown = flat ? [] : poss.slice(0, w.confirmed.length || heard.length ? 4 : 6), moreRows = flat ? [] : poss.slice(shown.length);
   const more = moreRows.length ? h('details', { class: 'nr-more' }, h('summary', {}, `Show ${moreRows.length} more`), moreRows.map(r => row(r, 'maybe'))) : null;
   const chips = flat ? h('details', { class: 'nr-more', open: onBoard && !w.confirmed.length && !heard.length ? '' : null }, h('summary', {}, `Who could be sent (${poss.length}) · ${poss[0].pct >= 0.995 ? 'all cover your whole shift' : `each covers ${Math.round(poss[0].pct * 100)}%`}`),
-    h('div', { class: 'chips nr-chips' }, poss.map(r => h('button', { class: `chip nr-chip ${r.friend ? 'fr' : ''}`, title: label(r), onClick: () => { closeSheets(); ctx.personSheet(r.person); } }, r.friend ? '⭐ ' : '', nm(r), h('small', {}, ` ${r.shift.type}`))))) : null;
+    h('div', { class: 'chips nr-chips' }, poss.map(r => h('button', { class: `chip nr-chip ${r.friend ? 'fr' : ''}`, title: label(r), onClick: () => { closeSheets(); ctx.personSheet(r.person); } }, r.friend ? art('star', { size: 20 }) : null, nm(r), h('small', {}, ` ${r.shift.type}`))))) : null;
   const go = onBoard ? null : h('button', { class: 'btn sm', onClick: () => { closeSheets(); ctx.go('nurses', date); } }, w.unposted ? (dayWord(date) === 'today' ? 'Set today’s postings' : `Set postings for ${dayLabel(date)}`) : 'Open postings');
   const sub = (t, n) => h('div', { class: 'nr-sub' }, t, n != null ? h('b', {}, n) : null);
   return h('div', { class: 'card nr' }, h('div', { class: 'title' }, w.site ? `Nurses at ${N.siteLabel(w.site)}` : 'Nurses on your shift'),
@@ -341,7 +341,7 @@ function todayCardInner() {
     const heard = w.tipped.filter(r => !r.guess), guess = w.tipped.filter(r => r.guess), list = (l, q = '') => l.slice(0, 3).map(r => nm(r) + q).join(', ') + (l.length > 3 ? ` +${l.length - 3}` : '');
     // one wording everywhere: "N candidates for P places at <site>" (the briefing's), never a bare "could be with you" (beta T1-24)
     const head = w.confirmed.length ? `${plural(w.confirmed.length, 'nurse')} posted with you` : heard.length ? `${heard.length} heard to be with you` : (w.summary || `${plural(w.possible.length, 'nurse')} could be with you`).replace(/ · not posted yet$/, '');
-    cards.push(h('div', { class: 'row ch-line' }, h('span', { class: 'ch-ic sm' }, '🩺'), h('div', { class: 'grow' }, h('div', { class: 'name' }, head, cur.date < startOfDay(now) ? h('span', { class: 'tiny dim' }, ' · last night’s shift') : null),
+    cards.push(h('div', { class: 'row ch-line' }, h('span', { class: 'ch-ic sm' }, art('stethoscope')), h('div', { class: 'grow' }, h('div', { class: 'name' }, head, cur.date < startOfDay(now) ? h('span', { class: 'tiny dim' }, ' · last night’s shift') : null),
       w.confirmed.length ? h('div', { class: 'tiny nr-t sure' }, '✓ ' + list(w.confirmed)) : null,
       heard.length ? h('div', { class: 'tiny nr-t heard' }, 'heard: ' + list(heard, '?')) : null,
       guess.length ? h('div', { class: 'tiny nr-t guess' }, 'guess: ' + list(guess, '?') + ' (last time)') : null,
@@ -349,7 +349,7 @@ function todayCardInner() {
       h('button', { class: 'btn sm', onClick: () => { ctx.go('nurses', cur.date); } }, 'Open')));
   }
   const nz = eveningNudge(s, now);
-  if (nz) cards.push(h('div', { class: 'row ch-line nb-nudge' }, h('span', { class: 'ch-ic sm' }, '🌙'), h('div', { class: 'grow' }, h('div', { class: 'name' }, `Postings for tomorrow${nz.w.site ? ' at ' + N.siteLabel(nz.w.site) : ''}`),
+  if (nz) cards.push(h('div', { class: 'row ch-line nb-nudge' }, h('span', { class: 'ch-ic sm' }, art('moon')), h('div', { class: 'grow' }, h('div', { class: 'name' }, `Postings for tomorrow${nz.w.site ? ' at ' + N.siteLabel(nz.w.site) : ''}`),
     h('div', { class: 'tiny dim' }, [nz.open ? `${nz.open} could be sent to you, not set` : '', nz.heard ? `${nz.heard} heard` : '', nz.guess ? `${nz.guess} guessed` : ''].filter(Boolean).join(' · ') + ' · confirm when you hear')),
     h('button', { class: 'btn sm primary', onClick: () => { ctx.go('nurses', nz.tm); } }, 'Set')));
   return cards.length ? h('div', { class: 'card' }, h('div', { class: 'title' }, 'Nurses'), cards) : null;
