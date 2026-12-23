@@ -1002,9 +1002,10 @@ function renderToday() {
   const add = (el, score, label) => { if (el && !cz.today.hidden.includes(label)) ranked.push({ el, score: score + (cz.today.pinned.includes(label) ? 1000 : 0), label }); };
   add(shiftBoard(info, md), working ? 92 : soon ? 60 : 30, 'Shift board');
   add(CHU.updatesCard({ today: true, now }), 100, 'Schedule update');
-  const skippedRate = rateSkipped();
+  const skippedRate = rateSkipped(), aboutTomorrow = loaded && TM.heroFocus(now, md, myDay(s, addDays(now, 1)), dayInfo(s, addDays(now, -1))).kind === 'tomorrow';
   for (const c of DU.todayCards(now)) {
     if (c.label === 'Shift log' && c.key && (c.key === rt.rateAsked || skippedRate.includes(c.key)) && !c.rated) continue;   // already asked under "Needs you", or skipped
+    if (c.label === 'Tomorrow’s team' && aboutTomorrow) continue;   // the card at the top already names them
     add(c.el, c.score, c.label === 'Overnight' ? 'Briefing' : c.label);
   }
   add(PU.todayCard(), PU.todayScore(working), 'Nurses');   // the evening "tomorrow's postings not set" nudge stays above the fold
@@ -1021,7 +1022,7 @@ function renderToday() {
   const beside = !wide && loaded && window.innerWidth >= 1000 ? ranked.filter(r => ['Shift board', 'On call'].includes(r.label)) : []; for (const r of beside) ranked.splice(ranked.indexOf(r), 1);
   const TOP = cz.today.top + ranked.filter(r => cz.today.pinned.includes(r.label)).length, top = ranked.slice(0, TOP), rest = ranked.slice(TOP);
   main.push(...top.map(r => r.el));
-  if (rest.length) main.push(h('details', { class: 'more-today', open: getUi()[UI_MORE] ? '' : null, onToggle: (e) => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...getUi(), [UI_MORE]: e.currentTarget.open })); } catch {} } }, h('summary', {}, h('span', { class: 'title' }, 'More for today'), h('span', { class: 'chips' }, rest.map(r => h('span', { class: 'chip' }, r.label)))), ...rest.map(r => r.el)));
+  if (rest.length) main.push(h('details', { class: 'more-today', open: getUi()[UI_MORE] ? '' : null, onToggle: (e) => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...getUi(), [UI_MORE]: e.currentTarget.open })); } catch {} } }, h('summary', {}, h('span', { class: 'title' }, 'More for today'), h('span', { class: 'chips' }, rest.map(r => h('span', { class: 'chip' }, r.label === 'Briefing' ? 'Also today' : r.label)))), ...rest.map(r => r.el)));
   { const ic = iosCard(loaded); if (ic) (loaded ? side : main).push(ic); }   // after the day's own cards, never above them
   if (!cz.today.hidden.includes('Calendar')) side.push(eventsCard(now));
   { const fv = favCard(now); if (fv) side.push(fv); }
@@ -1742,7 +1743,9 @@ function daySheet(date) {
   if (info.away?.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Elsewhere (${info.away.length})`), h('div', { class: 'tiny dim' }, 'Working, on a posting the rota gives no hours for.'), h('div', { class: 'people' }, ...info.away.map(pill))));
   if (info.fsed.length || info.uv.length || info.lv.length) content.push(onCallCard(info, { nm }));
   if (info.leave.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'On leave'), h('div', { class: 'people' }, ...info.leave.map(pill))));
-  if (info.off.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Off today (${info.off.length})`), h('div', { class: 'people' }, ...info.off.map(pill))));
+  // on an overtime day the rota has you as off, but you are not
+  const offToday = info.field ? info.off.filter(e => e !== info.mine) : info.off;
+  if (offToday.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Off ${k === keyOf(new Date()) ? 'today' : 'that day'} (${offToday.length})`), h('div', { class: 'people' }, ...offToday.map(pill))));
   const evs = rt.events[k] || [];
   const plan = citrusBlocks(date);
   if (evs.length || plan.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, plan.length ? 'Calendar and plan' : 'Calendar'),

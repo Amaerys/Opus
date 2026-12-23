@@ -65,6 +65,7 @@ export function tomorrowTeam(s, now = new Date()) {
   if (mdT.today && mdT.today.shift.type === 'N' && now < mdT.today.window.start && hr >= 9) { date = today; md = mdT; }
   else if (hr >= 16) { const t = addDays(today, 1), m = myDay(s, t); if (m.today) { date = t; md = m; } }
   if (!date) return null;
+  if (md.today.field) return null;   // the overtime sheet's other names are never kept: "Alone at Qeddiyah" was not true, only unknown
   const info = md.info, mine = info.mine, ov = overlapModel(mine, [...info.withMe, ...info.alsoAtSite]);
   const same = new Set(info.withMe.map(e => pkey(e.person)));
   const doctors = (ov?.rows || []).filter(r => r.pct >= 0.25).map(r => ({ person: r.entry.person, sameShift: same.has(pkey(r.entry.person)), pct: r.pct, code: r.entry.code }));

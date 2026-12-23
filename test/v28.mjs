@@ -51,6 +51,9 @@ await t('a schedule without its code table takes the hours from the nearest mont
   assert.equal(RP.borrowLegend(gp, [jan]).rota, gp, 'a complete schedule is left exactly as it is');
   const own = { ...jan, legend: { D1: { code: 'D1', desc: 'Upper Village', hours: hrs(480, 1200), raw: '' } } }; assert.equal(RP.interpretCode('D1', RP.borrowLegend(own, [gp]).rota.legend, 'gp').hours.start, 480, 'its own hours always win');
 });
+await t('the evening before an overtime day claims no team: who else is there is not known, so never "Alone at …"', async () => {
+  const T = await import('../docs/js/team.js'); assert.equal(T.tomorrowTeam(base, at(2026, 12, 22, 22)), null); assert.ok(T.tomorrowTeam(base, at(2026, 12, 25, 20)));
+});
 await t('the install manifest takes Excel and PDF from the Share menu, and every shortcut opens without a redirect', () => {
   const m = JSON.parse(fs.readFileSync(new URL('../docs/manifest.webmanifest', import.meta.url), 'utf8')), acc = m.share_target.params.files[0].accept;
   assert.equal(m.share_target.method, 'POST'); for (const x of ['.xlsx', '.pdf', 'application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']) assert.ok(acc.includes(x), x);

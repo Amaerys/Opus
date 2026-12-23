@@ -1761,7 +1761,7 @@ button.chip, button.c-chip { display: inline-flex; justify-content: center; }
 /* the cockpit's three headings share one line */
 .ck-head { min-height: 40px; }
 /* a 27" screen at full size: everything a little bigger, text included */
-@media (min-width: 2200px) { main, .sheet { zoom: 1.15; } }
+@media (min-width: 2200px) { main, .sheet { zoom: 1.15; } .sheet { max-height: 76dvh; } }
 
 /* the 2026 colours reach the places the first pass missed: a colleague's month, the roster grid and "who shares your shift" */
 :root[data-skin="v3"][data-ui="paper"] :is(.pr-day, .rg-c, .rg-sw).t-D { background: var(--kD-bg); color: var(--kD); }
