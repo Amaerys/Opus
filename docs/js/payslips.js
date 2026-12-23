@@ -78,7 +78,8 @@ const PAT = {
   gross: /\bgross\b|\btotal (earnings|allowances|pay)\b|إجمالي الراتب|إجمالي المستحقات/i,
 };
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const amountsIn = (line) => [...westernDigits(line).matchAll(/(?<![\d.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d])/g)].map(m => +(m[1].replace(/,/g, '') + (m[2] ? '.' + m[2] : ''))).filter(n => n >= 1 && n < 1e7);
+// no lookbehind: an iPhone before iOS 16.4 cannot read a file that holds one, and Opus would not open at all
+const amountsIn = (line) => [...westernDigits(line).matchAll(/(?:^|[^\d.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d])/g)].map(m => +(m[1].replace(/,/g, '') + (m[2] ? '.' + m[2] : ''))).filter(n => n >= 1 && n < 1e7);
 /** Text of a payslip → { month?, basic?, housing?, transport?, other?, overtime?, deductions?, net?, found: [fields] }. The last
  *  amount on a matching line is taken (the column of this month); a line naming two things is skipped rather than guessed. */
 export function parsePayslip(text) {

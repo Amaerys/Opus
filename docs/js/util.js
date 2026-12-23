@@ -4,6 +4,20 @@ export const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export const pad2 = (n) => String(n).padStart(2, '0');
+/** Hand a file to its owner. An iPhone gets the share sheet (Save to Files, WhatsApp …): a plain download inside an app on its Home
+ *  Screen opens a preview with no way back until the app is closed (WebKit bug 290847). Call it straight from a tap. → 'saved' | 'shared' | '' */
+export async function saveFile(blob, name) {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && navigator.canShare) {
+    for (const [n, type] of [[name, blob.type], ...(/json/.test(blob.type) ? [[`${name}.txt`, 'text/plain']] : [])]) {   // a backup the phone will not share as .json goes as plain text
+      const file = new File([blob], n, { type }); if (!navigator.canShare({ files: [file] })) continue;
+      try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e?.name === 'AbortError') return ''; break; }
+    }
+  }
+  const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  return 'saved';
+}
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 // ISO key YYYY-MM-DD in local time

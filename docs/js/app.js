@@ -44,12 +44,14 @@ import * as MV from './month-ui.js';
 import * as TV from './team-ui.js';
 import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
-import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
+import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.16.0';
+export const VERSION = '2.17.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
+/** One phone, no Google: Opus is complete like this, so nothing asks for a sign-in or shows a sync state. */
+const solo = () => alone() && !G.wasSignedIn();
 /** The shift kit exists only where there is something in it: a colleague's Opus has no kit screen, card, search hit or link to one. */
 const kitOn = () => family() || Object.keys(S().kit || {}).length > 0;
 /** Overtime (field medicine) is shown to whoever has some, or asked for it in Settings; a colleague starts without it. */
@@ -134,14 +136,14 @@ async function boot() {
     if (document.querySelector('.sheet-bg, .search')) return;   // tab shortcuts never switch the page behind a sheet
     const tabs = CZ.visibleTabs(S());
     if (/^[1-6]$/.test(e.key) && tabs[+e.key - 1]) { show(tabs[+e.key - 1]); e.preventDefault(); }
-    else if (e.key === 'r') { if (!rt.online) toast('Offline — Opus syncs when you are back online'); else refreshAll(true); }
+    else if (e.key === 'r' && !solo()) { if (!rt.online) toast('Offline — Opus syncs when you are back online'); else refreshAll(true); }
     else if (e.key === ',') show('more');
     else if (e.key === 't') { rt.rotaMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); daySheet(startOfDay(new Date())); }
     else if (e.key === '?') { shortcutsSheet(); e.preventDefault(); }
   });
   window.addEventListener('online', () => { rt.online = true; renderSync(); flushOutbox().then(render).catch(() => {}); });
   window.addEventListener('offline', () => { rt.online = false; renderSync(); });
-  const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet, family };
+  const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet, family, solo };
   LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); DU.initDaily(sub); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard }); TV.initTeam({ ...sub, personKeyOf, importButton });
   initRoster({ ...sub, personKeyOf, importButton, cover: swapHelper });
   PU.initPeople({ ...sub, apps: () => ({}), personKeyOf, shiftChip, importButton, inbox: () => inboxItems(), acceptInbox, dismissInbox: (p) => store.update(s => IN.dismiss(s, p.ref)), cardUrl: () => DIR.source() === 'clementine' ? CLEMENTINE_URL : `${CITRUS_URL}#social` });
@@ -160,7 +162,8 @@ async function boot() {
   G.onAuthChange(() => { renderSync(); render(); });
   G.onLateToken(() => { toast('Signed in', 'ok'); refreshAll(true); });   // Google answered after reporting its window closed (phones)
   G.renewOnTap(() => { render(); refreshAll(false); });   // the hourly token renews on your next tap (phones only allow Google's window inside a tap)
-  if (cid && rt.online) {
+  renderSync();
+  if (cid && rt.online && !solo()) {   // on one phone without Google nothing of Google's is loaded; Sign in fetches it
     try { await G.init(cid); } catch (e) { console.warn(e); }
     if (G.isSignedIn()) refreshAll(back?.ok);
     else if (G.wasSignedIn()) { G.auth.needsSignIn = true; render(); }
@@ -309,7 +312,7 @@ function render() {
   const pt = document.getElementById('pageTitle'), d = new Date(); if (pt) pt.textContent = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 function crashCard(e) {
-  return h('div', { class: 'card warn' }, h('div', { class: 'title' }, 'This screen hit a problem'), h('div', { class: 'small' }, `Your data is safe. Try another tab, sync, or download a backup and tell ${family() ? 'Claude' : 'the person who gave you Opus'} what you tapped.`),
+  return h('div', { class: 'card warn' }, h('div', { class: 'title' }, 'This screen hit a problem'), h('div', { class: 'small' }, `Your data is safe. Try another tab${solo() ? '' : ', sync,'} or download a backup and tell ${family() ? 'Claude' : 'the person who gave you Opus'} what you tapped.`),
     h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, String(e?.message || e).slice(0, 160)),
     h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('button', { class: 'btn sm', onClick: () => location.reload() }, 'Reload'), h('button', { class: 'btn sm', onClick: downloadBackup }, '⬇ Backup')));
 }
@@ -330,7 +333,7 @@ function applyTheme() { const u = getUi(), r = document.documentElement; r.datas
 // ---------------- sync ----------------
 function renderSync() {
   const dot = $('#syncDot'), txt = $('#syncText');
-  const signed = G.isSignedIn();
+  const signed = G.isSignedIn(); { const off = solo(); dot.hidden = off; txt.hidden = off; $('#btnRefresh').hidden = off; }
   dot.className = 'sync ' + (rt.syncing ? 'busy' : signed && rt.online ? 'on' : '');
   txt.textContent = !rt.online ? 'offline' : rt.syncing ? 'syncing…' : signed ? (S().google.email || 'Google') : '';
 }
@@ -541,17 +544,18 @@ const when = (t) => t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', mo
 function restoreSheet(json, { source = 'Backup file' } = {}) {
   const chk = checkBackup(json); if (!chk.ok) { toast(`${source}: ${chk.error}`, 'err'); return; }
   const sm = chk.summary, cur = checkBackup(S()).summary, older = sm.savedAt && (S().updatedAt || 0) > sm.savedAt;
+  const empty = solo() && !Object.keys(S().rotas || {}).length && !S().me;   // a new phone: nothing here to keep, one button
   const kv = (rows) => h('div', { class: 'kv' }, ...rows.flatMap(([a, b]) => [h('b', {}, a), h('span', {}, b)]));
   const { close } = sheet([h('h2', {}, 'Restore this backup?'), h('div', { class: 'small muted', style: { marginBottom: '10px' } }, source),
     h('div', { class: 'rs-cols' },
       h('div', { class: 'card rs-in' }, h('div', { class: 'title' }, 'In the backup'), kv([['Saved', when(sm.savedAt)], ['Holds', describeCounts(sm.counts)], ['Rotas', sm.rotas.join(', ') || 'none'], ['Me', sm.me || 'not set']])),
-      h('div', { class: 'card' }, h('div', { class: 'title' }, 'On this device now'), kv([['Saved', when(S().updatedAt)], ['Holds', describeCounts(cur.counts)], ['Me', cur.me || 'not set']]))),
-    older ? h('div', { class: 'small late', style: { margin: '8px 0' } }, 'This backup is older than the data on this device.') : null,
+      empty ? null : h('div', { class: 'card' }, h('div', { class: 'title' }, 'On this device now'), kv([['Saved', when(S().updatedAt)], ['Holds', describeCounts(cur.counts)], ['Me', cur.me || 'not set']]))),
+    older && !empty ? h('div', { class: 'small late', style: { margin: '8px 0' } }, 'This backup is older than the data on this device.') : null,
     chk.dropped.length ? h('div', { class: 'card warn' }, h('div', { class: 'title' }, `Left out: ${chk.dropped.length} damaged part${chk.dropped.length > 1 ? 's' : ''}`), h('div', { class: 'tiny' }, chk.dropped.slice(0, 8).join(' · '), chk.dropped.length > 8 ? ` · +${chk.dropped.length - 8} more` : '')) : null,
-    h('p', { class: 'small muted' }, 'Replace puts the backup in place of everything here, then on your other devices. Merge keeps both: for each item the newest edit wins. Either way Opus keeps a copy of your data as it is now, so you can undo.'),
+    empty ? null : h('p', { class: 'small muted' }, solo() ? 'Replace puts the backup in place of everything here. Merge keeps both: for each item the newest edit wins. Either way you can undo.' : 'Replace puts the backup in place of everything here, then on your other devices. Merge keeps both: for each item the newest edit wins. Either way Opus keeps a copy of your data as it is now, so you can undo.'),
     h('div', { class: 'row wrap' },
-      h('button', { class: 'btn danger grow', onClick: () => { close(); applyRestore(chk.state, { merge: false }); } }, 'Replace everything'),
-      h('button', { class: 'btn primary grow', onClick: () => { close(); applyRestore(chk.state, { merge: true }); } }, 'Merge into mine'),
+      h('button', { class: `btn ${empty ? 'primary' : 'danger'} grow`, onClick: () => { close(); applyRestore(chk.state, { merge: false }); if (empty) { noteBackup({ at: Date.now(), months: gpMonths() }); render(); } } }, empty ? 'Restore' : 'Replace everything'),
+      empty ? null : h('button', { class: 'btn primary grow', onClick: () => { close(); applyRestore(chk.state, { merge: true }); } }, 'Merge into mine'),
       h('button', { class: 'btn ghost', onClick: () => close() }, 'Cancel'))]);
 }
 function applyRestore(next, { merge = false } = {}) {
@@ -724,7 +728,7 @@ function mePicker({ first = false } = {}) {
   };
   q.addEventListener('input', paint); paint();
   sheet(h('div', { class: 'me-pick' }, h('h2', {}, 'Which one is you?'),
-    h('p', { class: 'small muted' }, first ? 'Opus needs to know your row before it can show your shifts. Pick it once; it stays picked on all your devices.' : 'The row Opus treats as yours, in every rota.'),
+    h('p', { class: 'small muted' }, first ? 'Opus needs to know your row before it can show your shifts. Pick it once and it stays picked.' : 'The row Opus treats as yours, in every rota.'),
     q, list,
     h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn ghost grow', onClick: () => topSheet()?.remove() }, first ? 'Later' : 'Close'), s.me && !first ? h('button', { class: 'btn ghost danger', onClick: () => { topSheet()?.remove(); setMe(null); } }, 'Not me: clear') : null)));
 }
@@ -1026,7 +1030,8 @@ function renderToday() {
   const s = S(), now = new Date();
   const main = [], side = [], loaded = Object.keys(s.rotas).length > 0, wide = cockpitWide() && loaded;
   { const ic = !loaded && alone() ? installCard(false) : null; if (ic) main.push(ic); }   // before anything is put in: an iPhone's Home Screen app starts empty
-  if (!loaded) main.push(onboardingCard());
+  // an iPhone keeps the browser's data and the Home Screen app's apart: in the browser the import waits behind a line, so nobody sets up the copy they will not use
+  if (!loaded) main.push(alone() && isIOS() && !isStandalone() ? h('details', { class: 'more-today ios-anyway' }, h('summary', {}, h('span', { class: 'title' }, 'Use Opus in the browser instead')), onboardingCard()) : onboardingCard());
   const md = myDay(s, now), { info, today } = md;
   // on an overtime shift the numbers come first, above everything; before it, the way there sits under your day
   let kitCard = null; try { kitCard = CZ.custom(s).today.hidden.includes('Shift kit') ? null : KU.todayCard(now); } catch (e) { console.warn('kit card', e); }
@@ -1064,6 +1069,7 @@ function renderToday() {
   const TOP = cz.today.top + ranked.filter(r => cz.today.pinned.includes(r.label)).length, top = ranked.slice(0, TOP), rest = ranked.slice(TOP);
   main.push(...top.map(r => r.el));
   if (rest.length) main.push(h('details', { class: 'more-today', open: getUi()[UI_MORE] ? '' : null, onToggle: (e) => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...getUi(), [UI_MORE]: e.currentTarget.open })); } catch {} } }, h('summary', {}, h('span', { class: 'title' }, 'More for today'), h('span', { class: 'chips' }, rest.map(r => h('span', { class: 'chip' }, r.label === 'Briefing' ? 'Also today' : r.label)))), ...rest.map(r => r.el)));
+  { const bk = loaded ? backupCard(now) : null; if (bk) main.push(bk); }
   { const ic = !alone() ? iosCard(loaded) : loaded ? installCard(true) : null; if (ic) (loaded ? side : main).push(ic); }   // after the day's own cards, never above them
   if (!cz.today.hidden.includes('Calendar') && (family() || G.isSignedIn())) side.push(eventsCard(now));   // without Google it could only say "sign in"
   { const fv = favCard(now); if (fv) side.push(fv); }
@@ -1587,12 +1593,13 @@ function onboardingCard() {
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); importFiles([...e.dataTransfer.files]); });
   const step = (n, title, sub, done = false) => h('li', { class: `ob-step ${done ? 'done' : ''}` }, h('span', { class: 'ob-n' }, done ? '✓' : n), h('div', {}, h('b', {}, title), h('div', { class: 'tiny dim' }, sub)));
   return h('div', { class: 'card onboard' },
+    typeof DecompressionStream === 'undefined' ? h('div', { class: 'small late', style: { marginBottom: '8px' } }, isIOS() ? 'This iPhone needs a newer iOS (16.4 or later) before Opus can read Excel files. Update it in the iPhone’s Settings, General, Software Update.' : 'This browser is too old to read Excel files. Update it first.') : null,
     h('div', { class: 'ob-hero' }, h('div', { class: 'ob-mark', 'aria-hidden': 'true' }), h('div', {}, h('h2', {}, 'Welcome to Opus'), h('p', { class: 'small muted' }, 'Your shifts, your team, your month and your career, all from the rota you already get.'))),
-    h('ol', { class: 'ob-steps' }, step(1, 'Import your rota', 'The monthly rota (Excel or PDF), as it comes on WhatsApp. Add the nurses’ and specialists’ sheets too if you have them.'), step(2, 'Pick your row', 'Opus asks which person in the rota is you.'), step(3, 'Sign in with Google (optional)', family() ? 'Settings › Google: rotas dropped in Drive import by themselves, and your work from Citrus comes over.' : 'Settings › Google: your shifts in your calendar, and your data kept safe in your own Drive.', G.isSignedIn())),
-    h('p', { class: 'tiny dim ob-privacy' }, '🔒 Your data stays on this device and, if you sign in, in your own Google Drive. Nobody else, not even the person who made Opus, can see it.'),
+    h('ol', { class: 'ob-steps' }, step(1, 'Import your rota', isIOS() ? 'In WhatsApp open the rota file, tap Share, then Save to Files. Then tap Import here and pick it.' : 'The monthly rota (Excel or PDF), as it comes on WhatsApp. Add the nurses’ and specialists’ sheets too if you have them.'), step(2, 'Pick your row', 'Opus asks which person in the rota is you.'), solo() ? null : step(3, 'Sign in with Google (optional)', family() ? 'Settings › Google: rotas dropped in Drive import by themselves, and your work from Citrus comes over.' : 'Settings › Google: your shifts in your calendar, and your data kept safe in your own Drive.', G.isSignedIn())),
+    h('p', { class: 'tiny dim ob-privacy' }, solo() ? '🔒 Your data stays on this phone. Nobody else, not even the person who gave you Opus, can see it.' : '🔒 Your data stays on this device and, if you sign in, in your own Google Drive. Nobody else, not even the person who made Opus, can see it.'),
     // after "Not now" the work may still be in Citrus: one line to bring it over (T5-15)
     S().migrated?.from === 'skipped' && (rt.signedIn || S().google?.connected) ? h('div', { class: 'small', style: { margin: '6px 0' } }, 'Your rotas may still be in Citrus. ', h('button', { class: 'linkish', onClick: () => migrateNow() }, 'Bring them over')) : null,
-    dz);
+    dz, alone() ? h('div', { class: 'small muted center', style: { marginTop: '10px' } }, 'New phone? ', restoreButton('Restore your backup file', 'linkish')) : null);
 }
 
 function onCallCard(info, { now = null, nm = namerFor(info) } = {}) {
@@ -1918,7 +1925,7 @@ function customiseCard() {
     return h('div', { class: 'cz-row' }, h('span', { class: 'grow' }, label), h('button', { class: 'btn sm ghost', 'aria-label': `Move ${label} up`, disabled: i === 0, onClick: () => set('tabs', { order: CZ.move(c.tabs.order, id, -1) }) }, '↑'), h('button', { class: 'btn sm ghost', 'aria-label': `Move ${label} down`, disabled: i === c.tabs.order.length - 1, onClick: () => set('tabs', { order: CZ.move(c.tabs.order, id, 1) }) }, '↓'),
       id === 'today' ? h('span', { class: 'tiny dim cz-fixed' }, 'always') : chip(!hidden, hidden ? 'Hidden' : 'Shown', () => set('tabs', { hidden: CZ.toggleIn(c.tabs.hidden, id) }))); };
     const ns = S().settings?.nurseStaffing || {}, seat = (k, id) => (ns[k] || {})[id] ?? (N.TYPICAL[k] || {})[id] ?? '';
-  return h('div', { class: 'card cz' }, h('div', { class: 'title' }, 'Customise'), h('div', { class: 'tiny dim' }, 'Synced to all your devices.'),
+  return h('div', { class: 'card cz' }, h('div', { class: 'title' }, 'Customise'), solo() ? null : h('div', { class: 'tiny dim' }, 'Synced to all your devices.'),
     sec('Tabs', 'order, hide, start tab', ...[...c.tabs.order].map(id => tabRow(CZ.TABS.find(t => t[0] === id))), h('div', { class: 'cz-row' }, h('span', { class: 'grow small' }, 'Open on'), h('select', { 'aria-label': 'Open on', onChange: (e) => set('start', e.target.value) }, CZ.TABS.filter(([id]) => !c.tabs.hidden.includes(id)).map(([id, l]) => h('option', { value: id, selected: c.start === id }, l))))),
     sec('Today', 'hide or pin cards, how many stay open', h('div', { class: 'tiny dim' }, 'Tap to hide · ★ to pin to the top'), ...CZ.TODAY_CARDS.filter(l => alone() ? l !== 'Proposals' && (l !== 'Shift kit' || kitOn()) : true).map(l => h('div', { class: 'cz-row' }, h('span', { class: 'grow' }, l), chip(c.today.pinned.includes(l), '★', () => set('today', { pinned: CZ.toggleIn(c.today.pinned, l) }), { 'aria-label': `Pin ${l}` }), chip(!c.today.hidden.includes(l), c.today.hidden.includes(l) ? 'Hidden' : 'Shown', () => set('today', { hidden: CZ.toggleIn(c.today.hidden, l) })))),
       h('div', { class: 'cz-row' }, h('span', { class: 'grow small' }, 'Cards open before "More for today"'), h('input', { type: 'number', min: 1, max: 12, value: c.today.top, 'aria-label': 'Cards open', class: 'cz-num', onChange: (e) => set('today', { top: +e.target.value }) }))),
@@ -2145,20 +2152,20 @@ function diagnosticsCard() {
     ['Taken over from Citrus', s.migrated ? (s.migrated.from === 'skipped' ? 'skipped' : `${new Date(s.migrated.at).toLocaleDateString('en-GB')} · ${MIG.describe(s.migrated.counts || {})}`) : 'not yet'],
     ['Version', VERSION],
     ['Online', rt.online ? 'yes' : 'no'],
-    ['Installed', window.matchMedia('(display-mode: standalone)').matches ? 'yes (home screen)' : 'browser tab'],
+    ['Installed', isStandalone() ? 'yes (home screen)' : 'browser tab'],
   ];
-  const hub = ['Published to the hub', 'Read from the hub', 'Taken over from Citrus'];
+  const hub = ['Published to the hub', 'Read from the hub', 'Taken over from Citrus', ...(solo() ? ['Google', 'Session', 'Last sync', 'Drive requests', 'Last Google error', 'Unsaved to Drive', 'Sync issues', 'Queued calendar writes'] : [])];
   return h('div', { class: 'card' }, h('div', { class: 'title' }, 'Diagnostics'), h('div', { class: 'kv' }, ...rows.filter(([a]) => !alone() || !hub.includes(a)).flatMap(([a, b]) => [h('b', {}, a), h('span', {}, b)])),
-    h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn sm', onClick: () => refreshAll(true) }, 'Sync now'), h('button', { class: 'btn sm', onClick: async () => { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; for (const r of regs) await r.unregister(); const ks = await caches.keys(); for (const k of ks) await caches.delete(k); location.reload(); } }, 'Reinstall app files')));
+    h('div', { class: 'row', style: { marginTop: '10px' } }, solo() ? null : h('button', { class: 'btn sm', onClick: () => refreshAll(true) }, 'Sync now'), h('button', { class: 'btn sm', onClick: async () => { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; for (const r of regs) await r.unregister(); const ks = await caches.keys(); for (const k of ks) await caches.delete(k); location.reload(); } }, 'Reinstall app files')));
 }
 // ---------------- SETTINGS ----------------
 const shiftAlarm = () => { const m = S().settings.alarmShift ?? 0; return m > 0 ? [m] : null; };
 function alarmsCard() {
   const s = S(), sel = (key, opts, def) => { const el = h('select', { 'aria-label': 'Alarm before shifts', onChange: () => store.update(x => ({ ...x, settings: { ...x.settings, [key]: +el.value } })) }, opts.map(([v, l]) => h('option', { value: v }, l))); el.value = String(s.settings[key] ?? def); return el; };
   return h('div', { class: 'card' }, h('div', { class: 'title' }, 'Shifts on your calendar'),
-    h('div', { class: 'small muted' }, 'A web page cannot ring a closed phone, so Opus puts your shifts on a Google calendar of their own ("Opus Shifts") and your Calendar app rings the alarms. Or export them as an .ics file for any calendar app.'),
-    G.isSignedIn() ? toggleRow('Mirror my shifts into "Opus Shifts"', !!s.settings.pushShifts, (on) => { store.update(x => ({ ...x, settings: { ...x.settings, pushShifts: on } })); if (on) refreshAll(true); }) : h('div', { class: 'tiny dim' }, 'Sign in with Google to mirror shifts.'),
-    h('div', { class: 'field' }, h('label', {}, 'Alarm before each shift (mirror and .ics)'), sel('alarmShift', [[0, 'No alarm'], [60, '1 hour'], [90, '90 minutes'], [120, '2 hours'], [180, '3 hours']], 0)),
+    h('div', { class: 'small muted' }, solo() ? 'Opus cannot ring a closed phone, but your phone’s calendar can. Save your shifts as a calendar file and open it with your calendar app.' : 'A web page cannot ring a closed phone, so Opus puts your shifts on a Google calendar of their own ("Opus Shifts") and your Calendar app rings the alarms. Or export them as an .ics file for any calendar app.'),
+    G.isSignedIn() ? toggleRow('Mirror my shifts into "Opus Shifts"', !!s.settings.pushShifts, (on) => { store.update(x => ({ ...x, settings: { ...x.settings, pushShifts: on } })); if (on) refreshAll(true); }) : solo() ? null : h('div', { class: 'tiny dim' }, 'Sign in with Google to mirror shifts.'),
+    h('div', { class: 'field' }, h('label', {}, solo() ? 'Alarm before each shift' : 'Alarm before each shift (mirror and .ics)'), sel('alarmShift', [[0, 'No alarm'], [60, '1 hour'], [90, '90 minutes'], [120, '2 hours'], [180, '3 hours']], 0)),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onClick: () => exportIcs(startOfDay(new Date())) }, '📅 Export the next 2 months (.ics)')),
   );
 }
@@ -2166,25 +2173,25 @@ function alarmsCard() {
 function exportIcs(from) {
   const { text, count } = shiftsIcs(S(), from, 62, { alarmMin: S().settings.alarmShift || 0 });
   if (!count) return toast('No shifts in the loaded rotas from that day');
-  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/calendar' })), download: `opus-shifts-${keyOf(from)}.ics` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-  toast(`${count} shift${count === 1 ? '' : 's'} exported`, 'ok');
+  saveFile(new Blob([text], { type: 'text/calendar' }), `opus-shifts-${keyOf(from)}.ics`).then(how => { if (how) toast(`${count} shift${count === 1 ? '' : 's'} exported`, 'ok'); });
 }
 function renderMore() {
   const s = S();
   // the look of the app comes first: it is what people open Settings for most
   const out = [h('h1', {}, 'Settings'), h('div', { class: 'card' }, uiPicker()), toolsCard(), customiseCard()];
-  if (Object.keys(S().rotas || {}).length) out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Share Opus with a colleague'), h('div', { class: 'tiny dim' }, 'A link that starts Opus on their phone with their own row. Their data stays on their phone and their own Google Drive.'), h('div', { style: { marginTop: '8px' } }, h('button', { class: 'btn', onClick: setupLinkSheet }, 'Make a setup link'))));
+  if (Object.keys(S().rotas || {}).length) out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Share Opus with a colleague'), h('div', { class: 'tiny dim' }, 'A link that starts Opus on their phone with their own row. Their data stays on their phone.'), h('div', { style: { marginTop: '8px' } }, h('button', { class: 'btn', onClick: setupLinkSheet }, 'Make a setup link'))));
   const signed = G.isSignedIn();
   const cid = h('input', { type: 'text', value: s.settings.clientId, placeholder: '1234567890-xxxx.apps.googleusercontent.com', spellcheck: false, 'aria-label': 'OAuth client ID' });
-  out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Google'),
-    h('div', { class: 'small muted' }, alone() ? 'Optional. Signed in, Opus keeps a copy of your data in your own Google Drive, so a lost phone or a second device is no problem. Without it, everything stays on this device only.' : 'Drive keeps Opus in step on all your devices and with your other apps (My Apps › hub › mandarin). Calendar shows your events next to your shifts.'),
+  const googleCard = h('div', { class: 'card' }, h('div', { class: 'title' }, solo() ? 'Use on a second phone' : 'Google'),
+    h('div', { class: 'small muted' }, alone() ? (signed ? 'Opus keeps a copy of your data in your own Google Drive.' : 'You don’t need this: Opus is complete on this phone. To move to a new phone, save a backup here and restore it there. To use two phones at once, Opus can keep them in step through your own Google Drive, once the person who gave you Opus has added your Google address.') : 'Drive keeps Opus in step on all your devices and with your other apps (My Apps › hub › mandarin). Calendar shows your events next to your shifts.'),
     h('div', { class: 'row wrap', style: { marginTop: '8px' } },
-      signed ? h('button', { class: 'btn', onClick: () => { G.signOut(); saveWatch(null); render(); } }, 'Sign out') : h('button', { class: 'btn primary', onClick: async () => { try { if (cid.value.trim() !== s.settings.clientId) { store.update(x => ({ ...x, settings: { ...x.settings, clientId: cid.value.trim() } }), { remote: false }); await G.init(cid.value.trim()); } await G.signIn({ renew: G.wasSignedIn() }).catch(() => G.signIn()); toast('Signed in', 'ok'); refreshAll(true, { full: true }); } catch (e) { toast(e.message, 'err'); } } }, G.wasSignedIn() ? 'Reconnect Google' : 'Sign in with Google'),
+      signed ? h('button', { class: 'btn', onClick: () => { G.signOut(); saveWatch(null); render(); } }, 'Sign out') : h('button', { class: solo() ? 'btn' : 'btn primary', onClick: async () => { try { if (cid.value.trim() !== s.settings.clientId) { store.update(x => ({ ...x, settings: { ...x.settings, clientId: cid.value.trim() } }), { remote: false }); await G.init(cid.value.trim()); } else if (!G.ready()) await G.init(s.settings.clientId); await G.signIn({ renew: G.wasSignedIn() }).catch(() => G.signIn()); toast('Signed in', 'ok'); refreshAll(true, { full: true }); } catch (e) { toast(e.message, 'err'); } } }, G.wasSignedIn() ? 'Reconnect Google' : 'Sign in with Google'),
       signed ? h('button', { class: 'btn', onClick: () => refreshAll(true) }, '↻ Sync now') : null),
     signed ? h('div', { class: 'small muted', style: { marginTop: '8px' } }, `${s.google.email || 'signed in'}${s.google.lastSync ? ` · last sync ${new Date(s.google.lastSync).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}`) : null,
     alone() ? null : h('details', { class: 'adv' }, h('summary', { class: 'small' }, 'Advanced'), h('div', { class: 'field' }, h('label', {}, 'OAuth client ID (the one Google Cloud client all your apps share)'), cid, h('div', { class: 'tiny dim' }, 'Only the client ID, never the secret. This site must be in the client’s "Authorised JavaScript origins".')),
       h('button', { class: 'btn sm', onClick: async () => { store.update(x => ({ ...x, settings: { ...x.settings, clientId: cid.value.trim() } }), { remote: false }); try { await G.init(cid.value.trim()); toast('Saved', 'ok'); } catch (e) { toast(e.message, 'err'); } } }, 'Save ID'),
-      h('div', { class: 'field', style: { marginTop: '10px' } }, h('label', {}, 'Drive folder'), h('input', { value: s.settings.driveFolder, 'aria-label': 'Drive folder', onChange: (e) => { const v = e.target.value.trim() || 'My Apps'; if (/[\/\\]/.test(v) || v.length > 60) { e.target.value = s.settings.driveFolder; return toast('One folder name only (no “/”)', 'err'); } if (v !== 'My Apps' && !confirm(`Your apps share one folder, “My Apps”. Use “${v}” for Opus anyway? Citrus will not see Opus's files there.`)) { e.target.value = s.settings.driveFolder; return; } store.update(x => ({ ...x, settings: { ...x.settings, driveFolder: v } })); } }), h('div', { class: 'tiny dim' }, 'Keep “My Apps”: every app reads the hub there. Rotas go in My Apps/Rotas; Opus keeps its files in My Apps/hub/mandarin/.')))));
+      h('div', { class: 'field', style: { marginTop: '10px' } }, h('label', {}, 'Drive folder'), h('input', { value: s.settings.driveFolder, 'aria-label': 'Drive folder', onChange: (e) => { const v = e.target.value.trim() || 'My Apps'; if (/[\/\\]/.test(v) || v.length > 60) { e.target.value = s.settings.driveFolder; return toast('One folder name only (no “/”)', 'err'); } if (v !== 'My Apps' && !confirm(`Your apps share one folder, “My Apps”. Use “${v}” for Opus anyway? Citrus will not see Opus's files there.`)) { e.target.value = s.settings.driveFolder; return; } store.update(x => ({ ...x, settings: { ...x.settings, driveFolder: v } })); } }), h('div', { class: 'tiny dim' }, 'Keep “My Apps”: every app reads the hub there. Rotas go in My Apps/Rotas; Opus keeps its files in My Apps/hub/mandarin/.'))));
+  if (!solo()) out.push(googleCard);
   if (signed) {
     const cals = rt.calendars;
     out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Calendars to show'),
@@ -2209,14 +2216,43 @@ function renderMore() {
   out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Backup and data'),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn', onClick: downloadBackup }, '⬇ Backup'),
-      (() => { const inp = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onChange: async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch { return toast(`${f.name} is not a backup file (it isn’t JSON)`, 'err'); } if (j?.app !== 'mandarin' && MIG.looksLikeCitrus(j)) { migrationOffered = false; offerMigration(j, f.name); return; } restoreSheet(j, { source: f.name }); } }); return h('span', {}, inp, h('button', { class: 'btn', title: alone() ? 'A backup file you saved from Opus' : 'An Opus backup, or a Citrus backup to bring your work over', onClick: () => inp.click() }, '⬆ Restore or import')); })(),
+      restoreButton('⬆ Restore or import'),
       preRestore() ? h('button', { class: 'btn', title: `Your data as it was before the restore on ${new Date(preRestore().at).toLocaleString('en-GB')}`, onClick: undoRestore }, '↶ Undo restore') : null,
       signed && family() ? h('button', { class: 'btn', onClick: migrateNow }, '🍊 Bring work over from Citrus') : null,
       h('button', { class: 'btn danger', onClick: eraseSheet }, 'Erase this device…')),
-    h('div', { class: 'tiny dim', style: { marginTop: '10px' } }, `A backup holds everything you keep in Opus, also notes${kitOn() ? ', pay and your shift kit' : ' and pay'}: keep the file to yourself. Opus ${VERSION} · Scheduler & Work · your data lives in this browser and your own Google Drive.`)));
+    h('div', { class: 'tiny dim', style: { marginTop: '10px' } }, `A backup holds everything you keep in Opus, also notes${kitOn() ? ', pay and your shift kit' : ' and pay'}: keep the file to yourself. Opus ${VERSION} · Scheduler & Work · your data lives ${solo() ? 'on this phone only' : 'in this browser and your own Google Drive'}.`)));
+  if (solo()) out.push(googleCard);
   return out;
 }
-function downloadBackup() { const blob = new Blob([store.exportJSON()], { type: 'application/json' }); const a = h('a', { href: URL.createObjectURL(blob), download: `opus-backup-${keyOf(new Date())}.json` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+/** Pick a backup file. A phone may have kept it as .txt, so both open. */
+function restoreButton(label, cls = 'btn') {
+  const inp = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', style: { display: 'none' }, onChange: async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let j; try { j = JSON.parse(await f.text()); } catch { return toast(`${f.name} is not a backup file (it isn’t JSON)`, 'err'); }
+    if (j?.app !== 'mandarin' && MIG.looksLikeCitrus(j)) { migrationOffered = false; offerMigration(j, f.name); return; }
+    restoreSheet(j, { source: f.name });
+  } });
+  return h('span', {}, inp, h('button', { class: cls, title: alone() ? 'A backup file you saved from Opus' : 'An Opus backup, or a Citrus backup to bring your work over', onClick: () => inp.click() }, label));
+}
+const BK_KEY = 'mandarin.backup';   // this phone's last backup file: { at, months, later }
+const lastBackup = () => { try { return JSON.parse(localStorage.getItem(BK_KEY) || 'null') || {}; } catch { return {}; } };
+const noteBackup = (patch) => { try { localStorage.setItem(BK_KEY, JSON.stringify({ ...lastBackup(), ...patch })); } catch {} };
+const gpMonths = () => Object.values(S().rotas || {}).filter(r => r.unitKind === 'gp').map(r => `${r.year}-${pad2(r.month)}`).sort();
+async function downloadBackup() {
+  const how = await saveFile(new Blob([store.exportJSON()], { type: 'application/json' }), `opus-backup-${keyOf(new Date())}.json`);
+  if (how) { noteBackup({ at: Date.now(), months: gpMonths(), later: 0 }); if (solo()) { toast('Backup saved. Keep the newest one.', 'ok'); render(); } }
+}
+/** Everything on one phone and no cloud: after a new month's rota (and every five weeks when something of yours changed) offer a backup file. */
+function backupCard(now) {
+  if (!solo() || !S().me || (isIOS() && !isStandalone())) return null;   // an iPhone's browser copy is not the one to keep
+  const s = S(), b = lastBackup(), months = gpMonths(), own = ['swaps', 'field', 'posts', 'shiftLog', 'jobs', 'offers', 'payslips', 'creds', 'cme', 'reviews'].some(k => Object.keys(s[k] || {}).length);
+  if ((b.later || 0) > now.getTime()) return null;
+  const fresh = months.filter(m => !(b.months || []).includes(m)), due = b.at ? fresh.length > 0 || (own && (s.updatedAt || 0) > b.at && now - b.at > 35 * 86400000) : own || months.length > 1;
+  if (!due) return null;
+  return h('div', { class: 'card bk-card' }, h('div', { class: 'title' }, 'Keep a copy'),
+    h('div', { class: 'small' }, 'Opus lives on this phone only. A small backup file brings everything back if the phone is lost or changed.', isIOS() ? ' Choose Save to Files.' : ''),
+    h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('button', { class: 'btn primary sm', onClick: downloadBackup }, 'Save a backup'), h('button', { class: 'btn sm ghost', onClick: () => { noteBackup({ later: Date.now() + 7 * 86400000 }); render(); } }, 'Later')));
+}
 /** Opus's own keys on this origin. */
 const ownKeys = () => { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('mandarin.')) out.push(k); } } catch {} return out; };
 function eraseSheet() {
@@ -2226,7 +2262,7 @@ function eraseSheet() {
     h('p', { class: 'small muted' }, signed ? 'Your Google Drive copy is not touched. If you sign in again here, the next sync brings everything back from Drive.' : 'You are not using Google sync, so nothing else holds a copy: download a backup first if you may want it back.'),
     h('div', { class: 'row wrap sh-foot' },
       h('button', { class: 'btn', onClick: downloadBackup }, '⬇ Backup first'),
-      h('button', { class: 'btn danger grow', onClick: async (e) => { e.currentTarget.disabled = true; clearTimeout(saveTimer); clearTimeout(pubTimer); await store.eraseDevice().catch(() => {}); await KF.clear(); for (const k of ownKeys()) try { localStorage.removeItem(k); } catch {} try { sessionStorage.removeItem('mandarin.fromCitrus'); } catch {} close(); location.reload(); } }, 'Erase this device'),
+      h('button', { class: 'btn danger grow', onClick: async (e) => { e.currentTarget.disabled = true; clearTimeout(saveTimer); clearTimeout(pubTimer); await store.eraseDevice().catch(() => {}); await KF.clear(); for (const k of ownKeys()) try { localStorage.removeItem(k); } catch {} try { sessionStorage.removeItem('mandarin.fromCitrus'); } catch {} close(); setTimeout(() => location.reload(), 350); } }, 'Erase this device'),
       h('button', { class: 'btn ghost', onClick: () => close() }, 'Cancel'))]);
 }
 function toggleRow(label, on, cb) {

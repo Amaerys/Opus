@@ -92,7 +92,7 @@ export function logSheet(key) {
       ctx.update(x => SL.logShift(x, key, { note: v.note ?? '', keepNumbers: true, seen: v.seen, transfers: v.transfers, referrals: v.referrals })); return true; };
   const journal = h('a', { class: 'btn', href: JL.writeUrl(key, cur), target: '_blank', rel: 'noopener', onClick: (e) => { if (!store(true)) { e.preventDefault(); return; } e.currentTarget.href = JL.writeUrl(key, SL.logOf(S(), key) || {}); setTimeout(() => box.close(), 300); } }, 'Write in journal');
   const box = ctx.sheet([h('h2', {}, `Shift log · ${DAY_NAMES[day.getDay()]} ${day.getDate()} ${MONTHS[day.getMonth()]}`),
-    h('div', { class: 'small muted' }, 'Private: kept on your devices and in your own Drive. Colleagues are fine, never a patient’s name, file number or details.'),
+    h('div', { class: 'small muted' }, (ctx.solo?.() ? 'Private: kept on this phone only.' : 'Private: kept on your devices and in your own Drive.') + ' Colleagues are fine, never a patient’s name, file number or details.'),
     h('div', { class: 'field' }, h('label', {}, 'How was it?'), faces(key)),
     h('div', { class: 'grid3' }, ...SL.COUNTS.map(([k, l]) => num(k, l))),
     field('Note', note), err, ctx.family?.() === false ? null : h('div', { class: 'row wrap sl-journal' }, journal, h('span', { class: 'tiny dim grow' }, 'Opens a full page in Citrus with this shift, its people and your note. The note stays here too.')),

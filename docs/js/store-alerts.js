@@ -1,12 +1,10 @@
 // Banners for the two storage problems the user must know about: this device's saved copy was damaged (and what Opus did),
 // and this device can no longer save (storage full). Loaded by store.js only when one of them happens.
-import { h, fmtTime } from './util.js';
+import { h, fmtTime, saveFile } from './util.js';
+const cloud = () => { try { return !!localStorage.getItem('mandarin.google'); } catch { return false; } };   // signed in to Google on this device
 
 const fmtAt = (t) => { const d = new Date(t); return `${d.getDate()}/${d.getMonth() + 1} ${fmtTime(d)}`; };
-const download = (text, name) => {
-  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name });
-  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-};
+const download = (text, name) => saveFile(new Blob([text], { type: 'application/json' }), name);
 const openSettings = () => document.getElementById('btnMore')?.click();
 
 function host() {
@@ -36,11 +34,11 @@ export function showStoreAlerts({ recovery, persistence, corruptCopy, dismissRec
       tone: damaged ? 'err' : 'warn',
       title: damaged ? 'Your saved data on this device was damaged' : `Opus skipped ${rec.fixed} damaged item${rec.fixed === 1 ? '' : 's'}`,
       text: damaged
-        ? `${from} ${rec.kept ? 'The damaged copy is kept on this device. ' : ''}If you use Google sync, your Drive copy merges back in on the next sync; daily backups are in Settings › Drive.`
+        ? `${from} ${rec.kept ? 'The damaged copy is kept on this device. ' : ''}${cloud() ? 'Your Drive copy merges back in on the next sync; daily backups are in Settings › Drive.' : 'If you saved a backup file, restore it in Settings.'}`
         : `Some saved records were unreadable and were left out, so the rest of the app keeps working${rec.kept ? '. The original copy is kept on this device' : ''}.`,
       actions: [
         ...(rec.kept ? [['Download damaged copy', () => { const t = corruptCopy(); if (t) download(t, `mandarin-damaged-${new Date(rec.at).toISOString().slice(0, 10)}.json`); }]] : []),
-        ...(damaged ? [['Drive backups', openSettings, true]] : []),
+        ...(damaged ? [[cloud() ? 'Drive backups' : 'Restore a backup', openSettings, true]] : []),
       ],
       onClose: () => { if (!damaged) dismissRecovery(); },
     });
@@ -50,8 +48,8 @@ export function showStoreAlerts({ recovery, persistence, corruptCopy, dismissRec
     banner('persist', {
       tone: 'err',
       title: `Not saved on this device${persistence.since ? ` since ${fmtAt(persistence.since)}` : ''}`,
-      text: `${persistence.lastError || 'Saving failed'}. Edits stay only until you close Opus. Sync to Google Drive, or download a backup now, then free some space.`,
-      actions: [['Download backup', () => download(exportJSON(), `citrus-maxima-backup-${new Date().toISOString().slice(0, 10)}.json`), true], ['Settings', openSettings]],
+      text: `${persistence.lastError || 'Saving failed'}. Edits stay only until you close Opus. ${cloud() ? 'Sync to Google Drive, or download a backup now' : 'Save a backup now'}, then free some space.`,
+      actions: [['Download backup', () => download(exportJSON(), `opus-backup-${new Date().toISOString().slice(0, 10)}.json`), true], ['Settings', openSettings]],
     });
   } else if (persistence.ok && full) full.remove();
 }

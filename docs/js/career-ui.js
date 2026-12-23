@@ -1,5 +1,5 @@
 // Work → Career: where your contracts live (summary first, tap for the full terms), key dates, and a scorecard for weighing the next job.
-import { h, toast, fromKey, keyOf, pad2, MONTHS } from './util.js';
+import { h, toast, fromKey, keyOf, pad2, MONTHS, saveFile } from './util.js';
 import * as C from './career.js';
 import * as CP from './career-plus-ui.js';
 import { lessons as offerLessons } from './cv.js';
@@ -42,7 +42,7 @@ function actions(withExport) { return h('div', { class: 'cr-actions' }, h('butto
 
 function myJobs(s, jobs) {
   const cur = C.currentJob(s);
-  if (!jobs.length) return [h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '📄'), 'No contracts yet'), h('div', { class: 'small muted' }, ctx.family?.() === false ? 'Add your job by hand: employer, dates, pay and leave. It stays on this device and in your own Google Drive, and nobody else sees it.' : 'Load the career file from your computer, or add a job by hand. It stays in your own state and Drive.'), actions(false))];
+  if (!jobs.length) return [h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '📄'), 'No contracts yet'), h('div', { class: 'small muted' }, ctx.family?.() === false ? 'Add your job by hand: employer, dates, pay and leave. It stays ' + (ctx.solo?.() ? 'on this phone' : 'on this device and in your own Google Drive') + ', and nobody else sees it.' : 'Load the career file from your computer, or add a job by hand. It stays in your own state and Drive.'), actions(false))];
   const past = jobs.filter(j => j !== cur && !j.postingOf), left = [], right = [];
   if (cur) left.push(summaryCard(s, cur));
   const line = timeline(jobs.filter(j => !j.postingOf), cur); if (line) (cur ? right : left).push(line);
@@ -208,7 +208,7 @@ function importBtn() {
   } });
   return [f, h('button', { class: 'btn', onClick: () => f.click() }, '⬆ Load career file')];
 }
-function exportFile() { const blob = new Blob([JSON.stringify(C.exportData(S()), null, 1)], { type: 'application/json' }); const a = h('a', { href: URL.createObjectURL(blob), download: `career-${keyOf(new Date())}.json` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+function exportFile() { const blob = new Blob([JSON.stringify(C.exportData(S()), null, 1)], { type: 'application/json' }); saveFile(blob, `career-${keyOf(new Date())}.json`); }
 
 /** Today: only when a contract date is close. */
 export function todayCard() {

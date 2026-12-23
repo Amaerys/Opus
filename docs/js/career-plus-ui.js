@@ -1,5 +1,5 @@
 // Career › Pay, Licences and CV. Logic in payslips.js, creds.js and cv.js.
-import { h, toast, keyOf, fromKey, MONTHS } from './util.js';
+import { h, toast, keyOf, fromKey, MONTHS, saveFile } from './util.js';
 import * as P from './payslips.js';
 import * as K from './creds.js';
 import * as CV from './cv.js';
@@ -42,7 +42,7 @@ function slipSheet(month = '') {
   const inp = (k) => { errs[k] = errBox(); return field(P.LABELS[k], h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'data-f': k, value: v[k] ?? '', placeholder: '0', onInput: (e) => { v[k] = e.target.value; } }), errs[k]); };
   errs.month = errBox();
   const paid = h('input', { type: 'date', value: cur.paidOn || '', onInput: (e) => { v.paidOn = e.target.value; } }), note = h('input', { value: cur.note || '', maxlength: 200, placeholder: 'Optional', onInput: (e) => { v.note = e.target.value; } });
-  const box = ctx.sheet([h('h2', {}, month ? `Payslip · ${ymLabel(month)}` : 'Add a payslip'), h('div', { class: 'small muted' }, 'Stays in your own Drive; never sent to the hub.'),
+  const box = ctx.sheet([h('h2', {}, month ? `Payslip · ${ymLabel(month)}` : 'Add a payslip'), h('div', { class: 'small muted' }, ctx.solo?.() ? 'Stays on this phone.' : 'Stays in your own Drive; never sent to the hub.'),
     h('div', { class: 'row', style: { gap: '8px', margin: '6px 0' } }, h('label', { class: 'btn sm' }, '📄 Read from a PDF', h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true, onChange: async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
       try {
@@ -126,7 +126,7 @@ function cvSheet() {
 function cvBlob() { return new Blob([CV.cvHtml(S())], { type: 'text/html' }); }
 // window.open(…, 'noopener') always returns null, so the old fallback downloaded the CV on every tap (T4-08): a link opens it instead
 function openCv() { const url = URL.createObjectURL(cvBlob()), a = h('a', { href: url, target: '_blank', rel: 'noopener' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
-function downloadCv() { const a = h('a', { href: URL.createObjectURL(cvBlob()), download: `CV-${(S().cv?.name || 'mandarin').replace(/[^\w]+/g, '-')}.html` }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+function downloadCv() { return saveFile(cvBlob(), `CV-${(S().cv?.name || 'mandarin').replace(/[^\w]+/g, '-')}.html`); }
 
 // ───────── Today: a licence close to expiry
 export function credsTodayCard(now = new Date()) {
