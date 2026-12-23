@@ -53,7 +53,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.27.1';
+export const VERSION = '2.28.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -1109,6 +1109,9 @@ async function publish() {
   // colleagues' overtime for the people app, in a file of its own. Nobody who never read an overtime sheet gets one; when the last
   // month of it is removed the file is written empty once, so nothing old stays in it.
   { const ot = HUB.buildTeamOvertime(S(), now, shifts), wrote = localStorage.getItem('mandarin.otfile'); if (ot.months.length || wrote) { await G.writeOwnFile(root, 'overtime.json', ot, { omit: ['updatedAt'] }); try { if (ot.months.length) localStorage.setItem('mandarin.otfile', '1'); else localStorage.removeItem('mandarin.otfile'); } catch {} } }
+  // the shifts you and a colleague took for each other, for the people app: who, which way round and the day, nothing else. Written
+  // once there is one; when the last one is removed the file is written empty once, so nothing old stays in it.
+  { const sw = HUB.buildSwaps(S(), now), wrote = localStorage.getItem('mandarin.swfile'); if (sw.items.length || wrote) { await G.writeOwnFile(root, 'swaps.json', sw, { omit: ['updatedAt'] }); try { if (sw.items.length) localStorage.setItem('mandarin.swfile', '1'); else localStorage.removeItem('mandarin.swfile'); } catch {} } }
   // your shift notes for the journal in Citrus, in a file of their own; once written it stays in step, also when the last note goes
   const feed = JL.buildFeed(S(), now), wrote = localStorage.getItem('mandarin.feed'); if (feed.entries.length || wrote) { await G.writeOwnFile(root, JL.FEED_FILE, feed, { omit: ['updatedAt'] }); if (!wrote) try { localStorage.setItem('mandarin.feed', '1'); } catch {} }
   rt.publishedAt = Date.now();
