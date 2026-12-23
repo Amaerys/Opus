@@ -175,11 +175,26 @@ export function missingDay(list, from, to) {
   for (let d = atMin(from, 0); d < to; d = addDays(d, 1)) if (!rowOn(list, keyOf(d))) return keyOf(d);
   return '';
 }
+// ── Who the bar on Today calls (2.24). A list is found by what it is, read from its own short name, title and match words, and never
+// by where it sits in the kit: a kit whose first list is the children's must not show a children's doctor as the adult on-call.
+const KIDS = /\bpa?ediatrics?\b|\bpa?eds?\b|\bpem\b|\bpicu\b|\bchild(ren)?\b|\bkids?\b/i, GROWN = /\b(em|er|ed)\b|\bemergency\b|\badults?\b/i;
+/** 'peds' · 'em' · '' (neither: a list the bar does not call from). */
+export function listKind(l) { const t = [l?.short, l?.title, ...(l?.match || [])].join(' '); return KIDS.test(t) ? 'peds' : GROWN.test(t) ? 'em' : ''; }
+/** The adult emergency list and the children's one, each null when the kit holds none. Of two adult lists the one named plainly "EM" wins. */
+export function barLists(state) {
+  const lists = all(state, 'oncall'), rank = (l) => (/^(em|er|ed)$/i.test(l.short.trim()) ? 0 : /^(em|er|ed)\b/i.test(l.short) ? 1 : 2);
+  return { em: lists.filter(l => listKind(l) === 'em').sort((a, b) => rank(a) - rank(b))[0] || null, peds: lists.find(l => listKind(l) === 'peds') || null };
+}
+/** The park clinics are covered by FSED on call, not by the overtime on-call lists (owner, 23/12/2026): true for a shift, overtime or
+ *  rota, whose place says Six Flags or Aqua Arabia. There the bar and the kit show no overtime name at all. */
+const PARKS = /\bsix\s*flags\b|\baqua(\s*arabia)?\b/i;
+export function fsedCovers(shift, zone = null) { return PARKS.test([shift?.place, shift?.clinic, shift?.site, shift?.label, zone?.name].filter(Boolean).join(' ')); }
 /** Coming overtime shifts (today's included, until it ends) that a list does not cover: [{ list, key (the shift's day), missing, days (until it) }] */
 export function gaps(state, now = new Date(), ahead = 21) {
   const out = [], lists = all(state, 'oncall'); if (!lists.length) return out;
   for (let i = -1; i <= ahead; i++) {
     const d = addDays(atMin(now, 0), i), f = FM.fieldOn(state, d); if (!f?.window || f.window.end <= now) continue;
+    if (fsedCovers(f.shift, zoneOf(state, f.code))) continue;   // FSED covers that shift: no overtime list is missing for it
     for (const list of lists) { const missing = missingDay(list, f.window.start > now ? f.window.start : now, f.window.end); if (missing) out.push({ list, key: keyOf(d), missing, days: Math.max(0, i) }); }
   }
   return out;

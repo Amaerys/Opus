@@ -145,6 +145,8 @@ section.view { display: none; } section.view.active { display: block; }
 .toggle { width: 44px; height: 26px; border-radius: 13px; background: var(--line2); position: relative; transition: background .15s; flex-shrink: 0; }
 .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
 .toggle.on { background: var(--orange); } .toggle.on::after { left: 21px; }
+/* 2.24: a switch is 26 px high to look at and 46 px high to press */
+.toggle::before { content: ""; position: absolute; inset: -10px -6px; }
 
 /* bottom nav (phone) */
 nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; height: calc(var(--nav-h) + var(--sab)); padding-bottom: var(--sab); background: color-mix(in srgb, var(--bg2) 90%, transparent); backdrop-filter: blur(16px); border-top: 1px solid var(--line); display: flex; z-index: 30; }
@@ -1782,6 +1784,8 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root[data-skin="v3"][data-ui="paper"] .sheet .card.hero { margin-top: 8px; }
 :root[data-skin="v3"][data-ui="paper"] .week .wd .wh { color: inherit; opacity: .85; }
 .ds-head h2 { font-size: 19px; white-space: nowrap; flex: 0 1 auto; }
+/* 2.24: at 360 px a long date ("Wednesday 23/12/2026") ran under "today" / "in 4 days": the word drops to its own line when both do not fit */
+.ds-head { flex-wrap: wrap; row-gap: 0; column-gap: 8px; } .ds-head > .small { white-space: nowrap; flex: none; }
 .seg.view-mode { margin-bottom: 10px; }
 .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .chip.fm { background: color-mix(in srgb, var(--cyan) 18%, transparent); color: var(--cyan); }
@@ -2051,6 +2055,14 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .kit-strip .btn.kit-oc { flex: 1 1 0; min-width: 0; justify-content: flex-start; background: var(--kt-bg); border-color: transparent; color: var(--text); text-decoration: none; }
 .kit-oc-w { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.2; } .kit-oc-w small { font-size: 11.5px; font-weight: 600; color: var(--muted); } .kit-oc-w b { font-size: 13.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; white-space: normal; }
 .kit-oc.none .kit-oc-w b { font-weight: 600; color: var(--muted); }
+/* 2.24: two on-call buttons side by side (EM and Peds) in the same row, never taller than one button: a short tag, then the name on two lines at most */
+.kit-strip .btn.kit-oc.two { padding: 3px 8px; min-height: 48px; max-height: 48px; overflow: hidden; }
+.kit-oc-2 { display: flex; flex-direction: column; justify-content: center; text-align: left; min-width: 0; width: 100%; }
+.kit-oc-2 small { font-size: 10.5px; line-height: 1.15; font-weight: 700; letter-spacing: .02em; color: var(--kt); white-space: nowrap; } .kit-oc-2 small .ic { vertical-align: -1.5px; margin-right: 3px; }
+.kit-oc-2 b { font-size: 12px; line-height: 1.15; font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: normal; }
+.kit-oc.none .kit-oc-2 b { font-weight: 600; color: var(--muted); } .kit-oc.none .kit-oc-2 small { color: var(--muted); }
+.kit-strip .btn.kit-map-i { padding: 8px 12px; font-size: 0; gap: 0; } .kit-strip .btn.kit-map-i .kit-ic { margin: 0; }
+.kit-fsed-who { width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; } .kit-note { border-left: 3px solid var(--kt); }
 /* line icons on buttons (icons.js): the tab bar's stroke */
 .ic { flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
 .btn.sm .ic, .chip .ic { width: 15px; height: 15px; }
@@ -2120,7 +2132,7 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .rg-say.on { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(var(--nav-h, 64px) + var(--sab, 0px) + 10px); z-index: 30; margin: 0; box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
 @media (min-width: 900px) { .rg-say.on { top: auto; left: 50%; right: auto; bottom: 18px; width: min(560px, calc(100vw - 48px)); transform: translateX(-50%); } }
 .rg-tools .hint { margin: 0 0 0 2px; align-self: center; }
-.rg-keyfold { margin: 6px 2px 10px; } .rg-keyfold > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.rg-keyfold { margin: 6px 2px 10px; } .rg-keyfold > summary { padding-right: 8px; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .rg-keyfold > summary::-webkit-details-marker { display: none; } .rg-keyword { font-weight: 700; color: var(--text); } .rg-keyfold[open] > summary .set-chev { transform: rotate(90deg); } .rg-keyfold .set-chev { font-size: 18px; }
 /* the sticky date row and the "Doctors on" row are solid: today's tint used to let the cells under it show through */
 .rg-h.today, .rg-f.today { background: linear-gradient(rgba(255, 140, 0, .3), rgba(255, 140, 0, .3)), var(--bg, #fff); }
@@ -2130,9 +2142,10 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .fold-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: -6px; }
 .fold-btn i { display: none; }
 .card.can-fold::after { transition: width .12s, height .12s; } .card.can-fold:has(> .fold-btn:hover)::after, .card.folded::after { width: 22px; height: 22px; }
-.card.folded > :not(.fold-keep):not(.fold-btn):not(.fold-must) { display: none !important; }
-.card.folded { padding-bottom: 12px; } .card.folded > .fold-keep { margin-bottom: 0; }
-.fold-must { margin-top: 8px; display: grid; gap: 4px; } .fold-must > div { font-size: 12.5px; font-weight: 600; padding: 6px 10px; border-radius: 10px; background: rgba(251, 140, 0, .16); color: var(--text); }
+.card.folded > :not(.fold-path):not(.fold-title):not(.fold-btn):not(.fold-must), .card.folded .fold-path > :not(.fold-path):not(.fold-title) { display: none !important; }
+.card.folded { padding-top: 12px; padding-bottom: 12px; min-height: 0; } .card.folded .fold-title, .card.folded .fold-path { margin: 0; min-height: 0; padding-top: 0; padding-bottom: 0; }
+.card.folded .fold-title { padding-right: 26px; }
+.fold-must { margin-top: 8px; display: grid; gap: 4px; } .fold-must > div { font-size: 12.5px; font-weight: 600; padding: 6px 10px; border-radius: 10px; background: rgba(251, 140, 0, .16); color: var(--text); } .fold-must > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .fold-must { grid-template-columns: minmax(0, 1fr); }
 /* Silver's 2026 look draws no folded corner: the same button is a small chevron there */
 :root[data-skin="v3"][data-ui="paper"] .fold-btn { top: 0; right: 0; width: 34px; height: 34px; }
 :root[data-skin="v3"][data-ui="paper"] .fold-btn i { display: block; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-left: 2px solid var(--dim); border-top: 2px solid var(--dim); transform: rotate(45deg); opacity: .55; transition: transform .15s; }

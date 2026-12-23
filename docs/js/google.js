@@ -68,7 +68,8 @@ function loadGis() {
   gisLoading = new Promise((res, rej) => {
     const s = document.createElement('script');
     s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-    s.onload = () => res(); s.onerror = () => { gisLoading = null; rej(new GoogleError('Google sign-in did not load. Are you online?', { retryable: true, network: true })); };
+    // a blocker or a hotel's sign-in page can answer with something that is not Google's script: say so, do not crash on window.google later (2.24)
+    s.onload = () => { if (window.google?.accounts?.oauth2) res(); else { gisLoading = null; s.remove(); rej(new GoogleError('Google sign-in did not load. Are you online?', { retryable: true, network: true })); } }; s.onerror = () => { gisLoading = null; rej(new GoogleError('Google sign-in did not load. Are you online?', { retryable: true, network: true })); };
     document.head.append(s);
   });
   return gisLoading;

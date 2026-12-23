@@ -56,7 +56,8 @@ const contrastOf = (p, sel) => p.evaluate((q) => {
     return { hero, kit, heroCls: cards[hero]?.className || '', n: row ? row.children.length : 0, words: row ? [...row.children].map(c => c.textContent.trim()) : [], tel: row?.querySelector('a.kit-oc')?.getAttribute('href') || '', open: !!document.querySelector('.kit-card .row .btn'), h: row ? row.getBoundingClientRect().height : 0, tiles: document.querySelectorAll('.kit-tile').length }; });
   check(r.hero >= 0 && r.kit > r.hero, `on an overtime day the day card comes first, the kit under it (${r.hero}, ${r.kit})`);
   check(/pl-ot/.test(r.heroCls), 'the overtime card takes the overtime colour');
-  check(r.n === 3 && /Transfer/.test(r.words[0]) && /EM on call/.test(r.words[1]) && /Map/.test(r.words[2]) && r.open, `the kit is one row: ${r.words.join(' | ')}, with Open`);
+  check(r.n === 4 && /Transfer/.test(r.words[0]) && /^EM/.test(r.words[1]) && /^Peds/.test(r.words[2]) && r.open,   // 2.24: EM and Peds side by side, the map as its pin
+    `the kit is one row: ${r.words.join(' | ')}, with Open`);
   check(/^tel:/.test(r.tel) && r.tiles === 0 && r.h <= 72, `the on-call button calls, and the row is ${Math.round(r.h)} px high`);
   await p.click('.kit-card .row .btn'); await sleep(400);
   const inside = await p.evaluate(() => document.querySelector('#view-kit')?.innerText || '');

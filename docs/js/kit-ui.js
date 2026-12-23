@@ -7,10 +7,11 @@ import * as KF from './kit-files.js';
 import * as G from './google.js';
 import { pdfItems, pdfDoc } from './pdftext.js';
 import { revert } from './store.js';
+import { dayInfo, shiftWindow } from './model.js';
 import { h, toast, keyOf, fromKey, addDays, fmtDate, fmtDateShort, fmtTime, fmtDur, uid } from './util.js';
 
-let S, update, sheet, render, go, family;
-export function initKit(x) { ({ S, update, sheet, render, go, family } = x); KF.load().then(() => { if (KF.have.size) render(); }); }
+let S, update, sheet, render, go, family, personSheet;
+export function initKit(x) { ({ S, update, sheet, render, go, family, personSheet } = x); KF.load().then(() => { if (KF.have.size) render(); }); }
 const ui = { tab: 'now', zone: '', at: 'now', ans: {}, level: '', called: null, open: new Set(), busy: '', failed: new Map() };
 const TABS = [['now', 'Now'], ['transfer', 'Transfer'], ['incident', 'Incident'], ['zone', 'Zone'], ['files', 'Files']];
 /** Open the kit on a part ('transfer', 'zone', …). */
@@ -57,17 +58,45 @@ export function todayCard(now = new Date()) {
   const card = h('div', { class: 'card kit-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `Shift kit · ${zoneOf(sh.entry.shift).name || sh.entry.code}`), h('button', { class: 'btn sm', onClick: () => openPart('now') }, 'Open')));
   if (!on) card.append(h('div', { class: 'small muted' }, `${keyOf(now) === sh.key ? 'Today' : 'Tomorrow'} ${fmtTime(sh.entry.window.start)}–${fmtTime(sh.entry.window.end)}`), ...parkingLines(z), ...lines(K.busLines(z, sh.entry.shift.hours)), clockLine(z), z?.pins.length ? h('div', { class: 'row wrap kit-pins' }, ...pinBtns(z, sh.entry)) : h('div', { class: 'small muted' }, 'No map pin saved for this zone yet.'), quick);
   else {
-    // on the shift (2.21): one compact row under your day. Transfer, the emergency doctor on call and the map; the children's on-call,
-    // the lead, the incident steps and the rest are one tap away under Open. Every name and number is the owner's own data.
-    const lists = K.all(s, 'oncall'), l = lists.find(x => /^(em|er|ed)\b/i.test(x.short || '')) || lists[0], row = [h('button', { class: 'btn', onClick: () => openPart('transfer') }, 'Transfer')];
-    if (l) { const o = K.onCall(l, now), one = o.first.length === 1 ? o.first[0].who : null, d = one ? K.dial(one.t || one.phone) : null, role = `${l.short} on call`;
-      row.push(d ? h('a', { class: 'btn kit-oc', href: d.tel, 'aria-label': `Call ${one.n || one.name}, ${role}` }, ico('phone'), h('span', { class: 'kit-oc-w' }, h('small', {}, role), h('b', {}, one.n || one.name)))
-        : h('button', { class: `btn kit-oc ${o.first.length ? '' : 'none'}`, onClick: () => openPart('now') }, ico('phone'), h('span', { class: 'kit-oc-w' }, h('small', {}, role), h('b', {}, o.first.length ? o.first.map(f => f.who.n).join(' or ') : 'No list for today')))); }
-    row.push(...pinBtns(z, sh.entry).slice(0, 1));
+    // on the shift (2.21, 2.24): one row under your day, never taller than one button. Transfer, then who to call, then the map. On
+    // overtime that is the adult emergency on-call and the children's one side by side (families come to the overtime sites; the
+    // villages and offices on the rota are workers), each found by what the list is. At a park clinic FSED covers, so no overtime
+    // name shows there. Every name and number is the owner's own data.
+    const row = [h('button', { class: 'btn', onClick: () => openPart('transfer') }, 'Transfer')];
+    if (K.fsedCovers(sh.entry.shift, z)) row.push(fsedBtn(s, now));
+    else { const { em, peds } = K.barLists(s); if (em || peds) row.push(ocBtn(em, 'EM', now), ocBtn(peds, 'Peds', now)); }
+    row.push(...pinBtns(z, sh.entry).slice(0, 1).map(a => { if (row.length > 2) { a.classList.add('kit-map-i'); a.setAttribute('aria-label', 'Map'); } return a; }));
     card.classList.add('kit-row-card'); card.append(h('div', { class: 'kit-strip' }, ...row));
   }
   return card;
 }
+const bare = (n) => String(n || '').replace(/^(dr|prof)\.?\s+/i, '');
+/** One on-call call button of the bar: a short tag ("EM", "Peds") and the name, two lines at most. The name is only ever the one the
+ *  list gives for this minute; a list that is missing, ended or has no name for now says so, and the tap opens the kit instead. */
+function ocBtn(l, tag, now) {
+  const o = l ? K.onCall(l, now) : null, one = o && o.first.length === 1 ? o.first[0].who : null, d = one ? K.dial(one.t || one.phone) : null, what = l ? `${l.short} on call` : `${tag} on call`;
+  const lab = (text, cls = '') => h('span', { class: `kit-oc-2 ${cls}` }, h('small', {}, ico('phone', 11), tag), h('b', {}, text));
+  if (d) return h('a', { class: 'btn kit-oc two', href: d.tel, 'aria-label': `Call ${one.n || one.name}, ${what}` }, lab(bare(one.n || one.name)));
+  const say = !l ? 'no list' : o.first.length ? o.first.map(f => bare(f.who.n)).join(' or ') : o.state === 'ended' ? 'list ended' : o.state === 'notyet' ? 'list not started' : 'no name now';
+  return h('button', { class: `btn kit-oc two ${o?.first.length ? '' : 'none'}`, 'aria-label': `${what}: ${o?.first.length ? `${say}, open the kit to call` : !l ? 'no list in your kit' : o.state === 'ended' ? 'the list has ended, no name to call' : 'no name for now'}`, onClick: () => openPart('now') }, lab(say));
+}
+/** Who the imported FSED rota has in at this minute (last night's tail included): the people Opus already calls "FSED on call". */
+function fsedNow(s, now) { const out = []; for (const dt of [addDays(now, -1), now]) for (const e of dayInfo(s, dt).fsed || []) { const w = shiftWindow(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()), e.shift); if (w && w.start <= now && now < w.end && !out.some(x => x.person.name === e.person.name)) out.push(e); } return out; }
+const hasFsedRota = (s, now) => Object.values(s.rotas || {}).some(r => r.unitKind === 'fsed' && r.year === now.getFullYear() && r.month === now.getMonth() + 1);
+/** At a park clinic: FSED on call, from the FSED rota in Opus. No rota for the month, or nobody in now: no name rather than a wrong one. */
+function fsedBtn(s, now) {
+  const on = fsedNow(s, now), say = on.length ? on.map(e => bare(e.person.name)).join(', ') : hasFsedRota(s, now) ? 'no name now' : 'rota not in Opus';
+  return h('button', { class: `btn kit-oc two ${on.length ? '' : 'none'}`, 'aria-label': `FSED on call: ${say}`, onClick: () => (on.length === 1 && personSheet ? personSheet(on[0].person) : openPart('now')) }, h('span', { class: 'kit-oc-2' }, h('small', {}, 'FSED on call'), h('b', {}, say)));
+}
+/** The same on the kit screen, with the reason. */
+function fsedCard(s, now, lead) {
+  const on = fsedNow(s, now);
+  return h('div', { class: 'card kit-fsed' }, h('div', { class: 'title' }, 'FSED on call'), h('div', { class: 'small kit-line' }, lead),
+    ...on.map(e => h('button', { class: 'kit-row strong kit-fsed-who', onClick: () => personSheet?.(e.person) }, h('div', { class: 'grow kit-who' }, h('div', { class: 'kit-role' }, e.shift.label || 'FSED'), h('div', { class: 'kit-name' }, e.person.name)), h('span', { class: 'tiny dim' }, 'Open'))),
+    on.length ? null : h('div', { class: 'kit-none' }, h('b', {}, hasFsedRota(s, now) ? 'The FSED rota in Opus has nobody in at this hour.' : 'Opus has no FSED rota for this month, so it shows no name.'), h('div', { class: 'small' }, hasFsedRota(s, now) ? 'Call FSED itself.' : 'Import it under Team, or call FSED itself.')));
+}
+/** Your own rota shift at this minute, if one is running: { shift, date } or null. */
+function rotaNow(s, now) { for (const dt of [now, addDays(now, -1)]) { const d0 = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()), m = dayInfo(s, d0).mine, w = m && m.shift?.kind === 'work' ? shiftWindow(d0, m.shift) : null; if (w && w.start <= now && now < w.end) return { shift: m.shift, date: d0 }; } return null; }
 /** For "Needs you" on Today: the nearest overtime shift, at most 3 days off, that an on-call list does not cover. */
 export function listNeed(now = new Date()) { const g = K.gaps(S(), now, 3)[0]; return g ? { text: `No ${g.list.short} on-call list for ${day(g.key)}`, sub: `The one you have ends ${g.list.rows.length ? day(g.list.rows[g.list.rows.length - 1].to) : 'nowhere'}`, run: () => listSheet(g.list.id) } : null; }
 
@@ -97,7 +126,15 @@ function partNow(s, now, sh, z) {
   if (soon) out.push(h('div', { class: 'kit-seg', role: 'group', 'aria-label': 'Who is on call' }, [['now', 'Right now'], ['shift', `${day(sh.key)} at ${fmtTime(sh.entry.window.start)}`]].map(([k, l]) => h('button', { class: ui.at === k ? 'active' : '', 'aria-pressed': String(ui.at === k), onClick: () => { ui.at = k; render(); } }, l))));
   const by = (g) => K.all(s, 'contact').filter(c => inGroup(c, g)), rows = (l) => l.map(c => row(c, { id: c.id, role: c.role, sub: c.note, edit: () => contactSheet(c.id) }));
   if (by('line').length) out.push(h('div', { class: 'card' }, ...rows(by('line')), by('line2').length ? fold('line2', 'If the doctor on this line runs into difficulties', ...rows(by('line2'))) : null));
-  for (const l of K.all(s, 'oncall')) out.push(listCard(s, l, at, sh));
+  // whose lists these are (2.24): the overtime on-call lists are for overtime shifts. At a park clinic FSED on call covers, so they
+  // fold away under a line that says so; on a rota shift with no overtime running they stay, under a line that says what they are.
+  const cards = K.all(s, 'oncall').map(l => listCard(s, l, at, sh)), rota = on ? null : rotaNow(s, now), park = sh && (on || soon) && K.fsedCovers(sh.entry.shift, z);
+  if (park) out.push(fsedCard(s, at, 'Six Flags and Aqua Arabia are covered by FSED on call, not by the overtime on-call lists.'), cards.length ? fold('otlists', 'Overtime on-call lists: not for this site', ...cards) : null);
+  else {
+    if (rota && K.fsedCovers(rota.shift)) out.push(fsedCard(s, now, 'You are on a rota shift at a park clinic now. FSED on call covers it; the lists below are for overtime shifts only.'));
+    else if (rota && cards.length) out.push(h('div', { class: 'card kit-note small' }, h('b', {}, 'You are on a rota shift now, not overtime. '), 'The on-call lists below are for overtime shifts only. Who covers your rota shift is on Today, under On call.'));
+    out.push(...cards);
+  }
   if (by('lead').length) out.push(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Trouble at the clinic'), h('button', { class: 'btn sm', onClick: () => setTab('incident') }, 'Incident guide')), ...rows(by('lead')), z?.security ? row(z.security, { role: 'Security here' }) : null));
   const own = K.all(s, 'contact').filter(c => !['line', 'line2', 'lead'].some(g => inGroup(c, g)));
   out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Your own numbers'), ...rows(own), h('button', { class: 'btn', onClick: () => contactSheet('') }, '＋ Add a number')));

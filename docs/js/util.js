@@ -49,6 +49,9 @@ export function h(tag, attrs = {}, ...children) {
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === 'html') el.innerHTML = v;
     else if (k === 'dataset') Object.assign(el.dataset, v);
+    // a text box takes its text as a property: as an attribute it stays empty, so saved text opened as an empty box and the
+    // first letter typed replaced it (2.24)
+    else if (k === 'value' && /^textarea$/i.test(tag)) el.value = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const c of children.flat(Infinity)) {
