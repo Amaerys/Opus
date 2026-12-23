@@ -12,8 +12,9 @@ import * as T from './team.js';
 import * as N from './nurses.js';
 import * as PL from './people-logic.js';
 import * as NB from './nurse-board.js';
+import { renderRoster, openLook } from './roster-ui.js';
 
-let mode = 'confirm', heardFrom = null, dirMode = 'list', rMonth = null, rUnit = '', rQuery = '', rZoom = false, pMonth = {};
+let mode = 'confirm', heardFrom = null, dirMode = (() => { try { return localStorage.getItem('mandarin.teamView') === 'list' ? 'list' : 'roster'; } catch { return 'roster'; } })(), pMonth = {};
 // onShift: '' (everyone) | 'today' (rostered today) | 'now' (on shift this minute, last night's tail included)
 let ctx = null, query = '', cat = 'all', ngroup = 'all', onShift = '', nDate = startOfDay(new Date());
 export function initPeople(c) { ctx = c; }
@@ -30,7 +31,7 @@ let nPinned = false;
 export function nursesNow() { if (nPinned) { nPinned = false; return; } const s = S(), now = new Date(), cur = s ? myShiftNow(s, now) : null; nDate = cur?.live ? cur.date : startOfDay(now); }
 const closeSheets = () => document.querySelectorAll('.sheet-bg').forEach(e => e.remove());
 /** A sheet that ignores the second tap of a double tap (it would land on the backdrop and close the sheet at once). */
-const steadySheet = (content) => { const r = ctx.sheet(content), bg = r.box?.parentElement, t0 = Date.now(); bg?.addEventListener('click', (e) => { if (e.target === bg && Date.now() - t0 < 350) e.stopImmediatePropagation(); }, true); return r; };
+export const steadySheet = (content) => { const r = ctx.sheet(content), bg = r.box?.parentElement, t0 = Date.now(); bg?.addEventListener('click', (e) => { if (e.target === bg && Date.now() - t0 < 350) e.stopImmediatePropagation(); }, true); return r; };
 
 const CATS = [['all', 'All', 'All'], ['gp', 'GPs', 'GPs'], ['spec', 'Specialists', 'Spec'], ['nurse', 'Nurses', 'Nurses']];
 const catOf = (units) => units.includes('nurse') ? 'nurse' : units.includes('gp') ? 'gp' : 'spec';
@@ -84,11 +85,13 @@ export function personBlock(p) {
 // ───────── directory
 const STATE_WORD = { now: 'on now', tail: 'on now', later: 'later', ended: 'done' };
 const ORDER = { now: 0, tail: 0, later: 1, '': 2, ended: 3 };
+/** Team opens on the roster grid; List, once chosen, is remembered on this device. */
+export const teamMode = () => dirMode;
+export function setTeamMode(k) { dirMode = k === 'list' ? 'list' : 'roster'; try { localStorage.setItem('mandarin.teamView', dirMode); } catch {} }
 export function renderDirectory() {
   const s = S(), people = allPeople(s);
   if (!people.length) return h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '👥'), 'Import a schedule to see people'), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import schedules')));
-  const modeSeg = h('div', { class: 'seg view-mode', role: 'group', style: { marginBottom: '10px' } }, [['list', 'List'], ['roster', 'Roster grid']].map(([k, l]) => h('button', { class: dirMode === k ? 'active' : '', 'aria-pressed': String(dirMode === k), onClick: () => { dirMode = k; ctx.render(); } }, l)));
-  if (dirMode === 'roster') return [modeSeg, ...renderRoster()];
+  if (dirMode === 'roster') return renderRoster();
   const now = new Date(), today = startOfDay(now), counts = { all: people.length }; people.forEach(p => { const c = catOf(p.units); counts[c] = (counts[c] || 0) + 1; });
   if (!counts[cat]) cat = 'all';
   const input = h('input', { type: 'search', placeholder: 'Search name, title, unit, clinic, note or number', value: query, class: 'dir-search', 'aria-label': 'Search people', onInput: (e) => { query = e.target.value; paintList(); } });
@@ -124,7 +127,7 @@ export function renderDirectory() {
     }), shown.length > 150 ? h('div', { class: 'tiny dim', style: { padding: '8px' } }, `Showing 150 of ${shown.length}: search to narrow down`) : null].filter(Boolean));
   }
   paintList();
-  return [modeSeg, h('div', { class: 'row', style: { marginTop: '4px' } }, input), seg, groupBar, countEl, h('div', { class: 'card dir-card' }, list)];
+  return [h('div', { class: 'row', style: { marginTop: '4px' } }, input), seg, groupBar, countEl, h('div', { class: 'card dir-card' }, list)];
 }
 // ───────── nurses: day board
 // Three kinds of "where", with one look and one wording on every screen, so a guess is never read as a posting:
@@ -342,13 +345,14 @@ function todayCardInner() {
 
 // ───────── shared bits for rota views
 const hh = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0');
-const tClass = PL.tClass, stCls = (code) => { const n = PL.siteNo(code); return n ? `st-${n}` : ''; };
-const keyName = (code, sh) => { const n = siteName(code, sh); return n.length > 6 ? n.slice(0, 5) + '…' : n; };
-const hoursShort = (sh) => sh.hours ? `${hh(sh.hours.start)}–${hh(sh.hours.end % 1440 || 1440)}` : '';
+const tClass = PL.tClass;
+export const stCls = (code) => { const n = PL.siteNo(code); return n ? `st-${n}` : ''; };
+export const keyName = (code, sh) => { const n = siteName(code, sh); return n.length > 6 ? n.slice(0, 5) + '…' : n; };
+export const hoursShort = (sh) => sh.hours ? `${hh(sh.hours.start)}–${hh(sh.hours.end % 1440 || 1440)}` : '';
 const monthsOf = (s, key) => Object.values(s.rotas).filter(r => r.people.some(x => ctx.personKeyOf(x) === key)).sort((a, b) => a.year - b.year || a.month - b.month);
-const UNIT_LABELS = { gp: 'GP rota', fsed: 'FSED specialists', uv: 'Upper Village specialists', lv: 'Lower Village specialists', nurse: 'Nurses' };
+export const UNIT_LABELS = { gp: 'GP rota', fsed: 'FSED specialists', uv: 'Upper Village specialists', lv: 'Lower Village specialists', nurse: 'Nurses' };
 /** "Day · Upper Village · 08–20 · 12h" — the site once, and a plain note when the rota gives no hours. */
-function shiftLine(sh) {
+export function shiftLine(sh) {
   if (sh.kind !== 'work') return sh.kind === 'off' ? 'Day off' : sh.label;
   return [sh.label, shiftDetail(sh)].filter(Boolean).join(' · ');
 }
@@ -401,6 +405,7 @@ export function personRota(p) {
       h('div', { class: 'row' }, many ? h('button', { class: 'btn icon sm', disabled: idx <= 0, 'aria-label': 'Previous month', onClick: () => { cur = all[idx - 1]; pMonth[key] = cur.id; sel = null; paint(); } }, '‹') : null,
         h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', {}, `${MONTHS[r.month - 1]} ${r.year}`), h('div', { class: 'tiny dim' }, UNIT_LABELS[r.unitKind] || r.unit)), many ? h('button', { class: 'btn icon sm', disabled: idx >= all.length - 1, 'aria-label': 'Next month', onClick: () => { cur = all[idx + 1]; pMonth[key] = cur.id; sel = null; paint(); } }, '›') : null),
       h('div', { class: 'pr-stats', style: { '--n': tiles.length, '--n2': tiles.length > 5 ? Math.ceil(tiles.length / 2) : tiles.length, '--n3': tiles.length > 4 ? Math.ceil(tiles.length / 2) : tiles.length } }, tiles.map(([n, l]) => h('div', {}, h('b', {}, n), h('small', {}, l)))),
+      h('button', { class: 'btn sm ghost pr-look', onClick: () => openLook(r, key) }, 'Month in numbers'),
       st.noHours ? h('div', { class: 'tiny dim pr-note' }, `${plural(st.noHours, 'shift')} without hours in the rota (${[...new Set([...Array(r.daysInMonth)].map((_, i) => person.days[i + 1] || '').filter(c => { const x = interpretCode(c, r.legend, r.unitKind); return x.kind === 'work' && !x.hours; }))].join(', ')}), not in the total`) : null,
       s.me && !mine ? h('button', { class: `chip pr-mine ${mineOn() ? 'sel' : ''}`, role: 'switch', 'aria-checked': mineOn() ? 'true' : 'false', onClick: () => { setMineOn(!mineOn()); paint(); wrap.querySelector('.pr-mine')?.focus({ preventScroll: true }); } }, h('i', { 'aria-hidden': 'true' }), 'My shifts') : null,
       grid,
@@ -421,55 +426,10 @@ export function personRota(p) {
 
 // ───────── whole roster: everyone × every day of the month
 /** Tap on a roster cell: the shift, who else has it, and the way to the day or the person. */
-function cellSheet(r, p, d) {
-  const date = new Date(r.year, r.month - 1, d), code = p.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), same = sameShift(r, p, d, sh);
+export function cellSheet(r, p, d, fixed = null) {
+  const date = new Date(r.year, r.month - 1, d), code = fixed ? fixed.code : p.days[d] || '', sh = fixed ? fixed.sh : interpretCode(code, r.legend, r.unitKind), same = sameShift(r, p, d, sh);
   steadySheet([h('h2', {}, p.name), h('div', { class: 'small muted' }, `${dayLabel(date)} · ${PL.relWords(date)}`),
     h('div', { class: 'card rg-cell-card' }, h('div', { class: 'row' }, sh.kind === 'off' ? null : ctx.shiftChip(sh, code), h('b', { class: 'grow' }, sh.kind === 'off' ? 'Day off' : sh.label)), sh.kind === 'work' ? h('div', { class: 'small muted', style: { marginTop: '4px' } }, shiftDetail(sh)) : null,
       same.length ? h('div', { style: { marginTop: '10px' } }, h('div', { class: 'tiny dim' }, `Same shift (${same.length})`), h('div', { class: 'chips', style: { marginTop: '4px' } }, same.slice(0, 12).map(x => h('button', { class: 'chip', onClick: () => { closeSheets(); ctx.personSheet(x); } }, firstOf(x.name))), same.length > 12 ? h('span', { class: 'chip' }, `+${same.length - 12}`) : null)) : sh.kind === 'work' ? h('div', { class: 'tiny dim', style: { marginTop: '8px' } }, 'Nobody else on this shift in this rota') : null),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn grow', onClick: () => { closeSheets(); ctx.openDay(date); } }, 'Open that day'), h('button', { class: 'btn grow', onClick: () => { closeSheets(); ctx.personSheet(p); } }, 'Open their rota'))]);
-}
-export function renderRoster() {
-  const s = S(), rotas = Object.values(s.rotas); if (!rotas.length) return [h('div', { class: 'card empty' }, 'No schedules loaded', h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '10px' } }, ctx.importButton('Import schedules')))];
-  const nowD = new Date(); if (!rMonth) rMonth = new Date(nowD.getFullYear(), nowD.getMonth(), 1);
-  const y = rMonth.getFullYear(), mo = rMonth.getMonth() + 1, ofMonth = rotas.filter(r => r.year === y && r.month === mo);
-  // the unit you picked (GP / Nurses / FSED…) stays picked when you change month
-  const nav = h('div', { class: 'row', style: { marginBottom: '8px' } }, h('button', { class: 'btn icon sm', 'aria-label': 'Previous month', onClick: () => { rMonth = new Date(y, mo - 2, 1); ctx.render(); } }, '‹'), h('b', { class: 'grow', style: { textAlign: 'center' } }, `${MONTHS[mo - 1]} ${y}`), h('button', { class: 'btn icon sm', 'aria-label': 'Next month', onClick: () => { rMonth = new Date(y, mo, 1); ctx.render(); } }, '›'));
-  if (!ofMonth.length) {
-    const near = [...rotas].sort((a, b) => Math.abs((a.year * 12 + a.month) - (y * 12 + mo)) - Math.abs((b.year * 12 + b.month) - (y * 12 + mo)))[0];
-    return [nav, h('div', { class: 'card empty' }, h('div', {}, `No schedule loaded for ${MONTHS[mo - 1]} ${y}`), h('div', { class: 'row wrap', style: { justifyContent: 'center', marginTop: '10px' } }, h('button', { class: 'btn', onClick: () => { rMonth = new Date(near.year, near.month - 1, 1); ctx.render(); } }, `Go to ${MONTHS[near.month - 1]} ${near.year}`), ctx.importButton('Import schedules')))];
-  }
-  const r = ofMonth.find(x => x.unitKind === rUnit) || ofMonth.find(x => x.unitKind === 'gp') || ofMonth[0];
-  const picker = ofMonth.length > 1 ? h('div', { class: 'chips', style: { marginBottom: '8px' } }, ofMonth.map(x => h('button', { class: `chip ${x.id === r.id ? 'sel' : ''}`, onClick: () => { rUnit = x.unitKind; ctx.render(); } }, `${UNIT_LABELS[x.unitKind] || x.unit} · ${x.people.length}`))) : null;
-  const nurseMap = r.unitKind === 'nurse' ? new Map(N.nurses(s).map(n => [ctx.personKeyOf(n), n])) : new Map();
-  // same matcher as the list (name, title, unit, clinic, group, saved note/handles, number); its own text, so the two boxes never leak into each other
-  const people = r.people.filter(p => { const n = nurseMap.get(ctx.personKeyOf(p)); return PL.matches(rQuery, { p, units: [r.unitKind], clinic: n?.clinic || p.clinic, group: N.GROUPS[p.group]?.label, contact: DIR.contactOf(ctx.personKeyOf(p)) }); });
-  const input = h('input', { type: 'search', placeholder: 'Filter this roster', value: rQuery, class: 'dir-search rg-search', 'aria-label': 'Filter this roster', onInput: (e) => { rQuery = e.target.value; ctx.render(); const i = document.querySelector('#view-rota .rg-search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } });
-  const zoom = h('button', { class: `chip ${rZoom ? 'sel' : ''}`, 'aria-pressed': String(rZoom), title: 'Bigger cells, easier to tap', onClick: () => { rZoom = !rZoom; ctx.render(); } }, '🔍 Big cells');
-  const todayN = nowD.getFullYear() === y && nowD.getMonth() + 1 === mo ? nowD.getDate() : 0, cols = r.daysInMonth, gp = r.unitKind === 'gp';
-  const dow = (d) => new Date(y, mo - 1, d).getDay(), clinic = Array(cols).fill(0), offsite = Array(cols).fill(0), cells = [], used = new Map();
-  const head = [h('span', { class: 'rg-name rg-corner' }, ''), ...Array.from({ length: cols }, (_, i) => h('span', { class: `rg-h ${dow(i + 1) >= 5 ? 'we' : ''} ${todayN === i + 1 ? 'today' : ''}` }, h('small', {}, 'SMTWTFS'[dow(i + 1)]), i + 1))];
-  const names = PL.shortNames(r.people.map(x => x.name)), short = new Map(r.people.map((p, i) => [p, names[i]]));
-  let lastGroup = null;
-  for (const p of people) {
-    // a sticky label inside the full-width bar, so the group name stays in view when the grid scrolls sideways
-    if (r.unitKind === 'nurse' && p.group !== lastGroup) { lastGroup = p.group; cells.push(h('div', { class: 'rg-sec', style: { gridColumn: `1 / span ${cols + 1}` } }, h('span', { class: 'rg-sec-l' }, N.GROUPS[p.group]?.label || ''))); }
-    const me = isMe(s, p);
-    cells.push(h('button', { class: `rg-name ${me ? 'me' : ''}`, title: p.name, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-nm' }, short.get(p)), h('span', { class: 'rg-nm rg-full' }, p.name.replace(/^Dr\.?\s*/i, '').replace(/\s*-\s*TL$/, ''))));
-    const whole = PL.wholeMonth(r, p);
-    if (whole) { const sh = interpretCode(whole, r.legend, r.unitKind); used.set(whole, sh); cells.push(h('button', { class: `rg-c rg-span t-${tClass(sh)}`, style: { gridColumn: `span ${cols}` }, 'aria-label': `${p.name}: ${sh.label} all month`, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-span-l' }, `${sh.label} · all month`))); continue; }
-    for (let d = 1; d <= cols; d++) {
-      const code = p.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), cls = tClass(sh);
-      if (sh.kind === 'work') (gp && PL.isOffSite(sh) ? offsite : clinic)[d - 1]++;
-      if (code && sh.kind !== 'off') used.set(code, sh);
-      cells.push(h('button', { class: `rg-c t-${cls} ${stCls(code)} ${dow(d) >= 5 ? 'we' : ''} ${todayN === d ? 'today' : ''}`, 'aria-label': `${p.name}, ${d} ${MONTHS[mo - 1]}: ${shiftLine(sh)}`, onClick: () => cellSheet(r, p, d) }, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh).length > 3 ? '•' : siteName(code, sh), mark(sh)));
-    }
-  }
-  if (!people.length) cells.push(h('div', { class: 'rg-none', style: { gridColumn: `1 / span ${cols + 1}` } }, h('span', {}, `Nobody in this roster matches “${rQuery}”`)));
-  // GP footer: clinic coverage apart from admin days, HQ and off-site projects, which are not cover for the Qiddiya clinics
-  const foot = (label, arr, cls = '', title = '') => [h('span', { class: `rg-name rg-foot ${cls}`, title }, label), ...arr.map((n, i) => h('span', { class: `rg-f ${cls} ${todayN === i + 1 ? 'today' : ''}` }, n || ''))];
-  if (people.length) { if (gp && offsite.some(Boolean)) cells.push(...foot('In clinics', clinic, '', 'Day, evening, night and SF shifts at the Qiddiya clinics'), ...foot('Admin / off-site', offsite, 'rg-f2', 'Admin days, HQ, Nairiya, SABIC compound')); else cells.push(...foot('On duty', clinic)); }
-  const legend = [...used.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).slice(0, 24).map(([code, sh]) => h('span', { class: `rg-key` }, h('i', { class: `rg-sw t-${tClass(sh)} ${stCls(code)}`, 'aria-hidden': 'true' }), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ \(.*\)$/, ''), sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label));
-  return [nav, picker, h('div', { class: 'row rg-tools' }, input, zoom), h('div', { class: 'rg-scroll' }, h('div', { class: `rg ${rZoom ? 'zoom' : ''}`, style: { '--cols': cols } }, ...head, ...cells)),
-    legend.length ? h('div', { class: 'rg-legend' }, legend) : null,
-    h('div', { class: 'tiny dim', style: { margin: '6px 2px' } }, `${plural(people.length, 'person').replace('persons', 'people')} · tap a name for their rota, a cell for that day · Fri/Sat tinted${gp ? ' · edge stripe = site' : ''}`)];
 }

@@ -58,7 +58,7 @@ check(/Proposals/i.test(today) && /Shift swap on 2026-11-21|Bo takes/.test(today
 await A.p.click('.inbox-card button:has-text("Apply swap")'); await sleep(400); if (await A.p.locator(".sheet button:has-text(\"Apply swap\")").count()) { check(/before|after|D1|Bo/i.test(await A.p.locator(".sheet").innerText()), "the swap is shown before it is applied"); await A.p.click(".sheet button:has-text(\"Apply swap\")"); await sleep(400); }
 await sync(A.p);
 s = await state(A.p); check(s.swaps['2026-11-21']?.with === 'Dr Bo Bright' && s.inboxLog['claude:sw-21'], 'applied as a correction and remembered');
-await A.p.click('nav.tabs button[data-view=team]'); await sleep(300); await A.p.click('#view-team .dir-item:has-text("Ann Able")'); await sleep(400);
+await A.p.click('nav.tabs button[data-view=team]'); await sleep(300); await A.p.click('#view-team .seg button:has-text("List")'); await sleep(200); await A.p.click('#view-team .dir-item:has-text("Ann Able")'); await sleep(400);
 const ps = await A.p.locator('.sheet').innerText(); check(/0555 ?000 ?111|555000111/.test(await A.p.locator('.sheet a[href^="tel:"]').first().getAttribute('href') || ''), 'Call uses the number from the contact card (read only)');
 check(/Contact card|Numbers/.test(ps), 'the sheet links to where cards are edited');
 await A.p.keyboard.press('Escape');

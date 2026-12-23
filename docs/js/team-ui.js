@@ -13,7 +13,7 @@ const bare = (n) => String(n || '').replace(/^Dr\.?\s*/i, '');
 
 export function renderTeam({ compact = false } = {}) {
   if (compact) { const c = withCard(true); return c ? [c] : []; }
-  const seg = h('div', { class: 'seg view-mode', role: 'group' }, [['people', 'Everyone'], ['with', 'Who I work with']].map(([k, l]) => h('button', { class: part === k ? 'active' : '', 'aria-pressed': part === k ? 'true' : 'false', onClick: () => { part = k; ctx.render(); } }, l)));
+  const seg = h('div', { class: 'seg view-mode', role: 'group' }, [['roster', 'Roster grid'], ['list', 'List'], ['with', 'With me']].map(([k, l]) => { const on = part === 'with' ? k === 'with' : k === PU.teamMode(); return h('button', { class: on ? 'active' : '', 'aria-pressed': String(on), title: k === 'with' ? 'Who I work with' : null, onClick: () => { if (k === 'with') part = 'with'; else { part = 'people'; PU.setTeamMode(k); } ctx.render(); } }, l); }));
   return [h('h1', {}, 'Team'), seg, ...[part === 'with' ? withView() : PU.renderDirectory()].flat()];
 }
 function personByKey(key) { return allPeople(S()).find(p => p.key === key); }

@@ -114,6 +114,9 @@ function breaks(tl, added) {
   return '';
 }
 
+/** Would this colleague still be rested if they took `shift` on `date`? → '' (yes) | 'rest' | 'run' | 'week'. */
+export const coverRest = (s, date, key, shift) => breaks(timeline(s, key, addDays(date, -8), addDays(date, 8), new Map([[keyOf(date), shift]])), keyOf(date));
+
 /** Swap finder: for a shift you want to hand over on `date`, colleagues who are off that day AND work on a day you are off (within `span` days),
  *  so the trade is even. Every pairing is simulated for both doctors and left out when it would leave either of you less than 11h between
  *  shifts (a day straight after a night), more than 6 days in a row, or no 24h weekly rest. Only shifts that have not started are offered. */
