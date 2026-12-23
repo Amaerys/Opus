@@ -1,4 +1,5 @@
 // Work → Career: where your contracts live (summary first, tap for the full terms), key dates, and a scorecard for weighing the next job.
+import { ico } from './icons.js';
 import { h, toast, fromKey, keyOf, pad2, MONTHS, saveFile } from './util.js';
 import * as C from './career.js';
 import * as CP from './career-plus-ui.js';
@@ -38,7 +39,7 @@ export function renderCareer() {
   return [h('h1', {}, 'Career'), seg, ...[body].flat()];
 }
 
-function actions(withExport) { return h('div', { class: 'cr-actions' }, h('button', { class: 'btn', onClick: () => jobSheet() }, '＋ Add a job'), importBtn(), withExport ? h('button', { class: 'btn', onClick: exportFile }, '⬇ Export') : null); }
+function actions(withExport) { return h('div', { class: 'cr-actions' }, h('button', { class: 'btn', onClick: () => jobSheet() }, '＋ Add a job'), importBtn(), withExport ? h('button', { class: 'btn', onClick: exportFile }, ico('download'), 'Export') : null); }
 
 function myJobs(s, jobs) {
   const cur = C.currentJob(s);
@@ -206,7 +207,7 @@ function importBtn() {
     try { let res; ctx.update(s => { res = C.importCareer(s, d); return CP.importExtras(res.state, d, res.counts); }); const c = res.counts; toast(`Loaded ${C.importSummary(c) || 'nothing new'}${c.demoted.length ? `. ${c.demoted.map(o => o.employer).join(', ')} moved to past jobs` : ''}`); ctx.render(); }
     catch { toast('That is not a career file: it needs jobs, offers or labour', 'err'); }
   } });
-  return [f, h('button', { class: 'btn', onClick: () => f.click() }, '⬆ Load career file')];
+  return [f, h('button', { class: 'btn', onClick: () => f.click() }, ico('upload'), 'Load career file')];
 }
 function exportFile() { const blob = new Blob([JSON.stringify(C.exportData(S()), null, 1)], { type: 'application/json' }); saveFile(blob, `career-${keyOf(new Date())}.json`); }
 

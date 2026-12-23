@@ -1,6 +1,7 @@
 // The shift kit's screens: the card on Today, the kit itself (Now · Transfer · Incident · Zone · Files), and the small sheets that keep
 // it current. Made for one hand on a phone: call buttons on the right, the five parts along the bottom. All content is data (kit.js).
 import * as K from './kit.js';
+import { ico } from './icons.js';
 import { zoneOf, zoneFull } from './zones.js';
 import * as KF from './kit-files.js';
 import * as G from './google.js';
@@ -56,11 +57,14 @@ export function todayCard(now = new Date()) {
   const card = h('div', { class: 'card kit-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `Shift kit · ${zoneOf(sh.entry.shift).name || sh.entry.code}`), h('button', { class: 'btn sm', onClick: () => openPart('now') }, 'Open')));
   if (!on) card.append(h('div', { class: 'small muted' }, `${keyOf(now) === sh.key ? 'Today' : 'Tomorrow'} ${fmtTime(sh.entry.window.start)}–${fmtTime(sh.entry.window.end)}`), ...parkingLines(z), ...lines(K.busLines(z, sh.entry.shift.hours)), clockLine(z), z?.pins.length ? h('div', { class: 'row wrap kit-pins' }, ...pinBtns(z, sh.entry)) : h('div', { class: 'small muted' }, 'No map pin saved for this zone yet.'), quick);
   else {
-    const tiles = [], tile = (role, who, id = '') => { const d = K.dial(who.t || who.phone); if (d) tiles.push(h('a', { class: 'kit-tile', href: d.tel, 'aria-label': `Call ${who.n || who.name}, ${role}`, onClick: () => { if (id) noteCall(id); } }, h('span', { class: 'kit-role' }, role), h('b', {}, who.n || who.name), h('span', { class: 'tiny' }, d.show))); };
-    for (const c of K.all(s, 'contact').filter(c => inGroup(c, 'line')).slice(0, 1)) tile(c.role || 'Call', c, c.id);
-    for (const l of K.all(s, 'oncall').slice(0, 2)) { const o = K.onCall(l, now); if (o.first.length === 1) tile(`${l.short} on call`, o.first[0].who); else tiles.push(h('button', { class: `kit-tile ${o.first.length ? '' : 'none'}`, onClick: () => openPart('now') }, h('span', { class: 'kit-role' }, `${l.short} on call`), h('b', {}, o.first.length ? o.first.map(f => f.who.n).join(' or ') : 'No list for today'), h('span', { class: 'tiny' }, o.first.length ? 'both on now' : 'tap to add it'))); }
-    for (const c of K.all(s, 'contact').filter(c => inGroup(c, 'lead')).slice(0, 1)) tile(c.role || 'Lead', c, c.id);
-    card.append(h('div', { class: 'kit-tiles' }, ...tiles), quick);
+    // on the shift (2.21): one compact row under your day. Transfer, the emergency doctor on call and the map; the children's on-call,
+    // the lead, the incident steps and the rest are one tap away under Open. Every name and number is the owner's own data.
+    const lists = K.all(s, 'oncall'), l = lists.find(x => /^(em|er|ed)\b/i.test(x.short || '')) || lists[0], row = [h('button', { class: 'btn', onClick: () => openPart('transfer') }, 'Transfer')];
+    if (l) { const o = K.onCall(l, now), one = o.first.length === 1 ? o.first[0].who : null, d = one ? K.dial(one.t || one.phone) : null, role = `${l.short} on call`;
+      row.push(d ? h('a', { class: 'btn kit-oc', href: d.tel, 'aria-label': `Call ${one.n || one.name}, ${role}` }, ico('phone'), h('span', { class: 'kit-oc-w' }, h('small', {}, role), h('b', {}, one.n || one.name)))
+        : h('button', { class: `btn kit-oc ${o.first.length ? '' : 'none'}`, onClick: () => openPart('now') }, ico('phone'), h('span', { class: 'kit-oc-w' }, h('small', {}, role), h('b', {}, o.first.length ? o.first.map(f => f.who.n).join(' or ') : 'No list for today')))); }
+    row.push(...pinBtns(z, sh.entry).slice(0, 1));
+    card.classList.add('kit-row-card'); card.append(h('div', { class: 'kit-row' }, ...row));
   }
   return card;
 }

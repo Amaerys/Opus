@@ -1,5 +1,6 @@
 // Today cards for work: the briefing (morning), Tonight (sleep before the next shift), the after-shift log, and
 // tomorrow's team (the evening before a shift). The pure logic lives in daily.js, shiftlog.js and team.js.
+import { ico } from './icons.js';
 import { shiftName, siteName } from './sites.js';
 import { h, toast, startOfDay, fromKey, fmtTime, DAY_SHORT, DAY_NAMES, MONTHS } from './util.js';
 import * as D from './daily.js';
@@ -36,7 +37,7 @@ const dur = (m) => `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart
 function windCard(now, onShift) {
   const s = S(), w = D.windDown(s, now);
   if (!w.label) return null;
-  const head = h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Tonight'), h('button', { class: 'btn sm ghost', 'aria-label': 'Sleep settings', onClick: sleepSheet }, '⚙'));
+  const head = h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Tonight'), h('button', { class: 'btn sm ghost', 'aria-label': 'Sleep settings', onClick: sleepSheet }, ico('gear')));
   // on shift: one quiet line instead of sleep advice you can't follow yet
   if (onShift) return h('div', { class: 'card wind' }, head, h('div', { class: 'small muted' }, `On shift until ${hm(onShift.getHours() * 60 + onShift.getMinutes())}. Your sleep plan shows when it ends.`));
   if (w.before) return h('div', { class: 'card wind' }, head, h('div', { class: 'small' }, `Tonight: ${w.label}`), w.notes.map(n => h('div', { class: 'tiny dim wind-note' }, n)));

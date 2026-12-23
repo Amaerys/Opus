@@ -1,6 +1,7 @@
 // Team › Roster grid: everyone × every day. Press a shift and its row and column light up with the name, the date and the shift in words;
 // press and hold a name (or press its total) for that person's month in numbers; press a date for everyone on that day; on your own
 // shift, see who could take it. Names, dates and totals stay put while the grid scrolls. Rules in monthlook.js.
+import { ico } from './icons.js';
 import { h, keyOf, fromKey, fmtDur, startOfDay, DAY_NAMES, DAY_SHORT, MONTHS } from './util.js';
 import { siteName, mark, partOf, hoursOf } from './sites.js';
 import { placeCls, placeIcon } from './places.js';
@@ -57,7 +58,7 @@ export function renderRoster() {
   // same matcher as the list (name, title, unit, clinic, group, saved note/handles, number); its own text, so the two boxes never leak into each other
   const rows = all.filter(({ p, key }) => PL.matches(query, { p, units: [r.unitKind], clinic: nurseMap.get(key)?.clinic || p.clinic, group: N.GROUPS[p.group]?.label, contact: DIR.contactOf(key) }));
   const input = h('input', { type: 'search', placeholder: 'Filter this roster', value: query, class: 'dir-search rg-search', 'aria-label': 'Filter this roster', onInput: (e) => { query = e.target.value; ctx.render(); const i = document.querySelector('.view.active .rg-search'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } });
-  const big = h('button', { class: `chip ${zoom ? 'sel' : ''}`, 'aria-pressed': String(zoom), title: 'Bigger cells, easier to tap', onClick: () => { zoom = !zoom; at.left = null; ctx.render(); } }, '🔍 Big cells');
+  const big = h('button', { class: `chip ${zoom ? 'sel' : ''}`, 'aria-pressed': String(zoom), title: 'Bigger cells, easier to tap', onClick: () => { zoom = !zoom; at.left = null; ctx.render(); } }, ico('zoom'), 'Big cells');
   const todayN = nowD.getFullYear() === y && nowD.getMonth() + 1 === mo ? nowD.getDate() : 0, cols = r.daysInMonth, gp = r.unitKind === 'gp', used = new Map(), cells = [], rowEls = [];
   const dateAt = (d) => new Date(y, mo - 1, d), dow = (d) => dateAt(d).getDay(), pd = ML.perDay(r, all), names = PL.shortNames(r.people.map(x => x.name)), short = new Map(r.people.map((p, i) => [p, names[i]]));
   const head = [h('span', { class: 'rg-name rg-corner' }), ...Array.from({ length: cols }, (_, i) => h('button', { class: `rg-h ${dow(i + 1) >= 5 ? 'we' : ''} ${todayN === i + 1 ? 'today' : ''}`, dataset: { day: i + 1 }, 'aria-label': `${dayWords(dateAt(i + 1), true)}: everyone on that day` }, h('small', {}, 'SMTWTFS'[dow(i + 1)]), i + 1)), h('span', { class: 'rg-tot rg-toth', title: 'Shifts this month' }, h('small', {}, 'Total'), 'Σ')];

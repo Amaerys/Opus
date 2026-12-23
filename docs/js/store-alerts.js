@@ -34,7 +34,7 @@ export function showStoreAlerts({ recovery, persistence, corruptCopy, dismissRec
       tone: damaged ? 'err' : 'warn',
       title: damaged ? 'Your saved data on this device was damaged' : `Opus skipped ${rec.fixed} damaged item${rec.fixed === 1 ? '' : 's'}`,
       text: damaged
-        ? `${from} ${rec.kept ? 'The damaged copy is kept on this device. ' : ''}${cloud() ? 'Your Drive copy merges back in on the next sync; daily backups are in Settings › Drive.' : 'If you saved a backup file, restore it in Settings.'}`
+        ? `${from} ${rec.kept ? 'The damaged copy is kept on this device. ' : ''}${cloud() ? 'Your Drive copy merges back in on the next sync; daily backups are in Settings › Backup.' : 'If you saved a backup file, restore it in Settings.'}`
         : `Some saved records were unreadable and were left out, so the rest of the app keeps working${rec.kept ? '. The original copy is kept on this device' : ''}.`,
       actions: [
         ...(rec.kept ? [['Download damaged copy', () => { const t = corruptCopy(); if (t) download(t, `mandarin-damaged-${new Date(rec.at).toISOString().slice(0, 10)}.json`); }]] : []),

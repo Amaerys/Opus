@@ -1,5 +1,6 @@
 // Month: one month of work at a glance. The report and the labour-law check, leave, every swap, cover and correction with
 // who owes whom, and the after-shift log in numbers. Logic in plans.js, labor.js, swaplog.js and shiftlog.js.
+import { ico } from './icons.js';
 import { shiftName, codeNameOn } from './sites.js';
 import { h, toast, fromKey, fmtDateShort, MONTHS } from './util.js';
 import { monthSummary } from './model.js';
@@ -29,7 +30,7 @@ export function renderMonth() {
 }
 
 function overview(s, y, mo) {
-  if (!s.me) return h('div', { class: 'card' }, h('div', { class: 'empty' }, ...(Object.keys(s.rotas || {}).length ? ['Pick your row in Settings › Me first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('more') }, 'Open Settings')] : ['Import your rota first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('calendar') }, 'Go to Calendar')])));
+  if (!s.me) return h('div', { class: 'card' }, h('div', { class: 'empty' }, ...(Object.keys(s.rotas || {}).length ? ['Pick your row in Settings › My rota first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('more', 'rota') }, 'Open Settings')] : ['Import your rota first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('calendar') }, 'Go to Calendar')])));
   const loaded = Object.values(s.rotas).some(r => r.year === y && r.month === mo && r.unitKind === 'gp');
   const left = [], right = [];
   if (!loaded) left.push(h('div', { class: 'card' }, h('div', { class: 'small muted' }, `No GP rota for ${MONTHS[mo - 1]} ${y} yet. Import it and this page fills in. Leave you have already planned is kept.`)));
@@ -38,7 +39,7 @@ function overview(s, y, mo) {
   else if (loaded) { const m = monthSummary(s, y, mo); left.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Your month'), h('div', { class: 'grid2' }, stat(m.work, 'shifts'), stat(m.nights, 'nights'), stat(`${m.hours}h`, 'rostered'), stat(m.off, 'days off')))); }
   if (loaded) { const lc = LU.laborCard(y, mo); if (lc) left.push(lc); }
   const c = SW.monthCounts(s, y, mo), n = Object.values(c).reduce((a, b) => a + b, 0), st = SL.monthStats(s, y, mo);
-  if (!report) right.push(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Leave'), h('button', { class: 'btn sm primary', onClick: () => XU.leaveSheet() }, '🌴 Plan leave')), h('div', { class: 'small muted' }, 'Finds the windows that cost the fewest shifts, checks the notice and the labour-law rest, and pencils the days in (you can undo).')));
+  if (!report) right.push(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Leave'), h('button', { class: 'btn sm primary', onClick: () => XU.leaveSheet() }, ico('leave'), 'Plan leave')), h('div', { class: 'small muted' }, 'Finds the windows that cost the fewest shifts, checks the notice and the labour-law rest, and pencils the days in (you can undo).')));
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'swaps'; ctx.render(); } }, h('div', { class: 'title' }, 'Swaps & covers'), h('div', { class: 'small' }, n ? Object.entries(c).filter(([, v]) => v).map(([k, v]) => SW.countWords(k, v)).join(' · ') : 'None this month')));
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'log'; ctx.render(); } }, h('div', { class: 'title' }, 'Shift log'), h('div', { class: 'small' }, st.rated ? `${st.rated} shift${st.rated === 1 ? '' : 's'} rated · average ${st.avg}/5 ${SL.FACES[Math.round(st.avg) - 1] || ''}` : 'Nothing logged this month')));
   const uc = CHU.updatesCard(); if (uc) right.push(uc);

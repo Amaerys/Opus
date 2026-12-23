@@ -34,7 +34,7 @@ function withCard(compact) {
 }
 function withView() {
   const s = S();
-  if (!s.me) return h('div', { class: 'card' }, h('div', { class: 'empty' }, ...(Object.keys(s.rotas || {}).length ? ['Pick your row in Settings › Me first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('more') }, 'Open Settings')] : ['Import your rota first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('calendar') }, 'Go to Calendar')])));
+  if (!s.me) return h('div', { class: 'card' }, h('div', { class: 'empty' }, ...(Object.keys(s.rotas || {}).length ? ['Pick your row in Settings › My rota first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('more', 'rota') }, 'Open Settings')] : ['Import your rota first. ', h('button', { class: 'btn sm', onClick: () => ctx.go('calendar') }, 'Go to Calendar')])));
   const card = withCard(false); if (!card) return h('div', { class: 'card' }, h('div', { class: 'empty' }, 'Import the GP rota to see who you work with.'), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import rota files')));
   const coming = T.favShifts(s, new Date(), 28);
   return [h('div', { class: 'cols' }, h('div', {}, card), h('div', {}, coming.length ? h('div', { class: 'card' }, h('div', { class: 'title' }, '⭐ Coming shifts with your favourites'), h('div', { class: 'list' }, coming.map(d => h('button', { class: 'item clickable', onClick: () => ctx.openDay(d.date) }, h('div', { class: 'grow' }, h('div', { class: 'name' }, `${relDay(d.date)} · ${d.name}`), h('div', { class: 'meta' }, d.favs.map(p => bare(p.name).split(' ')[0]).join(', '))), h('span', { class: 'chip' }, d.site.replace(/ office clinic.*/i, ' clinic')))))) : null))];

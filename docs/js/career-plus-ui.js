@@ -1,4 +1,5 @@
 // Career › Pay, Licences and CV. Logic in payslips.js, creds.js and cv.js.
+import { ico } from './icons.js';
 import { h, toast, keyOf, fromKey, MONTHS, saveFile } from './util.js';
 import * as P from './payslips.js';
 import * as K from './creds.js';
@@ -43,7 +44,7 @@ function slipSheet(month = '') {
   errs.month = errBox();
   const paid = h('input', { type: 'date', value: cur.paidOn || '', onInput: (e) => { v.paidOn = e.target.value; } }), note = h('input', { value: cur.note || '', maxlength: 200, placeholder: 'Optional', onInput: (e) => { v.note = e.target.value; } });
   const box = ctx.sheet([h('h2', {}, month ? `Payslip · ${ymLabel(month)}` : 'Add a payslip'), h('div', { class: 'small muted' }, ctx.solo?.() ? 'Stays on this phone.' : 'Stays in your own Drive; never sent to the hub.'),
-    h('div', { class: 'row', style: { gap: '8px', margin: '6px 0' } }, h('label', { class: 'btn sm' }, '📄 Read from a PDF', h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true, onChange: async (e) => {
+    h('div', { class: 'row', style: { gap: '8px', margin: '6px 0' } }, h('label', { class: 'btn sm' }, ico('file'), 'Read from a PDF', h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true, onChange: async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
       try {
         const { pdfText } = await import('./pdftext.js'); const r = P.parsePayslip(await pdfText(f, { maxPages: 3 }));
@@ -74,10 +75,10 @@ export function renderCreds() {
     list.length ? h('div', { class: 'list' }, credRows) : h('div', { class: 'small muted' }, 'Your SCFHS licence, BLS and ACLS, with their expiry dates. Opus warns 60 days ahead on Today' + (ctx.family?.() === false ? '.' : ' (and in Citrus, if you use it).')),
     missing.length ? h('div', { class: 'chips', style: { marginTop: '8px' } }, missing.map(k => h('button', { class: 'chip', onClick: () => credSheet({ kind: k }) }, `＋ ${K.KIND_LABEL[k]}`))) : null);
   const cmeCard = h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'CME hours'), h('button', { class: 'btn sm primary', onClick: () => cmeSheet() }, '＋ Log')),
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', { class: 'big-n' }, String(cme.last12)), h('span', { class: 'small muted' }, ` of ${cme.target} h in the last 12 months · ${cme.thisYear} h in ${now.getFullYear()}`)), h('button', { class: 'btn sm ghost', 'aria-label': 'CME target', onClick: targetSheet }, '⚙')),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', { class: 'big-n' }, String(cme.last12)), h('span', { class: 'small muted' }, ` of ${cme.target} h in the last 12 months · ${cme.thisYear} h in ${now.getFullYear()}`)), h('button', { class: 'btn sm ghost', 'aria-label': 'CME target', onClick: targetSheet }, ico('gear'))),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': cme.pct, 'aria-label': 'CME hours toward your target' }, h('i', { style: { width: `${cme.pct}%` } })),
     h('div', { class: 'list', style: { marginTop: '8px' } }, K.cmeList(s).slice(0, 12).map(x => h('button', { class: 'item clickable', onClick: () => cmeSheet(x) }, h('div', { class: 'grow' }, h('div', { class: 'name' }, x.title), h('div', { class: 'meta' }, [fd(x.date), K.CME_CATS.find(([k]) => k === x.cat)?.[1], x.provider].filter(Boolean).join(' · '))), h('b', {}, `${x.hours} h`)))),
-    !cme.count ? h('div', { class: 'small muted' }, 'Log courses, conferences and modules as you do them. The target is yours to set (⚙).') : null);
+    !cme.count ? h('div', { class: 'small muted' }, 'Log courses, conferences and modules as you do them. The target is yours to set (the gear button).') : null);
   return [h('div', { class: 'cols' }, h('div', {}, credCard), h('div', {}, cmeCard))];
 }
 function credSheet(c = {}) {
@@ -114,7 +115,7 @@ export function renderCv() {
   const n = waiting.reduce((a, j) => a + bulletsIn(j).length, 0);
   return [h('div', { class: 'card' }, h('div', { class: 'title' }, 'CV'), h('div', { class: 'small muted' }, 'Built from your jobs, licences and CME, plus the lines you write here. Pay, ratings and notes never appear on it.'),
     h('div', { class: 'small', style: { margin: '8px 0' } }, `${jobs.length} job${jobs.length === 1 ? '' : 's'} · ${K.credList(s).length} licences · ${filled} of ${CV.CV_FIELDS.length} lines filled`),
-    h('div', { class: 'row wrap' }, h('button', { class: 'btn', onClick: cvSheet }, '✎ Edit my lines'), h('button', { class: 'btn primary', onClick: openCv }, 'Open printable CV'), h('button', { class: 'btn', onClick: downloadCv }, '⬇ Download'))),
+    h('div', { class: 'row wrap' }, h('button', { class: 'btn', onClick: cvSheet }, '✎ Edit my lines'), h('button', { class: 'btn primary', onClick: openCv }, 'Open printable CV'), h('button', { class: 'btn', onClick: downloadCv }, ico('download'), 'Download'))),
     n ? h('div', { class: 'card row wrap' }, h('div', { class: 'grow small' }, `${n} line${n === 1 ? '' : 's'} about what you did ${n === 1 ? 'is' : 'are'} in your job notes, which stay off the CV.`), h('button', { class: 'btn primary', onClick: move }, 'Put them on the CV')) : null,
     h('div', { class: 'card cv-prev' }, h('iframe', { title: 'CV preview', class: 'cv-frame', sandbox: '', srcdoc: CV.cvHtml(s) }))];
 }

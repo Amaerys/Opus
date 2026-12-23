@@ -1,6 +1,7 @@
 // People: one directory for every schedule you have (GPs, ER specialists, nurses), the nurses' postings board, and who will
 // work with you. Used by Team / Nurses, the day sheet and Today. Contact cards (numbers, socials, notes) belong to Clementine:
 // Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
+import { ico } from './icons.js';
 import { siteName, shiftName, mark, partOf, hoursOf } from './sites.js';
 import { placeCls, placeIcon, icon } from './places.js';
 import { zoneOf, zoneIcon } from './zones.js';
@@ -50,7 +51,7 @@ export function reachRow(p, key, size = 'sm') {
   const l = reachOf(p, key).links, mk = (href, cls, t, label) => href ? h('a', { class: `btn ${size} ghost sc-btn ${cls}`, href, target: cls === 'call' ? undefined : '_blank', rel: 'noopener', 'aria-label': `${label} ${p.name}`, title: label, onClick: (e) => e.stopPropagation() }, t) : h('span', { class: `btn ${size} ghost sc-btn off`, 'aria-hidden': 'true' }, t);
   // Call and WhatsApp keep their place in every row (a faded slot when there is no number, so rows line up); Snapchat and
   // Instagram show only for a colleague who has them (2.7.0: no more empty icons on every row)
-  return h('div', { class: 'sc-reach' }, mk(l.tel, 'call', '📞', 'Call'), mk(l.wa, 'wa', '💬', 'WhatsApp'), l.snap ? mk(l.snap, 'snap', '👻', 'Snapchat') : null, l.insta ? mk(l.insta, 'ig', '📸', 'Instagram') : null);
+  return h('div', { class: 'sc-reach' }, mk(l.tel, 'call', ico('phone'), 'Call'), mk(l.wa, 'wa', ico('chat'), 'WhatsApp'), l.snap ? mk(l.snap, 'snap', ico('spark'), 'Snapchat') : null, l.insta ? mk(l.insta, 'ig', ico('camera'), 'Instagram') : null);
 }
 /** The two things you open a colleague for, as real buttons with words (the rows keep the small icons). */
 function callRow(p, key) {
@@ -222,7 +223,7 @@ export function renderNurses() {
   const to = (d) => { nDate = d; ctx.render(); };
   const nav = h('div', { class: 'row nb-nav' }, h('button', { class: 'btn icon', 'aria-label': 'Previous day', onClick: () => to(addDays(nDate, -1)) }, '‹'), h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', {}, dayLabel(date)), h('div', { class: 'tiny dim' }, relDay(date))), h('button', { class: 'btn icon', 'aria-label': 'Next day', onClick: () => to(addDays(nDate, 1)) }, '›'));
   const today = startOfDay(new Date()), on = myShiftNow(s, new Date()), tail = on.live && +on.date < +today ? on.date : null;
-  const quick = h('div', { class: 'chips nb-quick' }, tail ? h('button', { class: `chip ${+date === +tail ? 'sel' : ''}`, title: 'The night you are on now', onClick: () => to(tail) }, 'Last night (on now)') : null, h('button', { class: `chip ${+date === +today ? 'sel' : ''}`, onClick: () => to(today) }, 'Today'), h('button', { class: `chip ${+date === +addDays(today, 1) ? 'sel' : ''}`, onClick: () => to(addDays(today, 1)) }, 'Tomorrow'), rota ? h('button', { class: 'chip', onClick: () => pasteSheet(date) }, '📋 Paste list') : null);
+  const quick = h('div', { class: 'chips nb-quick' }, tail ? h('button', { class: `chip ${+date === +tail ? 'sel' : ''}`, title: 'The night you are on now', onClick: () => to(tail) }, 'Last night (on now)') : null, h('button', { class: `chip ${+date === +today ? 'sel' : ''}`, onClick: () => to(today) }, 'Today'), h('button', { class: `chip ${+date === +addDays(today, 1) ? 'sel' : ''}`, onClick: () => to(addDays(today, 1)) }, 'Tomorrow'), rota ? h('button', { class: 'chip', onClick: () => pasteSheet(date) }, ico('list'), 'Paste list') : null);
   const board = h('div', { class: 'nb-board', onTouchstart: (e) => { const t = e.touches[0]; swipeX = e.target.closest('input, textarea, .nb-strip') ? null : [t.clientX, t.clientY]; }, onTouchend: (e) => { if (!swipeX) return; const t = e.changedTouches[0], dx = t.clientX - swipeX[0], dy = t.clientY - swipeX[1]; swipeX = null; if (Math.abs(dx) > 70 && Math.abs(dy) < 45) to(addDays(nDate, dx < 0 ? 1 : -1)); } }, nav, dayStrip(s, date), quick);
   if (!rota) { board.append(h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '🩺'), `No nurse schedule for ${MONTHS[date.getMonth()]} ${date.getFullYear()}`), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import nurse schedule')))); return board; }
   const st = N.staffing(s, date), floaters = st.rows.filter(r => (N.isFloater(r.group) || r.pulledFrom) && r.group !== 'head'), unposted = floaters.filter(r => !r.post), sug = unposted.filter(r => r.suggest);

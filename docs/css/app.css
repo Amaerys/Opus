@@ -2029,3 +2029,59 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root[data-ui="mariam"] .empty:not(.small)::before { content: ""; display: block; width: 150px; height: 84px; margin: 0 auto 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 84'%3E%3Cpath fill='%23a9c3b0' opacity='.75' d='M8 50C2 26 34 8 64 14C92 20 118 4 138 22C152 38 134 62 106 60C76 58 60 80 34 74C20 70 11 62 8 50Z'/%3E%3Cpath fill='%235a93ae' opacity='.55' d='M24 58C16 38 44 26 68 32C96 40 112 22 134 34C140 50 116 66 94 60C68 54 50 74 24 58Z'/%3E%3Cpath fill='%237a4468' opacity='.55' d='M40 64C38 48 62 44 80 48C100 52 112 44 124 48C118 62 100 62 84 58C66 54 56 68 40 64Z'/%3E%3Cg transform='translate(66 6) scale(1.8)'%3E%3Cpath fill='%23b98a2e' d='M7.6 1C3.4 11 2.6 26 5 39C5.1 26 5.6 12.500 7.6 1Z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; } :root[data-ui="mariam"] .empty .big { display: none; } :root[data-ui="mariam"] .day .empty::before { display: none; }
 .ui-mariam { background: var(--mp) top center / 100% 100% no-repeat, #f3ede1; border: 1px solid #c8b99f; --mp: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 220' preserveAspectRatio='xMidYMin slice'%3E%3Cg opacity='1.0'%3E%3Cpath fill='%235a93ae' opacity='.44' d='M-10 -10H232C246 26 206 58 150 60C92 62 66 98 14 92C2 90 -10 84 -10 70Z'/%3E%3Cpath fill='%23a9c3b0' opacity='.72' d='M400 -10V96C352 112 318 84 280 88C236 92 214 128 172 112C136 98 170 52 214 34C250 20 262 6 262 -10Z'/%3E%3Cpath fill='%237a4468' opacity='.30' d='M118 -10H330C330 22 292 32 262 46C226 62 214 84 178 78C136 70 112 28 118 -10Z'/%3E%3Cpath fill='%23efeae0' opacity='.55' d='M20 -10C40 22 84 18 104 44C120 66 96 84 70 78C36 70 2 44 -10 10V-10Z'/%3E%3Cpath fill='%232f5d54' opacity='.55' d='M400 34C352 28 330 62 288 58C246 54 236 18 196 14C238 8 254 42 290 46C328 50 352 14 400 20Z'/%3E%3Cpath fill='%232a3560' opacity='.42' d='M-10 62C34 74 52 40 96 44C132 48 142 78 184 74C146 92 128 60 94 56C56 52 36 90 -10 78Z'/%3E%3C/g%3E%3C/svg%3E"); } .ui-mariam i { background: #fffdf8; border: 1px solid #c8b99f; border-radius: 6px; } .ui-mariam b { color: #653655; right: auto; left: 8px; bottom: 1px; font-size: 11px; }
 .ui-mariam::after { content: ""; position: absolute; right: 12px; bottom: 5px; width: 6px; height: 22px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 40'%3E%3Cpath fill='%2396701f' d='M7.6 1C3.4 11 2.6 26 5 39C5.1 26 5.6 12.500 7.6 1Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* ===== 2.21 · colour = place on Today's card too =====================================================================
+   The card for your day takes the colour of where you work, like the tiles under it: the tint behind the title, the title,
+   the stripe, the dial's arc and the progress line. Day, evening and night are how deep the tint is (and the moon).
+   Everything reads the --pl… variables a place sets, so a new look only has to give its places their colours. */
+:root:root:root:root:root:root .card.hero.hp { --hk: var(--pl); --accent-soft: var(--pg); background: linear-gradient(180deg, var(--pg) 0, var(--card) 150px); }
+:root:root:root:root:root:root .card.hero.hp.pp-E { background: linear-gradient(180deg, var(--ph) 0, var(--card) 150px); }
+:root:root:root:root:root:root .card.hero.hp.pp-N { background: linear-gradient(180deg, color-mix(in srgb, var(--pn) 30%, var(--card)) 0, var(--card) 170px); }
+:root:root:root:root:root:root .card.hero.hp.pl-sf { background: var(--rb-soft), var(--card); }
+:root:root:root:root:root:root .card.hero.hp .big { color: color-mix(in srgb, var(--pi) 82%, var(--text)); }
+:root:root:root:root:root:root .card.hero.hp .big .zi { color: var(--pl); }
+:root:root:root:root:root:root .card.hero.hp .sp-bar i { background: var(--pl); } :root:root:root:root:root:root .card.hero.hp.pp-N .sp-bar i { background: var(--pn); }
+:root:root:root:root:root:root[data-skin="v3"][data-ui="paper"] .card.hero.hp { border-left: 1px solid var(--line); }
+:root:root:root:root:root:root[data-ui="arcade"] .card.hero.hp { background: var(--card); }
+/* today in the month: the date takes the tile's own ink (it was white on a pale tile); the ring around the tile says "today" */
+:root:root:root:root:root:root .cal .day.pl.today .n { color: inherit !important; background: none; padding: 0; margin-left: 0; font-weight: 900; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* the shift kit on an overtime day: one row under your day */
+.kit-row-card { padding-top: 12px; padding-bottom: 12px; }
+.kit-row { display: flex; gap: 6px; margin-top: 8px; align-items: stretch; } .kit-row .btn { min-height: 48px; padding: 8px 11px; flex: 0 0 auto; }
+.kit-row .btn.kit-oc { flex: 1 1 0; min-width: 0; justify-content: flex-start; background: var(--kt-bg); border-color: transparent; color: var(--text); text-decoration: none; }
+.kit-oc-w { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.2; } .kit-oc-w small { font-size: 11.5px; font-weight: 600; color: var(--muted); } .kit-oc-w b { font-size: 13.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; white-space: normal; }
+.kit-oc.none .kit-oc-w b { font-weight: 600; color: var(--muted); }
+/* line icons on buttons (icons.js): the tab bar's stroke */
+.ic { flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; }
+.btn.sm .ic, .chip .ic { width: 15px; height: 15px; }
+/* ===== the "?" (hint.js): one small round button, the same in every look; the words open beside it ===== */
+.hint { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; margin: -8px 0 -8px 2px; border-radius: 50%; background: transparent; border: 0; color: var(--muted); position: relative; vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hint::after { content: ""; position: absolute; inset: -8px; }   /* a 44 px target around a small mark */
+.hint:hover, .hint[aria-expanded="true"] { color: var(--text); background: var(--card2); } .hint:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.hint .ic { width: 19px; height: 19px; }
+.hinted { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.hint-pop { position: absolute; z-index: 1200; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; background: var(--card); color: var(--text); border: 1px solid var(--line2); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); font-size: 13.5px; line-height: 1.45; font-weight: 500; text-align: left; overflow: auto; overscroll-behavior: contain; text-transform: none; letter-spacing: 0; }
+.hint-pop.in-sheet { position: fixed; z-index: 2600; }
+.hint-pop p { margin: 0 0 8px; } .hint-pop > :last-child { margin-bottom: 0; } .hint-pop b { font-weight: 700; }
+.hint-pop::before { content: ""; position: absolute; left: var(--tip-x, 24px); top: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border-left: 1px solid var(--line2); border-top: 1px solid var(--line2); transform: rotate(45deg); }
+.hint-pop.up::before { top: auto; bottom: -6px; transform: rotate(225deg); }
+:root[data-ui="arcade"] .hint-pop { border-radius: 0; border: 2px solid var(--ink, var(--text)); box-shadow: 4px 4px 0 var(--ink, #000); } :root[data-ui="arcade"] .hint-pop::before { display: none; } :root[data-ui="arcade"] .hint { border-radius: 0; }
+.cal-month { display: flex; align-items: center; justify-content: center; gap: 4px; }
+/* ===== Settings in four groups (2.21) ===== */
+.set-group { margin: 0 0 12px; border-radius: var(--r, 18px); }
+.set-group > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 14px 16px; min-height: 60px; box-sizing: border-box; border-radius: var(--r, 18px); background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-sm, none); cursor: pointer; }
+.set-group > summary::-webkit-details-marker { display: none; }
+.set-group > summary:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.set-ic { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--card2); color: var(--text); }
+.set-sum { display: flex; flex-direction: column; min-width: 0; } .set-sum b { font-size: 16.5px; font-weight: 800; } .set-sum small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-chev { flex: none; font-size: 22px; line-height: 1; color: var(--muted); transition: transform .15s; } .set-group[open] > summary .set-chev { transform: rotate(90deg); }
+.set-group[open] > summary { margin-bottom: 10px; }
+.set-body > .card:last-child { margin-bottom: 4px; }
+.card.set-found { outline: 2px solid var(--orange); outline-offset: 2px; transition: outline-color .3s; }
+:root[data-ui="arcade"] .set-group > summary, :root[data-ui="arcade"] .set-ic { border-radius: 0; } :root[data-ui="arcade"] .set-group > summary { border: 2px solid var(--ink, var(--line2)); }
+@media (min-width: 900px) { .set-group { max-width: 760px; } }
+/* who shares your shift: the bars take their place's colour too (deeper at night); the faded part is their time outside your shift */
+:root:root:root:root:root:root .ov-in[class*=" pl-"], :root:root:root:root:root:root .ov-sw.in[class*=" pl-"] { background: var(--pl); color: #fff; }
+:root:root:root:root:root:root .ov-in.pp-N[class*=" pl-"], :root:root:root:root:root:root .ov-sw.in.pp-N[class*=" pl-"] { background: var(--pn); }
+:root:root:root:root:root:root .ov-ghost[class*=" pl-"], :root:root:root:root:root:root .ov-sw.ghost[class*=" pl-"] { background: color-mix(in srgb, var(--pl) 30%, transparent); }
+:root:root:root .ring-svg .rg-fill.night { stroke: color-mix(in srgb, var(--text) 80%, transparent); }
