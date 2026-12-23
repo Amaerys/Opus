@@ -2,7 +2,7 @@
   // Opus on Cloudflare Workers (static assets): the site is docs/, as it is. Workers Builds deploys this repo on every
   // push to main (no build command; deploy command: npx wrangler deploy). Set up 17/12/2026; before that every
   // version was a zip uploaded by hand. The repo moved to Amaerys/Opus on 23/12/2026 (before: Mandarin-Work/Mandarin).
-  "name": "citrus-opus",
+  "name": "opus",
   "compatibility_date": "2026-12-15",
   "assets": { "directory": "./docs" },
   "workers_dev": false
