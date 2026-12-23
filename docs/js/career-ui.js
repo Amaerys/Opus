@@ -105,6 +105,7 @@ function details(j, e) {
     row('Annual leave', `${j.leave} calendar days a year`),
     row('End-of-service', `Half a month per year for the first 5 years, a full month per year after, parts of a year pro rata (Art. 84). ${e.years.toFixed(2)} years so far: ${sar(e.onTotal)} on the full package (${sar(e.onBasic)} if figured on basic). Resigning pays ${Math.round(e.resignFactor * 100)} % (${sar(e.resignOnTotal)}). The full award is also due if you leave under Art. 81, or under Art. 87 (force majeure; a woman within 6 months of marriage or 3 months of giving birth).`),
     row('Qiwa', j.qiwa), row('Iqama expires', fd(j.iqamaExpiry)),
+    j.did?.length ? h('div', { class: 'cr-terms' }, h('div', { class: 'tiny dim' }, 'What I did'), h('ul', {}, j.did.map(t => h('li', {}, t)))) : null,
     j.terms?.length ? h('div', { class: 'cr-terms' }, h('div', { class: 'tiny dim' }, 'Worth knowing'), h('ul', {}, j.terms.map(t => h('li', {}, t)))) : null, j.notes ? h('div', { class: 'small', style: { marginTop: '8px' } }, j.notes) : null);
 }
 
@@ -121,7 +122,7 @@ function postingBlock(p) {
 }
 
 function jobSheet(j) {
-  const v = { ...(j || { status: C.currentJob(S()) ? 'past' : 'current', hoursWeek: 48, leave: 21, trialDays: 90, renews: true, renewNoticeDays: C.RENEW_NOTICE }), aspects: { ...(j?.aspects || {}) }, terms: (j?.terms || []).join('\n') };
+  const v = { ...(j || { status: C.currentJob(S()) ? 'past' : 'current', hoursWeek: 48, leave: 21, trialDays: 90, renews: true, renewNoticeDays: C.RENEW_NOTICE }), aspects: { ...(j?.aspects || {}) }, did: (j?.did || []).join('\n'), terms: (j?.terms || []).join('\n') };
   // amounts are text fields with a number keypad: a number field drops Arabic digits and minus signs without a word (T4-09)
   const I = (k, o = {}) => h('input', { value: v[k] ?? '', ...o, ...(o.type === 'number' ? { type: 'text', inputmode: 'decimal', autocomplete: 'off' } : {}), onInput: (e) => { v[k] = e.target.value; } });
   const err = h('div', { class: 'cr-err', role: 'alert' });
@@ -132,6 +133,9 @@ function jobSheet(j) {
     if (moved.length) toast(`${moved.map(o => o.employer).join(', ')} moved to past jobs${moved[0] && after.jobs[moved[0].id].left ? `, left ${fd(after.jobs[moved[0].id].left)}` : ''}. Edit it if that date is wrong`);
     box.close(); ctx.render();
   };
+  const notesBox = h('textarea', { rows: 3, onInput: (e) => { v.notes = e.target.value; move.hidden = !C.bulletsIn(v).length; } }, v.notes || ''), didIn = h('textarea', { rows: 4, placeholder: 'Saw 20 patients a day in a remote clinic', onInput: (e) => { v.did = e.target.value; } }, v.did);
+  const move = h('button', { type: 'button', class: 'btn sm', hidden: !C.bulletsIn(v).length, onClick: () => { const m = C.bulletsToDid(v); v.notes = m.notes; v.did = m.did.join('\n'); notesBox.value = v.notes; didIn.value = v.did; move.hidden = true; } }, 'Move the • lines from the notes here');
+  const didBox = h('div', {}, field('What I did (one per line, printed on your CV)', didIn), move);
   const box = ctx.sheet([h('h2', {}, j ? (j.postingOf ? 'Edit posting' : 'Edit job') : 'Add a job'), field('Employer', I('employer')), h('div', { class: 'row wrap cr-fields' }, field('Role', I('role')), field('City', I('city'))), field('Work site (if different)', I('site')),
     h('div', { class: 'row wrap cr-fields' }, field('Start', I('start', { type: 'date' })), field('Contract ends', I('end', { type: 'date' })), field('Left on (if you left)', I('left', { type: 'date' }))),
     h('div', { class: 'row wrap cr-fields' }, field('Basic', I('basic', { type: 'number', inputmode: 'numeric', min: 0 })), field('Housing', I('housing', { type: 'number', inputmode: 'numeric', min: 0 })), field('Transport', I('transport', { type: 'number', inputmode: 'numeric', min: 0 })), field('Other', I('other', { type: 'number', inputmode: 'numeric', min: 0 }))),
@@ -146,7 +150,7 @@ function jobSheet(j) {
       field('Would you go back?', h('select', { onChange: (e) => { v.again = e.target.value; } }, [['', 'Not sure'], ['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']].map(([k, l]) => h('option', { value: k, selected: (v.again || '') === k }, l)))),
       field('Overall rating', ratePicker(v.rating, (n) => { v.rating = n; }, 'Overall rating')), field('Why you left', I('reasonLeft')),
       ...C.ASPECTS.map(([k, l]) => field(l, ratePicker(v.aspects[k], (n) => { v.aspects[k] = n; }, l)))),
-    field('Notes', h('textarea', { rows: 3, onInput: (e) => { v.notes = e.target.value; } }, v.notes || '')), err,
+    didBox, field('Notes (private, never on the CV)', notesBox), err,
     h('div', { class: 'row wrap' }, h('button', { class: 'btn primary grow', onClick: save }, 'Save'), j ? h('button', { class: 'btn danger', onClick: () => {
       // Undo instead of a bare confirm, like Pay and Licences; its postings go with it, and come back with the Undo (T4-30)
       const before = S(), kids = Object.values(before.jobs || {}).filter(x => x.postingOf === j.id);

@@ -15,7 +15,7 @@ for (const ui of ['paper', 'clean', 'arcade']) for (const width of [360, 768, 12
   await p.addInitScript(([s, u]) => { localStorage.setItem('mandarin.state.v1', JSON.stringify(s)); localStorage.setItem('mandarin.ui', JSON.stringify({ ui: u, opus: 1 })); }, [seed, ui]);
   await p.goto(url); await p.waitForSelector('.view.active');
   const wide = [];
-  for (const v of ['today', 'calendar', 'team', 'nurses', 'month', 'career', 'more']) {
+  for (const v of ['today', 'calendar', 'team', 'month', 'career', 'more']) {
     await p.evaluate((x) => document.querySelector(`[data-view=${x}]`)?.click() || document.querySelector('#btnMore')?.click(), v); await sleep(250);
     const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (over > 1) wide.push(`${v} +${over}px`);

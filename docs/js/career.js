@@ -32,12 +32,19 @@ export const offerList = (s) => Object.values(s.offers || {}).sort((a, b) => (b.
 export const postingsOf = (s, id) => jobList(s).filter(x => x.postingOf === id);
 export const total = (j) => num(j.basic) + num(j.housing) + num(j.transport) + num(j.other);
 
+/** What you did in a job, one line each: the only words of a job that go on the CV. */
+const didLines = (x) => (Array.isArray(x) ? x : String(x || '').split('\n')).map(t => txt(t, 240).replace(/^[•·▪*-]\s*/, '')).filter(Boolean).slice(0, 12);
+const BULLET = /^\s*[•▪]\s*/;
+/** Lines that start with "• " in the notes: they read like CV lines. Everything else in the notes stays private. */
+export const bulletsIn = (j) => String(j?.notes || '').split('\n').filter(l => BULLET.test(l)).map(l => l.replace(BULLET, '').trim()).filter(Boolean);
+/** Moves those lines from the notes to "What I did", each once. */
+export function bulletsToDid(j) { const b = bulletsIn(j); if (!b.length) return j; const have = didLines(j.did); return { ...j, did: [...have, ...b.filter(x => !have.includes(x))], notes: String(j.notes).split('\n').filter(l => !BULLET.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim() }; }
 export function cleanJob(j) {
   const id = j.id || uid(), terms = Array.isArray(j.terms) ? j.terms : String(j.terms || '').split('\n');
   return { id, employer: txt(j.employer, 120), employerAr: txt(j.employerAr, 120), role: txt(j.role, 80), city: txt(j.city, 40), site: txt(j.site, 120), contractId: txt(j.contractId, 20), status: j.status === 'current' ? 'current' : 'past',
     start: dte(j.start), end: dte(j.end), left: dte(j.left), signed: dte(j.signed), hoursWeek: num(j.hoursWeek, 168) || 48, daysWeek: num(j.daysWeek, 7), basic: num(j.basic), housing: num(j.housing), transport: num(j.transport), other: num(j.other),
     transportProvided: !!j.transportProvided, leave: num(j.leave, 365), trialDays: num(j.trialDays, 365), renewNoticeDays: j.renewNoticeDays == null || j.renewNoticeDays === '' ? RENEW_NOTICE : num(j.renewNoticeDays, 365), renews: j.renews !== false, qiwa: txt(j.qiwa, 30), iqamaExpiry: dte(j.iqamaExpiry),
-    rating: rate(j.rating), again: ['yes', 'no', 'maybe', ''].includes(j.again) ? j.again : '', notes: txt(j.notes, 1200), postingOf: txt(j.postingOf, 20), weeks: num(j.weeks, 600), aspects: Object.fromEntries(ASPECTS.map(([k]) => [k, rate(j.aspects?.[k])])), reasonLeft: txt(j.reasonLeft, 400), terms: terms.map(t => txt(t, 400)).filter(Boolean).slice(0, 30), at: Date.now() };
+    rating: rate(j.rating), again: ['yes', 'no', 'maybe', ''].includes(j.again) ? j.again : '', notes: txt(j.notes, 1200), did: didLines(j.did), postingOf: txt(j.postingOf, 20), weeks: num(j.weeks, 600), aspects: Object.fromEntries(ASPECTS.map(([k]) => [k, rate(j.aspects?.[k])])), reasonLeft: txt(j.reasonLeft, 400), terms: terms.map(t => txt(t, 400)).filter(Boolean).slice(0, 30), at: Date.now() };
 }
 /** Problems that make a job sheet unsaveable (dates in the wrong order). */
 export function jobErrors(j) {

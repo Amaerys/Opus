@@ -4,10 +4,10 @@
 // files other apps read all keep the rota's code. Pure functions, except mark().
 import { interpretCode } from './rota-parser.js';
 import { zoneOf } from './zones.js';
+import { PLACES, placeId } from './sites-id.js';
+import { placeKey, icon, hasIcon } from './places.js';
 
-export const PLACES = [['UPO', /upper\s*office/i], ['LPO', /lower\s*office/i], ['UPV', /upper\s*village/i], ['LPV', /lower\s*village/i]];
-/** "Upper Village" → "UPV"; anything that is not one of the four places → ''. */
-export const placeId = (site) => PLACES.find(([, re]) => re.test(String(site || '')))?.[0] || '';
+export { PLACES, placeId };
 /** The place of a worked rota shift, or ''. Overtime has its own places (zones.js). */
 export const placeOf = (sh) => sh && sh.kind === 'work' && !sh.field ? placeId(sh.site) : '';
 /** Where Day / Night is said or drawn beside it: "UPV", an overtime place ("Hessn"), else the code. */
@@ -31,3 +31,5 @@ export function partOf(sh) {
 }
 /** "10–22", "18:30–06": the hours as short as a tile needs; '' when the rota gives none. */
 export function hoursOf(sh) { const f = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${m % 60 ? `:${String(m % 60).padStart(2, '0')}` : ''}`; return sh?.kind === 'work' && sh.hours ? `${f(sh.hours.start)}–${f(sh.hours.end)}` : ''; }
+/** What a day tile holds for a rota shift: the place's picture over its short name, with the moon or low sun; just the name when Opus has no picture. */
+export function siteTile(name, sh, size = 18) { const k = placeKey(sh), pic = hasIcon(k) ? icon(k, size) : null, b = document.createElement('b'), a = document.createElement('span'); a.className = 'zt'; b.textContent = name; if (name.length > 4) b.className = 'long'; a.append(...[pic, b, mark(sh)].filter(Boolean)); return a; }

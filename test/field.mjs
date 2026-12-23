@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const mem = new Map();
 globalThis.location = { href: 'https://x/' };
 globalThis.localStorage = { getItem: (k) => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), get length() { return mem.size; }, key: (i) => [...mem.keys()][i] };
-const Z = await import('../docs/js/zones.js'), FM = await import('../docs/js/field.js'), M = await import('../docs/js/model.js'), HUB = await import('../docs/js/hub.js'), ICS = await import('../docs/js/ics.js');
+const Z = await import('../docs/js/zones.js'), PLC = await import('../docs/js/places.js'), FM = await import('../docs/js/field.js'), M = await import('../docs/js/model.js'), HUB = await import('../docs/js/hub.js'), ICS = await import('../docs/js/ics.js');
 const IN = await import('../docs/js/inbox.js'), ST = await import('../docs/js/store.js'), CP = await import('../docs/js/cloudparts.js'), L = await import('../docs/js/labor.js');
 let fails = 0; const t = async (n, f) => { try { await f(); console.log('  ✓', n); } catch (e) { fails++; console.log('  ✗', n, '\n    ', e.stack.split('\n').slice(0, 3).join('\n     ')); } };
 
@@ -31,7 +31,7 @@ await t('a starred cell keeps its stars and takes the code’s hours; an unknown
 await t('screens name the place, never the sheet’s code: every code of the guide, an unknown one, a code given to another place', () => {
   const z = (c, s = {}) => Z.zoneOf(FM.shiftOf(c, s));
   assert.deepEqual(z('QD'), { id: 'hessn', short: 'Hessn', name: 'Alhessn', sub: 'Qeddiyah', icon: 'fort' }); assert.equal(FM.shiftOf('QD', {}).label, 'Overtime · Alhessn'); assert.equal(FM.shiftOf('QD', {}).out, 'Overtime · Qeddiyah · Alhessn');
-  for (const g of FM.guide({})) { const x = z(g.code); assert.ok(x.short && x.short.length <= 7 && x.name && Z.iconPath(x.icon), g.code); }
+  for (const g of FM.guide({})) { const x = z(g.code); assert.ok(x.short && x.short.length <= 7 && x.name && PLC.hasIcon(x.icon), g.code); }
   assert.equal(z('BW-A').short, 'America'); assert.equal(z('BW').short, 'World'); assert.deepEqual([z('XQ').short, z('XQ').icon], ['XQ', '']);
   const moved = { settings: { fieldGuide: { QD: { place: 'Arena', clinic: 'Gate 2', start: '08:00', end: '20:00' } } } }; assert.deepEqual([z('QD', moved).short, z('QD', moved).icon], ['Arena', '']);
   assert.equal(HUB.dayOut(withOt, D(23)).label, 'Overtime · Qeddiyah · Alhessn');   // what the other apps read has not changed

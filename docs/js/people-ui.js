@@ -2,6 +2,7 @@
 // work with you. Used by Team / Nurses, the day sheet and Today. Contact cards (numbers, socials, notes) belong to Clementine:
 // Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
 import { siteName, shiftName, mark, partOf, hoursOf } from './sites.js';
+import { placeCls, placeIcon, icon } from './places.js';
 import { zoneOf, zoneIcon } from './zones.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, relDay, fmtDur, DAY_SHORT, MONTHS } from './util.js';
 const initials = (n) => String(n).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
@@ -27,7 +28,12 @@ const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(
 const dayLabel = (d) => `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
 export const goNurses = (date) => { if (date) { nDate = startOfDay(date); nPinned = true; } };
 let nPinned = false;
-/** Entering the Nurses tab with no date: the day of the shift you are on now (last night's after midnight), else today (beta T3-03). */
+export const nurseDate = () => nDate;
+/** The board opened for a month: today when it is this month, else its first day (kept when the board is already in it). */
+export function showNurseDay(m) { const t = startOfDay(new Date()), same = (d) => d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth(); if (!same(nDate)) nDate = same(t) ? t : new Date(m.getFullYear(), m.getMonth(), 1); }
+/** The roster grid's side of Team, without changing which view you chose for next time. */
+export function showRosterOnce() { dirMode = 'roster'; }
+/** Opening the nurses with no date: the day of the shift you are on now (last night's after midnight), else today (beta T3-03). */
 export function nursesNow() { if (nPinned) { nPinned = false; return; } const s = S(), now = new Date(), cur = s ? myShiftNow(s, now) : null; nDate = cur?.live ? cur.date : startOfDay(now); }
 const closeSheets = () => document.querySelectorAll('.sheet-bg').forEach(e => e.remove());
 /** A sheet that ignores the second tap of a double tap (it would land on the backdrop and close the sheet at once). */
@@ -159,10 +165,11 @@ function postSheet(r, date) {
     h('div', { class: 'nb-move' }, r.choices.filter(id => id !== site).map(id => h('button', { class: 'btn', onClick: () => go(id) }, N.siteLabel(id)))),
     h('div', { class: 'row wrap', style: { marginTop: '12px' } }, h('button', { class: 'btn danger grow', onClick: () => { closeSheets(); clearPost(r, date); } }, k === 'sure' ? 'Clear posting' : 'Forget this tip'), h('button', { class: 'btn ghost grow', onClick: () => { closeSheets(); ctx.personSheet(r.person); } }, 'Her schedule'))]);
 }
+const SITE_PL = { UPV: 'pl-upv', LPV: 'pl-lpv', UPO: 'pl-upo', LPO: 'pl-lpo' };
 function siteTile(id, rows, date, tips = []) {
   const sure = rows.sort((a, b) => a.shift.type.localeCompare(b.shift.type) || nm(a).localeCompare(nm(b))), heard = tips.filter(r => !r.tip.guess), guess = tips.filter(r => r.tip.guess);
   const row = (r) => { const k = kindOf(r); return h('div', { class: `post-row ${k}` }, h('button', { class: 'pr-main', title: k === 'sure' ? 'Move or clear' : 'Confirm, move or forget', onClick: () => postSheet(r, date) }, ctx.shiftChip(r.shift, r.code), h('span', { class: 'ellipsis' }, nm(r)), k === 'sure' ? null : h('small', { class: 'pr-why' }, k === 'guess' ? 'last time?' : `heard${r.tip.from ? ' · ' + r.tip.from : ''}`)), h('button', { class: 'x', 'aria-label': `Clear ${nm(r)}`, title: 'Clear (can undo)', onClick: () => clearPost(r, date) }, '×')); };
-  return h('div', { class: `post-tile ${id}` }, h('div', { class: 'row' }, h('b', { class: 'grow' }, N.siteLabel(id)),
+  return h('div', { class: `post-tile ${id}` }, h('div', { class: 'row' }, h('b', { class: 'grow' }, h('span', { class: `x pl-ink ${SITE_PL[id] || ''}` }, icon((SITE_PL[id] || '').slice(3), 20), N.siteLabel(id))),
     h('span', { class: 'chip pt-count', title: `${sure.length} confirmed${heard.length ? `, ${heard.length} heard` : ''}${guess.length ? `, ${guess.length} guessed` : ''}` }, h('b', {}, sure.length), heard.length ? h('span', { class: 'pt-heard' }, ` +${heard.length}?`) : null, guess.length ? h('span', { class: 'pt-guess' }, ` ~${guess.length}`) : null)),
     usualLine(id, sure, date), sure.map(row), heard.map(row), guess.map(row), !sure.length && !tips.length ? h('div', { class: 'tiny dim' }, 'nobody yet') : null);
 }
@@ -182,7 +189,7 @@ function dayStrip(s, date) {
     const dot = !m.hasRota ? '' : m.posted ? (m.open ? 'part' : 'done') : m.heard ? 'heard' : m.guessed ? 'guess' : '';
     return h('button', { class: `nb-day ${sel ? 'sel' : ''} ${+m.date === today ? 'today' : ''} ${m.hasRota ? '' : 'none'} ${m.date.getDay() >= 5 ? 'we' : ''}`, 'aria-pressed': String(sel),
       'aria-label': `${dayLabel(m.date)}${work ? `, you: ${shiftName(mine.code, mine.shift)}` : ''}${m.hasRota ? `, ${m.posted} confirmed, ${m.heard} heard, ${m.open - m.heard - m.guessed} open` : ', no schedule'}`, onClick: () => { nDate = m.date; ctx.render(); } },
-      h('small', {}, DAY_SHORT[m.date.getDay()].slice(0, 2)), h('b', {}, m.date.getDate()), h('span', { class: `nb-me ${work ? '' : 'off'}` }, work ? [siteName(mine.code, mine.shift), mark(mine.shift)] : '·'), h('i', { class: `nb-dot ${dot}`, 'aria-hidden': 'true' })); }));
+      h('small', {}, DAY_SHORT[m.date.getDay()].slice(0, 2)), h('b', {}, m.date.getDate()), h('span', { class: `nb-me ${work ? placeCls(mine.shift) : 'off'}` }, work ? [siteName(mine.code, mine.shift), mark(mine.shift)] : '·'), h('i', { class: `nb-dot ${dot}`, 'aria-hidden': 'true' })); }));
 }
 /** Paste the leader's message ("UPV: Ann, Beth …"): names are matched to today's floating nurses and saved as heard (or confirmed). */
 function pasteSheet(date, text = '') {
@@ -394,9 +401,9 @@ export function personRota(p) {
       // your day behind theirs: your shift (on your own month only the overtime, which the rota does not have), or a ring when both are free
       const my = ghosts ? myDayOf(s, date) : null, me = (my?.work || []).filter(w => !mine || w.sh.field), free = !mine && sh.kind === 'off' && !!my?.off;
       if (me.length) { if (me.some(w => w.sh.field)) seen.ot = true; if (me.some(w => !w.sh.field)) seen.me = true; } if (free) seen.free = true;
-      const meTag = me.length ? h('span', { class: `pr-me ${sh.kind === 'off' ? 'big' : ''}`, 'aria-hidden': 'true' }, me.map(w => h('span', { class: `m-${w.sh.field ? 'fm' : /^[DNE]$/.test(w.sh.type) ? w.sh.type : 'o'}` }, h('i', {}, w.sh.field && sh.kind === 'off' ? zoneIcon(zoneOf(w.sh).icon, 13) : null, siteName(w.code, w.sh)), h('small', {}, sh.kind === 'off' ? [h('span', {}, partOf(w.sh)), h('span', {}, hoursOf(w.sh))] : partOf(w.sh))))) : null;
-      grid.append(h('button', { class: `pr-day t-${cls} ${me.length ? 'has-me' : ''} ${stCls(code)} ${date.getDay() >= 5 ? 'we' : ''} ${isToday ? 'today' : ''} ${sel === d ? 'sel' : ''}`, 'aria-label': `${dayLabel(date)}: ${shiftLine(sh)}${sharedDates.has(dk) ? ', with you' : ''}${me.length ? `. ${mine ? 'Also' : 'You:'} ${me.map(myWords).join(' and ')}` : free ? '. You are both off' : ''}`, 'aria-pressed': String(sel === d), onClick: () => { sel = sel === d ? null : d; paint(); } },
-        h('i', { class: 'pr-n' }, d), h('b', {}, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh).length > 4 ? '•' : siteName(code, sh)), sh.kind === 'work' && partOf(sh) ? h('span', { class: 'pr-part' }, partOf(sh)) : null, sh.kind === 'work' ? h('small', {}, sh.hours ? hoursOf(sh) : 'no hrs') : null, meTag, sharedDates.has(dk) ? h('em', { class: 'pr-with', title: 'You work this shift together' }) : free ? h('em', { class: 'pr-free', title: 'You are both off' }) : null));
+      const meTag = me.length ? h('span', { class: `pr-me ${sh.kind === 'off' ? 'big' : ''}`, 'aria-hidden': 'true' }, me.map(w => h('span', { class: `m-${w.sh.field ? 'fm' : /^[DNE]$/.test(w.sh.type) ? w.sh.type : 'o'} ${placeCls(w.sh).replace(/^pl /, '')}` }, h('i', {}, sh.kind !== 'off' ? null : w.sh.field ? zoneIcon(zoneOf(w.sh).icon, 13) : placeIcon(w.sh, 13), siteName(w.code, w.sh)), h('small', {}, sh.kind === 'off' ? [h('span', {}, partOf(w.sh)), h('span', {}, hoursOf(w.sh))] : partOf(w.sh))))) : null;
+      grid.append(h('button', { class: `pr-day t-${cls} ${me.length ? 'has-me' : ''} ${placeCls(sh) || stCls(code)} ${date.getDay() >= 5 ? 'we' : ''} ${isToday ? 'today' : ''} ${sel === d ? 'sel' : ''}`, 'aria-label': `${dayLabel(date)}: ${shiftLine(sh)}${sharedDates.has(dk) ? ', with you' : ''}${me.length ? `. ${mine ? 'Also' : 'You:'} ${me.map(myWords).join(' and ')}` : free ? '. You are both off' : ''}`, 'aria-pressed': String(sel === d), onClick: () => { sel = sel === d ? null : d; paint(); } },
+        h('i', { class: 'pr-n' }, d), placeIcon(sh, 18), h('b', {}, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'Leave' : siteName(code, sh).length > 4 ? (placeIcon(sh, 1) ? '' : '•') : siteName(code, sh)), sh.kind === 'work' && partOf(sh) ? h('span', { class: 'pr-part' }, partOf(sh)) : null, sh.kind === 'work' ? h('small', {}, sh.hours ? hoursOf(sh) : 'no hrs') : null, meTag, sharedDates.has(dk) ? h('em', { class: 'pr-with', title: 'You work this shift together' }) : free ? h('em', { class: 'pr-free', title: 'You are both off' }) : null));
     }
     // nights are N only; SF 13–01 / A2 14–02 get their own "late" tile. Hours carry a "+" when some shifts have none in the rota.
     const tiles = [[st.work, plural(st.work, 'shift').replace(/^\d+ /, '')], [`${st.hours}${st.noHours ? '+' : ''}`, 'hours'], [st.nights, st.nights === 1 ? 'night' : 'nights'], st.late ? [st.late, 'late'] : null, [st.off, 'days off'], st.leave ? [st.leave, 'leave'] : null, shared ? [shared, 'with you'] : null].filter(Boolean);
@@ -410,7 +417,7 @@ export function personRota(p) {
       s.me && !mine ? h('button', { class: `chip pr-mine ${mineOn() ? 'sel' : ''}`, role: 'switch', 'aria-checked': mineOn() ? 'true' : 'false', onClick: () => { setMineOn(!mineOn()); paint(); wrap.querySelector('.pr-mine')?.focus({ preventScroll: true }); } }, h('i', { 'aria-hidden': 'true' }), 'My shifts') : null,
       grid,
       sel ? dayDetail(r, person, sel) : null,
-      h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${stCls(code)}` }, h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label)),
+      h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${placeCls(sh).replace(/^pl /, '') || stCls(code)} ${placeCls(sh) ? 'pl-ink' : ''}` }, placeIcon(sh, 14), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label)),
         seen.me ? h('span', { class: 'pr-key k-me' }, h('i', { 'aria-hidden': 'true' }), 'Your shift') : null, seen.ot ? h('span', { class: 'pr-key k-me fm' }, h('i', { 'aria-hidden': 'true' }), 'Your overtime') : null, seen.free ? h('span', { class: 'pr-key k-free' }, h('i', { 'aria-hidden': 'true' }), 'You are both off') : null));
   }
   function dayDetail(r, person, d) {

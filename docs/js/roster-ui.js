@@ -3,6 +3,7 @@
 // shift, see who could take it. Names, dates and totals stay put while the grid scrolls. Rules in monthlook.js.
 import { h, keyOf, fromKey, fmtDur, startOfDay, DAY_NAMES, DAY_SHORT, MONTHS } from './util.js';
 import { siteName, mark, partOf, hoursOf } from './sites.js';
+import { placeCls, placeIcon } from './places.js';
 import { zoneOf, zoneIcon, zoneFull } from './zones.js';
 import { isMe, dayInfo } from './model.js';
 import { interpretCode } from './rota-parser.js';
@@ -11,10 +12,15 @@ import * as PL from './people-logic.js';
 import * as DIR from './directory.js';
 import * as T from './team.js';
 import * as ML from './monthlook.js';
-import { cellSheet, steadySheet, stCls, UNIT_LABELS, keyName, hoursShort, shiftLine } from './people-ui.js';
+import { nurseDate, showNurseDay, renderNurses, cellSheet, steadySheet, stCls, UNIT_LABELS, keyName, hoursShort, shiftLine } from './people-ui.js';
 
 let ctx = null, month = null, unit = '', query = '', zoom = false, sel = null, at = { id: '', left: null, top: 0 };
 export function initRoster(c) { ctx = c; }
+// Nurses live in Team since 2.14: who is posted where on one day (the board), or their whole month in the grid
+let nurseDay = true, asked = false;
+/** Everything that used to open the Nurses tab lands here; the board's day is set by people-ui (goNurses / nursesNow). */
+export function openNurses() { unit = 'nurse'; nurseDay = true; asked = true; sel = null; const d = nurseDate(); month = new Date(d.getFullYear(), d.getMonth(), 1); if (!nursesIn(month)) unit = ''; }
+const nursesIn = (m) => N.nurseRotaFor(S(), m);
 const S = () => ctx.S();
 const bare = (n) => String(n).replace(/^Dr\.?\s*/i, '').replace(/\s*-\s*TL$/, '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -31,7 +37,8 @@ function onHold(el, run, ms = 450) {
 }
 
 export function renderRoster() {
-  const s = S(), rotas = Object.values(s.rotas); if (!rotas.length) return [h('div', { class: 'card empty' }, 'No schedules loaded', h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '10px' } }, ctx.importButton('Import schedules')))];
+  const s = S(), rotas = Object.values(s.rotas); if (unit === 'nurse' && nurseDay && rotas.length) { const d = nurseDate(); month = new Date(d.getFullYear(), d.getMonth(), 1); }
+  if (!rotas.length) return [h('div', { class: 'card empty' }, 'No schedules loaded', h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '10px' } }, ctx.importButton('Import schedules')))];
   const nowD = new Date(); if (!month) month = new Date(nowD.getFullYear(), nowD.getMonth(), 1);
   const y = month.getFullYear(), mo = month.getMonth() + 1, ofMonth = rotas.filter(r => r.year === y && r.month === mo), goTo = (d) => { month = d; sel = null; ctx.render(); };
   // the unit you picked (GP / Nurses / FSED…) stays picked when you change month
@@ -41,7 +48,11 @@ export function renderRoster() {
     return [nav, h('div', { class: 'card empty' }, h('div', {}, `No schedule loaded for ${MONTHS[mo - 1]} ${y}`), h('div', { class: 'row wrap', style: { justifyContent: 'center', marginTop: '10px' } }, h('button', { class: 'btn', onClick: () => goTo(new Date(near.year, near.month - 1, 1)) }, `Go to ${MONTHS[near.month - 1]} ${near.year}`), ctx.importButton('Import schedules')))];
   }
   const r = ofMonth.find(x => x.unitKind === unit) || ofMonth.find(x => x.unitKind === 'gp') || ofMonth[0];
-  const picker = ofMonth.length > 1 ? h('div', { class: 'chips', style: { marginBottom: '8px' } }, ofMonth.map(x => h('button', { class: `chip ${x.id === r.id ? 'sel' : ''}`, onClick: () => { unit = x.unitKind; sel = null; ctx.render(); } }, `${UNIT_LABELS[x.unitKind] || x.unit} · ${x.people.length}`))) : null;
+  const seg = r.unitKind === 'nurse' ? h('div', { class: 'seg', role: 'group', 'aria-label': 'Nurses' }, [[true, 'One day'], [false, 'Whole month']].map(([v, l]) => h('button', { class: nurseDay === v ? 'active' : '', 'aria-pressed': String(nurseDay === v), onClick: () => { nurseDay = v; sel = null; if (v) showNurseDay(month); ctx.render(); } }, l))) : null;
+  // no nurse schedule this month: a quiet way to add one; said out loud only when you came here for the nurses
+  const noNurses = nursesIn(month) || (!asked && !rotas.some(x => x.unitKind === 'nurse')) ? null : asked ? h('div', { class: 'card row wrap rg-non' }, h('div', { class: 'grow small' }, `No nurse schedule for ${MONTHS[mo - 1]} ${y} yet.`), ctx.importButton('Import it')) : null; asked = false;
+  const picker = ofMonth.length > 1 ? h('div', { class: 'chips', style: { marginBottom: '8px' } }, ofMonth.map(x => h('button', { class: `chip ${x.id === r.id ? 'sel' : ''}`, onClick: () => { unit = x.unitKind; sel = null; if (unit === 'nurse' && nurseDay) showNurseDay(month); ctx.render(); } }, `${UNIT_LABELS[x.unitKind] || x.unit} · ${x.people.length}`))) : null;
+  if (r.unitKind === 'nurse' && nurseDay) return [picker, seg, ...[renderNurses()].flat()];
   const nurseMap = r.unitKind === 'nurse' ? new Map(N.nurses(s).map(n => [ctx.personKeyOf(n), n])) : new Map(), all = ML.rowsOf(s, r);
   // same matcher as the list (name, title, unit, clinic, group, saved note/handles, number); its own text, so the two boxes never leak into each other
   const rows = all.filter(({ p, key }) => PL.matches(query, { p, units: [r.unitKind], clinic: nurseMap.get(key)?.clinic || p.clinic, group: N.GROUPS[p.group]?.label, contact: DIR.contactOf(key) }));
@@ -59,11 +70,11 @@ export function renderRoster() {
     onHold(name, () => lookSheet(r, all, row)); cells.push(name); const els = [name]; rowEls.push(els);
     const t = ML.total(row), tot = h('button', { class: `rg-tot ${t.n ? '' : 'none'}`, 'aria-label': `${bare(p.name)}: ${plural(t.n, 'shift')}${t.posted ? `, ${plural(t.posted, 'day')} on a posting` : ''} this month. Open the month in numbers`, onClick: () => lookSheet(r, all, row) }, t.n || (t.posted ? '•' : '–'));
     const whole = PL.wholeMonth(r, p);
-    if (whole && !me) { const sh = interpretCode(whole, r.legend, r.unitKind); used.set(whole, sh); cells.push(h('button', { class: `rg-c rg-span t-${PL.tClass(sh)}`, style: { gridColumn: `span ${cols}` }, 'aria-label': `${p.name}: ${sh.label} all month`, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-span-l' }, `${sh.label} · all month`)), tot); return; }
+    if (whole && !me) { const sh = interpretCode(whole, r.legend, r.unitKind); used.set(whole, sh); cells.push(h('button', { class: `rg-c rg-span t-${PL.tClass(sh)} ${placeCls(sh)}`, style: { gridColumn: `span ${cols}` }, 'aria-label': `${p.name}: ${sh.label} all month`, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-span-l' }, placeIcon(sh, 14), `${sh.label} · all month`)), tot); return; }
     for (let d = 1; d <= cols; d++) {
       const { code, sh, swap } = row.days[d - 1], ot = me ? ML.overtimeOn(s, dateAt(d)) : null, free = sh.kind === 'off';
       if (code && !free) used.set(code, sh); const nm = free ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh);
-      const c = h('button', { class: `rg-c t-${ot && free ? 'fm' : PL.tClass(sh)} ${ot && free ? '' : stCls(code)} ${dow(d) >= 5 ? 'we' : ''} ${todayN === d ? 'today' : ''} ${swap ? 'swapped' : ''} ${ot && !free ? 'has-ot' : ''}`, dataset: { row: ri, d }, 'aria-label': `${p.name}, ${d} ${MONTHS[mo - 1]}: ${shiftLine(sh)}${ot ? `, overtime at ${zoneFull(ot.shift)}` : ''}${swap ? ', corrected by you' : ''}` }, ot && free ? zoneIcon(zoneOf(ot.shift).icon, 14) || 'OT' : nm.length > 3 ? '•' : nm, ot && free ? null : mark(sh));
+      const c = h('button', { class: `rg-c t-${ot && free ? 'fm' : PL.tClass(sh)} ${ot && free ? placeCls(ot.shift) : placeCls(sh) || stCls(code)} ${dow(d) >= 5 ? 'we' : ''} ${todayN === d ? 'today' : ''} ${swap ? 'swapped' : ''} ${ot && !free ? 'has-ot' : ''}`, dataset: { row: ri, d }, 'aria-label': `${p.name}, ${d} ${MONTHS[mo - 1]}: ${shiftLine(sh)}${ot ? `, overtime at ${zoneFull(ot.shift)}` : ''}${swap ? ', corrected by you' : ''}` }, ot && free ? zoneIcon(zoneOf(ot.shift).icon, 14) || 'OT' : [zoom ? placeIcon(sh, 15) : null, nm.length > 3 ? (zoom && placeIcon(sh, 1) ? '' : '•') : nm], ot && free ? null : mark(sh));
       cells.push(c); els[d] = c;
     }
     cells.push(tot); els.tot = tot;
@@ -84,7 +95,8 @@ export function renderRoster() {
     els.forEach(e => light(e, 'hl')); light(els.tot, 'hl'); rowEls.forEach(e => light(e[d], 'hl')); light(head[d], 'hl'); light(grid.querySelector(`.rg-f[data-day="${d}"]`), 'hl'); light(els[d], 'hx');
     const row = rows[ri], x = row.days[d - 1], date = dateAt(d), ot = row.me ? ML.overtimeOn(s, date) : null, what = x.sh.kind === 'off' ? (ot ? '' : 'Off') : x.sh.kind === 'leave' ? x.sh.label || 'Leave' : [siteName(x.code, x.sh), partOf(x.sh), hoursOf(x.sh)].filter(Boolean).join(', ');
     const future = startOfDay(date) >= startOfDay(nowD), mine = row.me && gp && x.sh.kind === 'work' && future;
-    say.classList.add('on'); say.replaceChildren(h('div', { class: 'grow' }, h('b', {}, `${row.me ? 'You' : bare(row.p.name)}, ${dayWords(date)}`), h('div', { class: 'small' }, [what, ot ? `Overtime at ${zoneOf(ot.shift).name}, ${hoursOf(ot.shift)}` : '', x.swap ? 'corrected by you' : ''].filter(Boolean).join(' · '))),
+    const face = ot && x.sh.kind === 'off' ? ot.shift : x.sh, pi = face.field ? zoneIcon(zoneOf(face).icon, 24) : placeIcon(face, 24);
+    say.classList.add('on'); say.replaceChildren(pi ? h('span', { class: `rg-pic ${placeCls(face)}` }, pi) : '', h('div', { class: 'grow' }, h('b', {}, `${row.me ? 'You' : bare(row.p.name)}, ${dayWords(date)}`), h('div', { class: 'small' }, [what, ot ? `Overtime at ${zoneOf(ot.shift).name}, ${hoursOf(ot.shift)}` : '', x.swap ? 'corrected by you' : ''].filter(Boolean).join(' · '))),
       mine ? h('button', { class: 'btn sm primary', onClick: () => coverSheet(date) }, 'Who’s free?') : null, h('button', { class: 'btn sm ghost', onClick: () => cellSheet(r, row.p, d, x) }, 'More'), h('button', { class: 'btn sm ghost rg-x', 'aria-label': 'Clear', onClick: () => { sel = null; show(); } }, '✕'));
   };
   grid.addEventListener('click', (e) => {
@@ -97,9 +109,10 @@ export function renderRoster() {
   box.addEventListener('scroll', () => { if (box.isConnected) at = { id: `${r.id}${zoom}`, left: box.scrollLeft, top: box.scrollTop }; }, { passive: true });
   const place = () => { if (!box.isConnected || !box.clientWidth) return false; if (at.id === `${r.id}${zoom}` && at.left != null) { box.scrollLeft = at.left; box.scrollTop = at.top; } else { const w = head[2] ? head[2].offsetLeft - head[1].offsetLeft : 30; box.scrollLeft = todayN ? Math.max(0, (todayN - 3) * w) : 0; } return true; };
   requestAnimationFrame(() => { if (!place()) setTimeout(place, 120); });
-  const legend = [...used.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).slice(0, 24).map(([code, sh]) => h('span', { class: `rg-key` }, h('i', { class: `rg-sw t-${PL.tClass(sh)} ${stCls(code)}`, 'aria-hidden': 'true' }), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ \(.*\)$/, ''), sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label));
-  return [nav, picker, h('div', { class: 'row rg-tools' }, input, big), say, box, legend.length ? h('div', { class: 'rg-legend' }, legend) : null,
-    h('div', { class: 'tiny dim', style: { margin: '6px 2px' } }, `${rows.length} ${rows.length === 1 ? 'person' : 'people'}${gp ? ` · Σ counts shifts with hours; leave, days off and postings without hours (•) are not in it · edge stripe = site` : ''}`)];
+  const legend = [...used.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).slice(0, 24).map(([code, sh]) => h('span', { class: `rg-key` }, h('i', { class: `rg-sw t-${PL.tClass(sh)} ${placeCls(sh) || stCls(code)}`, 'aria-hidden': 'true' }, placeIcon(sh, 14)), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ \(.*\)$/, ''), sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label));
+  return [nav, noNurses, picker, seg, h('div', { class: 'row rg-tools' }, input, big), say, box, legend.length ? h('div', { class: 'rg-legend' }, legend) : null,
+    h('div', { class: 'tiny dim', style: { margin: '6px 2px' } }, `${rows.length} ${rows.length === 1 ? 'person' : 'people'}${gp ? ` · Σ counts shifts with hours; leave, days off and postings without hours (•) are not in it · colour = place, deeper = evening, deepest = night` : ''}`),
+    nursesIn(month) ? null : h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, ctx.importButton('Add the nurse schedule'))];
 }
 let outside = null;
 function clearWhenOutside(run, ...keep) { if (outside) document.removeEventListener('click', outside); outside = (e) => { if (!keep[0].isConnected) { document.removeEventListener('click', outside); return; } if (e.target.isConnected && !keep.some(k => k.contains(e.target)) && !e.target.closest('.sheet-bg, .tabs')) run(); }; document.addEventListener('click', outside); }
@@ -111,8 +124,8 @@ function lookSheet(r, all, row) {
   const s = S(), o = ML.look(r, row), avg = ML.average(r, all), gp = r.unitKind === 'gp', prefix = `${r.year}-${String(r.month).padStart(2, '0')}`, withMe = row.me || !s.me ? null : [...T.daysWith(s, row.key)].filter(k => k.startsWith(prefix)).sort();
   const bar = (label, v, a, max, unitW = '') => { const m = Math.max(max, v, a, 1); return h('div', { class: 'lk-row', role: 'img', 'aria-label': `${label}: ${v}${unitW}, average ${a}${unitW}` }, h('span', { class: 'lk-l' }, label), h('b', {}, `${v}${unitW}`), h('span', { class: 'lk-bar' }, h('i', { style: { width: `${v / m * 100}%` } }), h('em', { style: { left: `${a / m * 100}%` } })), h('span', { class: 'tiny dim' }, `avg ${a}`)); };
   const mx = {}; for (const x of all) { const l = ML.look(r, x); for (const k of ['shifts', 'hours', 'nights', 'evenings', 'weekend', 'run']) mx[k] = Math.max(mx[k] || 0, l[k]); }
-  const strip = h('div', { class: 'lk-strip', 'aria-hidden': 'true' }, row.days.map((x, i) => h('i', { class: `t-${PL.tClass(x.sh)}`, title: `${i + 1}: ${ML.nameOfShift(x)}` })));
-  const ot = row.me ? row.days.map((_, i) => ML.overtimeOn(s, new Date(r.year, r.month - 1, i + 1))).filter(Boolean) : [], chips = (l) => h('div', { class: 'chips' }, l.map(p => h('span', { class: 'chip' }, `${p.name} × ${p.n}`)));
+  const strip = h('div', { class: 'lk-strip', 'aria-hidden': 'true' }, row.days.map((x, i) => h('i', { class: `t-${PL.tClass(x.sh)} ${placeCls(x.sh)}`, title: `${i + 1}: ${ML.nameOfShift(x)}` })));
+  const ot = row.me ? row.days.map((_, i) => ML.overtimeOn(s, new Date(r.year, r.month - 1, i + 1))).filter(Boolean) : [], chips = (l) => h('div', { class: 'chips' }, l.map(p => h('span', { class: `chip ${placeCls(p.sh).replace(/pp-./, 'pp-D')}` }, placeIcon(p.sh, 14), `${p.name} × ${p.n}`)));
   steadySheet([h('h2', {}, row.me ? 'Your month' : bare(row.p.name)), h('div', { class: 'small muted' }, `${MONTHS[r.month - 1]} ${r.year} · ${UNIT_LABELS[r.unitKind] || r.unit}`),
     h('p', { class: 'lk-say' }, ML.inWords(o, avg)), strip,
     o.shifts ? h('div', { class: 'lk' }, bar('Shifts', o.shifts, avg.shifts, mx.shifts), bar('Hours', o.hours, avg.hours, mx.hours, 'h'), bar('Nights', o.nights, avg.nights, mx.nights), bar('Evenings', o.evenings, avg.evenings, mx.evenings), bar('Fri and Sat', o.weekend, avg.weekend, mx.weekend), bar('Longest run', o.run, avg.run, mx.run, ' d')) : null,
@@ -129,7 +142,7 @@ function daySheet(r, all, d) {
   const date = new Date(r.year, r.month - 1, d), b = ML.dayBoard(r, all, d), pd = ML.perDay(r, all), who = (x, extra = '') => h('button', { class: `chip ${x.me ? 'sel' : ''}`, onClick: () => { closeSheets(); ctx.personSheet(x.p); } }, x.me ? 'You' : bare(x.p.name).split(' ').slice(0, 2).join(' '), extra ? h('small', { class: 'dim' }, ` ${extra}`) : null);
   const quiet = (label, l, extra) => (l.length ? h('details', { class: 'rd-more' }, h('summary', {}, `${label} (${l.length})`), h('div', { class: 'chips' }, l.map(x => who(x, extra?.(x))))) : null);
   steadySheet([h('h2', {}, dayWords(date, true)), h('div', { class: 'small muted' }, `${pd.on[d - 1]} on${r.unitKind === 'gp' ? ' at the clinics' : ''}, ${pd.avg} on an average day${pd.thin[d - 1] ? ' · a thin day this month' : ''}`),
-    b.places.map(pl => h('div', { class: 'card rd-place' }, h('div', { class: 'title' }, `${pl.place} · ${pl.n}`), pl.parts.map(pt => h('div', { class: 'rd-part' }, h('span', { class: `rd-l ${{ Day: 'D', Eve: 'E', Night: 'N' }[pt.part] || ''}` }, pt.part || 'On', h('small', {}, hoursOf(pt.people[0].sh))), h('div', { class: 'chips' }, pt.people.map(x => who(x))))))),
+    b.places.map(pl => h('div', { class: 'card rd-place' }, h('div', { class: `title ${placeCls(pl.sh).replace(/^pl /, '')} pl-ink` }, placeIcon(pl.sh, 20), `${pl.place} · ${pl.n}`), pl.parts.map(pt => h('div', { class: 'rd-part' }, h('span', { class: `rd-l ${{ Day: 'D', Eve: 'E', Night: 'N' }[pt.part] || ''}` }, pt.part || 'On', h('small', {}, hoursOf(pt.people[0].sh))), h('div', { class: 'chips' }, pt.people.map(x => who(x))))))),
     b.places.length ? null : h('p', { class: 'muted' }, 'Nobody on that day in this rota.'),
     quiet('On a posting', b.posted, x => x.sh.label), quiet('On leave', b.leave), quiet('Off', b.off),
     h('div', { class: 'row' }, h('button', { class: 'btn grow', onClick: () => { closeSheets(); ctx.openDay(date); } }, 'Open that day'))]);

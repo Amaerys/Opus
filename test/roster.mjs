@@ -20,7 +20,7 @@ t('a shift is a working day with hours: admin counts, leave and off do not, a po
   assert.deepEqual(ML.total(at('2')), { n: 4, posted: 0 }); assert.deepEqual(ML.total(at('3')), { n: 4, posted: 0 }); assert.deepEqual(ML.total(at('5')), { n: 0, posted: 31 });
 });
 t('one month in numbers: hours, nights, weekends (Fri and Sat), places by name, the longest run', () => {
-  const o = ML.look(r, at('1')); assert.deepEqual([o.shifts, o.hours, o.nights, o.weekend, o.run], [6, 72, 1, 1, 3]); assert.deepEqual(o.places, [{ name: 'UPV', n: 6 }]);
+  const o = ML.look(r, at('1')); assert.deepEqual([o.shifts, o.hours, o.nights, o.weekend, o.run], [6, 72, 1, 1, 3]); assert.deepEqual(o.places.map(({ name, n }) => ({ name, n })), [{ name: 'UPV', n: 6 }]);
   const b = ML.look(r, at('3')); assert.deepEqual([b.leave, b.weekend, b.run], [2, 2, 3]);
 });
 t('the average leaves out people with no shift at all; the words name what stands out', () => {

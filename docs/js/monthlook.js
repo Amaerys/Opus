@@ -24,16 +24,16 @@ const placeName = (x) => placeOf(x.sh) || (x.sh.site ? x.sh.site.replace(/\s*-\s
 
 /** One person's month in numbers. */
 export function look(r, row) {
-  const o = { shifts: 0, hours: 0, nights: 0, evenings: 0, weekend: 0, off: 0, leave: 0, posted: 0, other: 0, run: 0, offRun: 0, places: [], posts: [], busiest: null }; let run = 0, off = 0; const pl = new Map(), po = new Map(), wk = new Map();
+  const o = { shifts: 0, hours: 0, nights: 0, evenings: 0, weekend: 0, off: 0, leave: 0, posted: 0, other: 0, run: 0, offRun: 0, places: [], posts: [], busiest: null }; let run = 0, off = 0; const pl = new Map(), po = new Map(), wk = new Map(), eg = new Map();   // eg: one shift of each place, for its picture and colour
   row.days.forEach((x, i) => {
     const { sh } = x, dow = dateOf(r, i + 1).getDay();
     if (sh.kind === 'work') { run++; off = 0; o.run = Math.max(o.run, run); } else { run = 0; if (sh.kind === 'off') { off++; o.offRun = Math.max(o.offRun, off); } else off = 0; }
     if (counts(sh)) {
       o.shifts++; const h = (sh.hours.durationMin || 0) / 60; o.hours += h; if (isNight(sh)) o.nights++; else if (sh.type === 'E' || isLate(sh)) o.evenings++; if (dow >= 5) o.weekend++;
-      const n = placeName(x); pl.set(n, (pl.get(n) || 0) + 1); const w = i + 1 - dow; wk.set(w, (wk.get(w) || 0) + h);
-    } else if (posted(sh)) { o.posted++; const n = sh.label || x.code; po.set(n, (po.get(n) || 0) + 1); } else if (sh.kind === 'leave') o.leave++; else if (sh.kind === 'off') o.off++; else o.other++;
+      const n = placeName(x); pl.set(n, (pl.get(n) || 0) + 1); if (!eg.has(n)) eg.set(n, sh); const w = i + 1 - dow; wk.set(w, (wk.get(w) || 0) + h);
+    } else if (posted(sh)) { o.posted++; const n = sh.label || x.code; po.set(n, (po.get(n) || 0) + 1); if (!eg.has(n)) eg.set(n, sh); } else if (sh.kind === 'leave') o.leave++; else if (sh.kind === 'off') o.off++; else o.other++;
   });
-  const list = (m) => [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const list = (m) => [...m].map(([name, n]) => ({ name, n, sh: eg.get(name) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   o.hours = Math.round(o.hours); o.places = list(pl); o.posts = list(po);
   const b = [...wk].sort((x, y) => y[1] - x[1])[0]; if (b) o.busiest = { from: Math.max(1, b[0]), to: Math.min(r.daysInMonth, b[0] + 6), hours: Math.round(b[1]) };
   return o;
@@ -57,7 +57,7 @@ export function inWords(o, avg) {
 export function dayBoard(r, rows, d) {
   const by = new Map(), out = { places: [], posted: [], leave: [], off: [] }, ORD = ['Day', 'Eve', 'Night', ''];
   for (const row of rows) { const x = row.days[d - 1], it = { p: row.p, me: row.me, ...x }; if (x.sh.kind === 'leave') out.leave.push(it); else if (x.sh.kind === 'off') out.off.push(it); else if (!counts(x.sh)) out.posted.push(it); else { const k = r.unitKind === 'gp' ? placeName(x) : x.sh.label.replace(/ ·.*/, ''), m = by.get(k) || new Map(), pt = partOf(x.sh); m.set(pt, [...(m.get(pt) || []), it]); by.set(k, m); } }
-  out.places = [...by].map(([place, m]) => ({ place, n: [...m.values()].flat().length, known: /^(UPV|LPV|UPO|LPO)$/.test(place), parts: [...m].map(([part, people]) => ({ part, people })).sort((a, b) => ORD.indexOf(a.part) - ORD.indexOf(b.part)) })).sort((a, b) => b.known - a.known || b.n - a.n || a.place.localeCompare(b.place));
+  out.places = [...by].map(([place, m]) => ({ place, sh: [...m.values()][0][0].sh, n: [...m.values()].flat().length, known: /^(UPV|LPV|UPO|LPO)$/.test(place), parts: [...m].map(([part, people]) => ({ part, people })).sort((a, b) => ORD.indexOf(a.part) - ORD.indexOf(b.part)) })).sort((a, b) => b.known - a.known || b.n - a.n || a.place.localeCompare(b.place));
   return out;
 }
 /** Doctors on per day at the clinics, those elsewhere (admin, HQ, compounds, postings), and the thin days of THIS month: clearly under its own average. */

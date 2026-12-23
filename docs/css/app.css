@@ -1893,3 +1893,52 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .rd-place { padding: 12px 14px; } .rd-part { display: grid; grid-template-columns: 54px 1fr; gap: 10px; align-items: start; margin-top: 8px; } .rd-l { font-weight: 700; font-size: 13px; } .rd-l small { display: block; color: var(--dim); font-weight: 500; font-size: 11px; } .rd-l.N { color: var(--night); } .rd-l.E { color: var(--orange2); } .rd-more { margin: 10px 0; } .rd-more summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 .pr-look { margin: 2px 0 8px; }
 :root[data-ui="paper"] .lk-strip i.t-D { background: #f0b429; }
+
+/* 2.14.0: one picture and one colour per place (places.js), the same on every screen. The colour says WHERE; the part of the day is the
+   depth of the colour (pale day, stronger evening, deep night) plus the moon or low sun. Leave is grey. Never colour alone: the name and
+   the picture always stand with it. --pl the hue · --pb/--pi day tile and its ink · --pe/--pj evening · --pn/--pk night. */
+:root {
+  --rb: linear-gradient(115deg, #ff5b5b, #ff9f43 22%, #ffd93d 42%, #3fcf6d 60%, #3d9bff 80%, #a970ff);
+  --rb-soft: linear-gradient(115deg, #ff5b5b66, #ff9f4366 22%, #ffd93d59 42%, #3fcf6d59 60%, #3d9bff66 80%, #a970ff73);
+}
+.pl-upv { --pl: #b07cff; --pn: #6f35d8; --pi: #d3b8ff; } .pl-lpv { --pl: #ff4a5f; --pn: #b3122c; --pi: #ff9aa5; }
+.pl-upo { --pl: #6d92ea; --pn: #1c3f9a; --pi: #aac3ff; --pb: #17274f; --pe: #1c3373; } .pl-lpo { --pl: #ff8a45; --pn: #b24a05; --pi: #ffb385; }
+.pl-sf { --pl: #ffd93d; --pn: #7a3fd0; --pi: #fff; }
+.pl-hq, .pl-spd, .pl-stc, .pl-compound { --pl: #cfae72; --pn: #75571f; --pi: #e6cfa1; }
+.pl-airport { --pl: #46b6f2; --pn: #0d5f94; --pi: #9bdbff; } .pl-plant { --pl: #93a9c2; --pn: #45596f; --pi: #c3d2e2; }
+.pl-season { --pl: #b8cc3a; --pn: #5d6a0c; --pi: #dbe98a; } .pl-admin { --pl: #9298ad; --pn: #4f556b; --pi: #c3c8d8; }
+.pl-leave { --pl: #7c8297; --pn: #4f556b; --pi: #a9aec0; } .pl-ot { --pl: #27b5a5; --pn: #0c6d63; --pi: #6fdccf; }
+[class*=" pl-"], [class^="pl-"] { --pg: var(--pb, color-mix(in srgb, var(--pl) 20%, var(--card))); --ph: var(--pe, color-mix(in srgb, var(--pl) 40%, var(--card))); --pj: #fff; --pk: #fff; --pd: color-mix(in srgb, var(--pl) 50%, transparent); }
+:is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-upv { --pl: #7c3aed; --pn: #5b21b6; --pi: #5b21b6; } :is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-lpv { --pl: #dc2036; --pn: #a30f24; --pi: #a30f24; }
+:is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-upo { --pl: #27479b; --pn: #14285f; --pi: #1b3270; --pb: #dbe3f7; --pe: #b5c5ee; } :is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-lpo { --pl: #ea6a0c; --pn: #a34407; --pi: #97400a; }
+:is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-sf { --pl: #c98a00; --pi: #1b1b22; } :is(:root[data-theme="light"], :root[data-ui="paper"]) :is(.pl-hq, .pl-spd, .pl-stc, .pl-compound) { --pl: #a17b36; --pn: #6b4e1b; --pi: #644916; }
+:is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-airport { --pl: #0284c7; --pi: #075985; } :is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-plant { --pl: #56708c; --pi: #3b5068; }
+:is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-season { --pl: #7d8f12; --pi: #4d590b; } :is(:root[data-theme="light"], :root[data-ui="paper"]) :is(.pl-admin, .pl-leave) { --pl: #6b7185; --pi: #4b5164; }
+:is(:root[data-theme="light"], :root[data-ui="paper"]) .pl-ot { --pl: #12998a; --pi: #0b5f56; }
+:is(:root[data-theme="light"], :root[data-ui="paper"]) :is([class*=" pl-"], [class^="pl-"]) { --pg: var(--pb, color-mix(in srgb, var(--pl) 15%, #fff)); --ph: var(--pe, color-mix(in srgb, var(--pl) 34%, #fff)); --pj: color-mix(in srgb, var(--pi) 88%, #000); }
+/* painted (the doubled :root only outranks the older per-theme colours of D, E and N) */
+:root:root:root:root:root:root .pl { background: var(--pg); color: var(--pi); border-color: var(--pd); }
+:root:root:root:root:root:root .pl.pp-E { background: var(--ph); color: var(--pj); }
+:root:root:root:root:root:root .pl.pp-N { background: var(--pn); color: var(--pk); border-color: color-mix(in srgb, var(--pl) 70%, transparent); }
+:root:root:root:root:root:root .pl.pl-sf { background: var(--rb-soft), var(--card); color: var(--pi); border-color: transparent; }
+:root:root:root:root:root:root .pl :is(.code, .n, .d, .cal-t, .wh, .with, .pr-n, .pr-part, small) { color: inherit; background: none; box-shadow: none; }
+:root:root:root:root:root:root .pl.past:not(.today) { opacity: .72; }
+.pl-ink { color: var(--pi); display: flex; align-items: center; gap: 7px; } .pl-ink .zi, .pl-ink.pl-sf { color: var(--text); } .pl-ink:not(.pl-sf) .zi { color: var(--pl); }
+/* tiles */
+.week .wd.pl .code, .cal .day.pl .code { height: auto; width: auto; max-width: 100%; padding: 0; margin: 2px 0 0; overflow: visible; display: inline-block; }
+.cal .day.pl .code .mk { top: 7px; right: 5px; } .cal .day.pl .code .zt .mk, .week .wd.pl .code .zt .mk { position: absolute; }
+.cal .day.pl .zt b { font-size: 12px; } .cal .day.pl .zt b.long { font-size: 10.5px; }
+:root:root:root:root:root:root .cal .day.pl.today, :root:root:root:root:root:root .week .wd.pl.today, :root:root:root:root:root:root .pr-day.pl.today { border-color: var(--text); box-shadow: 0 0 0 1.5px var(--text); }
+/* roster grid: names and colour in the small cells, pictures in the big ones and the legend */
+.rg.zoom .rg-c { flex-direction: column; gap: 0; line-height: 1; } .rg-sw .zi { display: block; } .rg-sw { min-width: 20px; min-height: 20px; display: inline-grid; place-items: center; }
+:root:root:root:root:root:root .rg-c.pl { border-color: rgba(127, 127, 127, .12); } .rg-c.hx { box-shadow: inset 0 0 0 2px var(--text); }
+:root:root:root:root:root:root .rg-c.pl.today { box-shadow: inset 1.5px 0 0 var(--orange2), inset -1.5px 0 0 var(--orange2); } :root:root:root:root:root:root .rg-c.pl.hx { box-shadow: inset 0 0 0 2px var(--text); }
+.rg-span-l .zi { margin-right: 5px; } .rg-pic { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; }
+.lk-strip i.pl { background: var(--pl) !important; opacity: 1; } .lk-strip i.pl.pp-N { background: var(--pn) !important; } .lk-strip i.pl.pl-sf { background: var(--rb) !important; } .lk-strip i.pl.pl-leave { opacity: .45; }
+.pr-day.pl { padding-top: 6px; min-height: 80px; } .pr-day.pl.has-me { min-height: 98px; } .pr-me [class*=" pl-"] { --mc: var(--pl); }
+.card.hero[class*=" pl-"] { border-left: 4px solid var(--pl); } .card.hero[class*=" pl-"] .big .zi { color: var(--pl); vertical-align: -.12em; } .card.hero.pl-sf { border-image: var(--rb) 1; }
+.dial-zi[class*=" pl-"] { fill: none; color: var(--pl); }
+.chip .zi { margin-left: -2px; }
+.deep-key i { width: 9px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 25%, transparent); margin-right: -3px; } .deep-key i:nth-child(2) { background: color-mix(in srgb, var(--muted) 55%, transparent); } .deep-key i:nth-child(3) { background: var(--text); margin-right: 0; }
+@media (max-width: 380px) { .cal .day.pl .zt b.long { font-size: 9.5px; } .cal .day.pl .zt b { font-size: 11px; } }
+.view .seg + .nb-board, .view .seg + .rg-tools { margin-top: 10px; } .chips + .seg { margin-top: 2px; }

@@ -1,6 +1,7 @@
 // Work → Calendar: month report (with a shareable picture of your month), leave planner, and richer swap options in the cover sheet.
 import { shiftName, siteName, placeOf } from './sites.js';
 import { zoneOf, zoneFull } from './zones.js';
+import { placeKey, partKey, iconShape, RAINBOW } from './places.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, DAY_SHORT, MONTHS } from './util.js';
 import * as P from './plans.js';
 import * as L from './labor.js';
@@ -54,6 +55,16 @@ function themeColours() {
   span.remove(); return out;
 }
 const ink = (c) => c.lum > 0.55 ? '#14161f' : '#ffffff'; // dark text on light fills (yellow day cells), white on dark ones
+/** The place colours as the theme on screen has them: (key, 'D'|'E'|'N') → { bg, ink, mid }, read from app.css so the picture never drifts from the app. */
+function placeTints() {
+  const el = document.createElement('i'), pr = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), seen = new Map(); document.body.append(el);
+  const rgb = (v) => { el.style.color = v; pr.clearRect(0, 0, 1, 1); pr.fillStyle = getComputedStyle(el).color; pr.fillRect(0, 0, 1, 1); const [r, g, b] = pr.getImageData(0, 0, 1, 1).data; return { css: `rgb(${r},${g},${b})`, lum: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 }; };
+  return (k, part) => { const id = k + part; if (!seen.has(id)) { if (!el.isConnected) document.body.append(el); el.className = `x pl-${k}`; const [b, i] = { D: ['--pg', '--pi'], E: ['--ph', '--pj'], N: ['--pn', '--pk'] }[part]; seen.set(id, { bg: rgb(`var(${b})`), ink: k === 'sf' ? '#14161f' : rgb(`var(${i})`).css, mid: rgb('var(--pl)') }); el.remove(); } return seen.get(id); };
+}
+/** A place's picture on the canvas; false when there is none. */
+function drawIcon(g, name, x, y, size, colour) {
+  const p = iconShape(name); if (!p) return false; g.save(); g.translate(x, y); g.scale(size / 24, size / 24); g.fillStyle = g.strokeStyle = colour; g.fill(new Path2D(p.fill), 'evenodd'); if (p.line) { g.lineWidth = p.width; g.lineCap = 'round'; g.stroke(new Path2D(p.line)); } g.restore(); return true;
+}
 const SHARE_W = 1080, CELL_H = 124, GRID_TOP = 330;
 /** Height of the picture for a month: header + one row per calendar week + legend, no empty band under a 5-row month. */
 export const shareHeight = (y, mo) => { const rows = Math.ceil((new Date(y, mo - 1, 1).getDay() + new Date(y, mo, 0).getDate()) / 7); return GRID_TOP + rows * CELL_H + 210; };
@@ -69,27 +80,29 @@ export async function shareImage(y, mo) {
   // overtime (field medicine) is on the picture too: a colleague who asks "when are you free?" must not read those days as off
   const fmT = FM.monthTotals(s, y, mo), fmFree = fmT.days.filter(x => { const m = dayInfo(s, fromKey(x.key)).mine; return !m || m.shift.kind === 'off'; }).length;
   g.font = F(600, 34); g.fillText([s.me?.name, `${r.work} shifts${fmT.shifts ? ` + ${fmT.shifts} overtime` : ''} · ${Math.round(r.hours + fmT.minutes / 60)}h · ${r.nights} nights · ${r.off - fmFree} off`].filter(Boolean).join('  ·  ').slice(0, 72), 60, 182);
-  const first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate(), cw = (W - 120) / 7, ch = CELL_H, top = GRID_TOP, sites = new Map(); let anyMci = false;
+  const first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate(), cw = (W - 120) / 7, ch = CELL_H, top = GRID_TOP, sites = new Map(), used = new Map(); let anyMci = false;
+  const tint = placeTints(), rainbow = (x, w, yy) => { const l = g.createLinearGradient(x, yy, x + w, yy + CELL_H); RAINBOW.forEach((k, i) => l.addColorStop(i / 5, k)); return l; };
   g.font = F(700, 26); g.fillStyle = c.muted.css; g.textAlign = 'center'; ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((x, i) => g.fillText(x, 60 + cw * i + cw / 2, top - 24));
   for (let d = 1; d <= days; d++) {
     const date = new Date(y, mo - 1, d), i = first.getDay() + d - 1, x = 60 + (i % 7) * cw, yy = top + Math.floor(i / 7) * ch, di = dayInfo(s, date), fld = di.field, only = fld && di.mine?.shift.kind !== 'work' && di.mine?.shift.kind !== 'leave', mi = only ? fld : di.mine, sh = mi?.shift;
-    const fill = only ? c.fm : sh?.kind === 'work' ? (c[sh.type] || c.other) : sh?.kind === 'leave' ? c.leave : c.card, fg = sh?.kind === 'work' || sh?.kind === 'leave' ? ink(fill) : c.muted.css;
-    g.fillStyle = fill.css; g.beginPath(); g.roundRect(x + 4, yy + 4, cw - 8, ch - 8, rad); g.fill();
+    const pk = placeKey(sh), pc = pk ? tint(pk, partKey(sh)) : null, fill = pc?.bg || (sh?.kind === 'work' ? (c[sh.type] || c.other) : c.card), fg = pc ? pc.ink : sh?.kind === 'work' ? ink(fill) : c.muted.css;
+    g.fillStyle = pk === 'sf' ? rainbow(x, cw, yy) : fill.css; g.beginPath(); g.roundRect(x + 4, yy + 4, cw - 8, ch - 8, rad); g.fill();
     if (!sh || sh.kind === 'off') { g.strokeStyle = c.line.css; g.lineWidth = 2; g.stroke(); }
     g.fillStyle = fg; g.globalAlpha = 0.75; g.font = F(600, 22); g.textAlign = 'left'; g.fillText(d, x + 16, yy + 34); g.globalAlpha = 1; g.textAlign = 'center';
     if (sh?.kind === 'work') {
       // the place (UPV, LPV…) or the full code, so colleagues can read where, not just "D"; the colour and the hours say which shift
-      g.font = F(800, 40, disp); { const nm = siteName(sh.code, sh) || sh.type; g.fillText(nm, x + cw / 2, yy + 78, cw - 20); }
+      const nm = siteName(sh.code, sh) || sh.type, pic = only ? zoneOf(sh).icon : pk, has = drawIcon(g, pic, x + cw / 2 - 19, yy + 10, 38, fg);
+      g.font = F(800, has ? 32 : 40, disp); g.fillText(nm, x + cw / 2, yy + (has ? 77 : 78), cw - 20); if (pk) used.set(pk, sh);
       const st = sh.site; if (st && only) sites.set(siteName(sh.code, sh), `${zoneFull(sh)} (overtime)`); else if (placeOf(sh)) sites.set(placeOf(sh), st); else if (st) { const k = (sh.code || '').replace(/^[A-Z]+/i, '') || sh.code; if (k && !sites.has(k)) sites.set(k, st); }
-      if (sh.hours) { g.font = F(600, 20); const hh = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''}`; g.fillText(`${hh(sh.hours.start)}–${hh(sh.hours.end)}`, x + cw / 2, yy + 104); }
+      if (sh.hours) { g.font = F(600, 20); const hh = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''}`; g.fillText(`${hh(sh.hours.start)}–${hh(sh.hours.end)}`, x + cw / 2, yy + 107); }
       if (fld && !only) { sites.set(siteName(fld.code, fld.shift), `${fld.shift.place ? zoneFull(fld.shift) : ''} (overtime)`.trim()); g.fillStyle = c.fm.css; g.beginPath(); g.arc(x + cw - 22, yy + ch - 24, 10, 0, Math.PI * 2); g.fill(); g.strokeStyle = fg; g.lineWidth = 2; g.stroke(); }
       if (mi.mci) { anyMci = true; g.fillStyle = c.red.css; g.beginPath(); g.arc(x + cw - 22, yy + 24, 9, 0, Math.PI * 2); g.fill(); g.strokeStyle = fg; g.lineWidth = 2; g.stroke(); }
-    } else if (sh?.kind === 'leave') { g.font = F(800, 34, disp); g.fillText('Leave', x + cw / 2, yy + 80); }
+    } else if (sh?.kind === 'leave') { drawIcon(g, 'leave', x + cw / 2 - 19, yy + 12, 38, fg); g.font = F(800, 34, disp); g.fillText('Leave', x + cw / 2, yy + 80); }
   }
   // legend: colours, the MCI dot and what each site number means
   const rows = Math.ceil((first.getDay() + days) / 7); let ly = top + rows * ch + 46, lx = 60; g.textAlign = 'left'; g.font = F(600, 24);
   const key = (fill, label, dot) => { g.fillStyle = fill.css; g.beginPath(); dot ? g.arc(lx + 11, ly - 8, 10, 0, Math.PI * 2) : g.roundRect(lx, ly - 20, 24, 24, 6); g.fill(); g.fillStyle = c.text.css; g.fillText(label, lx + 34, ly); lx += 34 + g.measureText(label).width + 30; };
-  for (const [t, l] of [['D', 'Day'], ['E', 'Evening'], ['N', 'Night']]) if (r.types[t]) key(c[t], l); if (Object.keys(r.types).some(t => !['D', 'E', 'N'].includes(t))) key(c.other, 'Other'); if (fmT.shifts) key(c.fm, 'Overtime'); if (r.leave) key(c.leave, 'Leave'); if (anyMci) key(c.red, 'MCI', true);
+  for (const [k, sh] of used) if (k !== 'ot') key(k === 'sf' ? { css: rainbow(lx, 24, ly - 20) } : tint(k, 'D').mid, siteName(sh.code, sh)); if (fmT.shifts) key(tint('ot', 'D').mid, 'Overtime'); if (r.leave) key(tint('leave', 'D').mid, 'Leave'); if (anyMci) key(c.red, 'MCI', true);
   ly += 44; g.fillStyle = c.muted.css; g.font = F(500, 24); let line = '';
   for (const [k, v] of [...sites].sort()) { const piece = `${k} ${v}`; if (g.measureText(line + '   ' + piece).width > W - 120 && line) { g.fillText(line, 60, ly); ly += 34; line = piece; } else line = line ? `${line}   ${piece}` : piece; }
   if (line) g.fillText(line, 60, ly);

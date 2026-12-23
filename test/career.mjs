@@ -31,4 +31,13 @@ await t('postings stay linked to their job and carry aspect ratings; delete leav
   const del = C.deleteJob(st, 'p1'); assert.equal(Object.keys(del.jobs).length, 1); assert.ok(del.deleted['job:p1']);
   const m = mergeStates(C.saveJob({ jobs: {}, offers: {} }, { ...job, id: 'x1' }), C.saveJob({ jobs: {}, offers: {} }, { ...job, id: 'x2', employer: 'Other' })); assert.equal(Object.keys(m.jobs).length, 2);
 });
+const CV2 = await import('../docs/js/cv.js');
+await t('what I did prints under the job; private notes never do; bullet lines move once', () => {
+  let j = C.cleanJob({ id: 'z', employer: 'Test Clinic', role: 'GP', status: 'past', start: '2024-01-01', notes: 'Private thought\n• Saw patients <daily>\n• Ran triage' }); assert.equal(C.bulletsIn(j).length, 2);
+  const st = (x) => ({ jobs: { z: x }, offers: {}, creds: {}, cme: {} }); assert.ok(!/Ran triage|Private/.test(CV2.cvHtml(st(j))));
+  j = C.cleanJob(C.bulletsToDid(j)); assert.deepEqual(j.did, ['Saw patients <daily>', 'Ran triage']); assert.equal(j.notes, 'Private thought');
+  const html = CV2.cvHtml(st(j)); assert.ok(html.includes('<li>Saw patients &lt;daily&gt;</li>') && !html.includes('Private'));
+  assert.deepEqual(C.cleanJob(C.bulletsToDid({ ...j, notes: '• Ran triage' })).did.length, 2);   // the same file loaded again adds nothing twice
+  assert.deepEqual(C.exportData(st(j)).jobs[0].did, j.did); assert.deepEqual(C.importCareer({ jobs: { z: j }, offers: {} }, { jobs: [{ id: 'z', employer: 'Test Clinic', start: '2024-01-01' }] }).state.jobs.z.did, j.did);
+});
 console.log(fails ? `${fails} FAILED` : 'career ok'); process.exit(fails ? 1 : 0);

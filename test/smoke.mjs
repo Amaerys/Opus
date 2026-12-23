@@ -5,7 +5,7 @@ import fs from 'node:fs'; import path from 'node:path';
 if (!hasData()) { console.log('no test/data — skipped'); process.exit(0); }
 const shots = path.resolve(path.dirname(new URL(import.meta.url).pathname), 'shots/smoke'); fs.rmSync(shots, { recursive: true, force: true }); fs.mkdirSync(shots, { recursive: true });
 const { server, url } = await serve(), browser = await chromium.launch(), { check, bad } = checker();
-const TABS = ['today', 'calendar', 'team', 'nurses', 'month', 'career', 'more'];
+const TABS = ['today', 'calendar', 'team', 'month', 'career', 'more'];
 for (const [w, hgt, time] of [[390, 844, '2026-11-16T09:30:00+03:00'], [320, 640, '2026-11-17T02:30:00+03:00'], [1500, 900, '2026-11-16T19:30:00+03:00']]) {
   console.log(`${w}px at ${time.slice(11, 16)}`);
   const { p, ctx, errors } = await page(browser, { width: w, height: hgt, time, seed: { me: ME } });

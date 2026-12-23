@@ -3,7 +3,7 @@ import { h, toast, keyOf, fromKey, MONTHS } from './util.js';
 import * as P from './payslips.js';
 import * as K from './creds.js';
 import * as CV from './cv.js';
-import { currentJob, total } from './career.js';
+import { currentJob, total, jobList, bulletsIn, bulletsToDid, cleanJob } from './career.js';
 import { revert } from './store.js';
 
 let ctx = null;
@@ -108,10 +108,14 @@ function targetSheet() {
 
 // ───────── CV
 export function renderCv() {
-  const s = S(), c = { ...CV.cleanCv(s.cv || {}), ...(s.cv || {}) }, jobs = CV.cvJobs(s), filled = CV.CV_FIELDS.filter(([k]) => c[k]).length;
+  const s = S(), c = { ...CV.cleanCv(s.cv || {}), ...(s.cv || {}) }, jobs = CV.cvJobs(s), filled = CV.CV_FIELDS.filter(([k]) => c[k]).length, waiting = jobList(s).filter(j => bulletsIn(j).length);
+  // lines written as "• …" in a job's notes read like CV lines, but notes never print: one tap moves them, one tap undoes it
+  const move = () => { const before = waiting; ctx.update(x => ({ ...x, jobs: { ...x.jobs, ...Object.fromEntries(before.map(j => [j.id, cleanJob(bulletsToDid(j))])) } })); ctx.render?.(); toast('Moved to “What I did”', 'ok', { action: { label: 'Undo', run: () => { ctx.update(x => ({ ...x, jobs: { ...x.jobs, ...Object.fromEntries(before.map(j => [j.id, { ...j, at: Date.now() }])) } })); ctx.render?.(); } } }); };
+  const n = waiting.reduce((a, j) => a + bulletsIn(j).length, 0);
   return [h('div', { class: 'card' }, h('div', { class: 'title' }, 'CV'), h('div', { class: 'small muted' }, 'Built from your jobs, licences and CME, plus the lines you write here. Pay, ratings and notes never appear on it.'),
     h('div', { class: 'small', style: { margin: '8px 0' } }, `${jobs.length} job${jobs.length === 1 ? '' : 's'} · ${K.credList(s).length} licences · ${filled} of ${CV.CV_FIELDS.length} lines filled`),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn', onClick: cvSheet }, '✎ Edit my lines'), h('button', { class: 'btn primary', onClick: openCv }, 'Open printable CV'), h('button', { class: 'btn', onClick: downloadCv }, '⬇ Download'))),
+    n ? h('div', { class: 'card row wrap' }, h('div', { class: 'grow small' }, `${n} line${n === 1 ? '' : 's'} about what you did ${n === 1 ? 'is' : 'are'} in your job notes, which stay off the CV.`), h('button', { class: 'btn primary', onClick: move }, 'Put them on the CV')) : null,
     h('div', { class: 'card cv-prev' }, h('iframe', { title: 'CV preview', class: 'cv-frame', sandbox: '', srcdoc: CV.cvHtml(s) }))];
 }
 function cvSheet() {
