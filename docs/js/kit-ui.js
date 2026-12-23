@@ -1,6 +1,7 @@
 // The shift kit's screens: the card on Today, the kit itself (Now · Transfer · Incident · Zone · Files), and the small sheets that keep
 // it current. Made for one hand on a phone: call buttons on the right, the five parts along the bottom. All content is data (kit.js).
 import * as K from './kit.js';
+import { zoneOf, zoneFull } from './zones.js';
 import * as KF from './kit-files.js';
 import * as G from './google.js';
 import { pdfItems, pdfDoc } from './pdftext.js';
@@ -39,7 +40,7 @@ function clockLine(z) {
   return h('div', { class: `kit-clock ${c.state}` }, h('b', {}, w), c.text ? h('div', { class: 'small' }, c.text) : null);
 }
 const inGroup = (c, g) => c.group.split(' ').includes(g);   // one person can stand in two places: the supervisor is also the first backup of the transfer line
-const placeOf = (e) => [e.shift.place, e.shift.clinic].filter(Boolean).join(' · ') || e.code;
+const placeOf = (e) => (e.shift.place ? zoneFull(e.shift) : e.code);
 const lines = (list) => list.map(l => h('div', { class: `small kit-line ${l.warn ? 'late' : ''}` }, l.t));
 /** Map buttons, the pin of your own clinic first (BW-E: the one named Egypt). */
 function pinBtns(z, e = null) { const c = String(e?.shift.clinic || '').toLowerCase(), l = [...(z?.pins || [])].sort((a, b) => (c && b.label.toLowerCase().includes(c) ? 1 : 0) - (c && a.label.toLowerCase().includes(c) ? 1 : 0)); return l.map((p, i) => linkBtn(`btn ${i ? '' : 'kit-map'}`, p.url, icon('map'), l.length > 1 ? p.label : 'Map')); }
@@ -51,7 +52,7 @@ export function todayCard(now = new Date()) {
   const s = S(); if (K.isEmpty(s)) return null;
   const sh = K.shiftFor(s, now, 1); if (!sh || (sh.when === 'next' && sh.entry.window.start - now > 20 * 3600000)) return null;
   const z = K.zoneOf(s, sh.entry.code), on = sh.when === 'now', quick = h('div', { class: 'kit-quick' }, h('button', { class: 'btn', onClick: () => openPart('transfer') }, 'Transfer'), h('button', { class: 'btn', onClick: () => openPart('incident') }, 'Incident'), ...(on ? pinBtns(z, sh.entry).slice(0, 1) : []));
-  const card = h('div', { class: 'card kit-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `Shift kit · ${sh.entry.shift.place || sh.entry.code}`), h('button', { class: 'btn sm', onClick: () => openPart('now') }, 'Open')));
+  const card = h('div', { class: 'card kit-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `Shift kit · ${zoneOf(sh.entry.shift).name || sh.entry.code}`), h('button', { class: 'btn sm', onClick: () => openPart('now') }, 'Open')));
   if (!on) card.append(h('div', { class: 'small muted' }, `${keyOf(now) === sh.key ? 'Today' : 'Tomorrow'} ${fmtTime(sh.entry.window.start)}–${fmtTime(sh.entry.window.end)}`), ...parkingLines(z), ...lines(K.busLines(z, sh.entry.shift.hours)), clockLine(z), z?.pins.length ? h('div', { class: 'row wrap kit-pins' }, ...pinBtns(z, sh.entry)) : h('div', { class: 'small muted' }, 'No map pin saved for this zone yet.'), quick);
   else {
     const tiles = [], tile = (role, who, id = '') => { const d = K.dial(who.t || who.phone); if (d) tiles.push(h('a', { class: 'kit-tile', href: d.tel, 'aria-label': `Call ${who.n || who.name}, ${role}`, onClick: () => { if (id) noteCall(id); } }, h('span', { class: 'kit-role' }, role), h('b', {}, who.n || who.name), h('span', { class: 'tiny' }, d.show))); };

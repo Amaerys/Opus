@@ -1856,3 +1856,12 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .pr-free { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--green); opacity: .75; }
 .pr-mine, .pr-mine.sel { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: .78rem; min-height: 36px; padding: 6px 12px; background: transparent; color: var(--text); border: 1px solid var(--line2, var(--line)); } .pr-mine::after { content: ""; width: 26px; height: 15px; border-radius: 999px; background: radial-gradient(circle at 8px 50%, var(--card) 5px, transparent 5.5px) var(--dim); } .pr-mine.sel::after { background: radial-gradient(circle at 18px 50%, var(--card) 5px, transparent 5.5px) var(--orange); } .pr-mine i, .k-me i { width: 13px; height: 10px; border: 1.5px dashed currentColor; border-radius: 3px; display: inline-block; }
 .k-me i { margin-right: 5px; vertical-align: -1px; } .k-me.fm i { border-color: #1f9c8f; } .k-free i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--green); margin-right: 5px; }
+
+/* 2.12.0: overtime tiles show the place, not the sheet's code: a small picture over a short real name (zones.js) */
+.zi { display: inline-block; vertical-align: -.15em; flex: none; }
+.zt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.05; } .zt b { font-size: 11px; font-weight: 800; letter-spacing: -.03em; } .zt b.long { font-size: 10px; letter-spacing: -.05em; }
+.week .wd .code.fm, .cal .day .code.fm { height: auto; width: auto; max-width: 100%; padding: 3px 2px 2px; overflow: visible; text-overflow: clip; display: inline-block; }
+.dial-zi { fill: #1f9c8f; } :root:not([data-theme="light"]) .dial-zi { fill: #5fd3c6; } :root[data-ui="paper"] .dial-zi { fill: #14776d; }
+.card.hero-fm .big .zi { color: #5fd3c6; } :root[data-ui="paper"] .card.hero-fm .big .zi { color: #14776d; }
+.pr-me .zi { display: block; margin: 0 auto 1px; }
+@media (max-width: 359px) { .zt b { font-size: 9.5px; } .zt b.long { font-size: 9px; } }

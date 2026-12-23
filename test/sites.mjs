@@ -27,6 +27,7 @@ t('a tile says the part of the day and the hours, also for codes the rota gives 
 t('leave, off, other duty and overtime zones keep their own names', () => {
   assert.equal(S.shiftName('AL', sh('AL')), 'AL'); assert.equal(S.shiftName('', sh('')), ''); assert.equal(S.shiftName('SF', sh('SF')), 'SF'); assert.equal(S.shiftName('D', sh('D', {}, 'fsed')), 'D');
   assert.equal(S.shiftName('QD', { kind: 'work', field: true, site: 'Upper Village', type: 'D' }), 'QD');
+  assert.equal(S.shiftName('QD', FM.shiftOf('QD', {})), 'Hessn'); assert.equal(S.siteName('BW-E', FM.shiftOf('BW-E', {})), 'Egypt');   // overtime places: a short real name
 });
 t('picking a shift says the place; the rota’s code is what is saved', () => {
   const o = RC.codeOptions(rota).flatMap(g => g.items); assert.match(o.find(x => x.code === 'N1').text, /^UPV night · Upper Village/); assert.match(o.find(x => x.code === 'D4').text, /^LPO · Lower office clinic 242/);

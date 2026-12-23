@@ -24,7 +24,7 @@ export function dayOut(s, date) {
   if (!f) return out;
   // overtime (field medicine): on a day the rota leaves free it IS the day's work, so every app sees a working day;
   // beside a rota shift it rides along as `overtime`
-  const fo = { code: f.code, label: f.shift.label, type: f.shift.type || '', site: f.shift.site || '', ...(f.shift.hours ? { start: hm(f.shift.hours.start), end: hm(f.shift.hours.end), overnight: !!f.shift.hours.overnight, minutes: f.shift.hours.durationMin || 0 } : {}) };
+  const fo = { code: f.code, label: f.shift.out || f.shift.label, type: f.shift.type || '', site: f.shift.site || '', ...(f.shift.hours ? { start: hm(f.shift.hours.start), end: hm(f.shift.hours.end), overnight: !!f.shift.hours.overnight, minutes: f.shift.hours.durationMin || 0 } : {}) };
   if (out && (out.kind === 'work' || out.kind === 'leave')) return { ...out, overtime: fo };
   return { date: keyOf(date), kind: 'work', ...fo, overtime: true, ...(out?.corrected ? { corrected: true } : {}) };
 }

@@ -1,5 +1,6 @@
 // Work → Calendar: month report (with a shareable picture of your month), leave planner, and richer swap options in the cover sheet.
 import { shiftName, siteName, placeOf } from './sites.js';
+import { zoneOf, zoneFull } from './zones.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, DAY_SHORT, MONTHS } from './util.js';
 import * as P from './plans.js';
 import * as L from './labor.js';
@@ -35,7 +36,7 @@ export function monthCard(y, mo) {
     r.noHours ? h('div', { class: 'tiny dim', style: { marginTop: '4px' } }, `${Object.entries(r.away).map(([c, n]) => `${c} × ${n}`).join(' · ')}: the rota gives no hours for these days, so they are not in the hours or the overtime.`) : null,
     // "Check my rota against the law" off: no overtime verdict or flags here either (beta T02-13)
     fm.shifts ? h('div', { class: 'cr-key fm-month' }, h('div', { class: 'grow' }, h('b', {}, `${plural(fm.shifts, 'overtime shift')} · ${Math.round(fm.minutes / 6) / 10}h`),
-      h('div', { class: 'tiny dim' }, `Field medicine: ${fm.days.map(x => `${fmtDateShort(fromKey(x.key))} ${x.code}`).join(' · ')}. Counted apart from the rota’s hours above.`))) : null,
+      h('div', { class: 'tiny dim' }, `Field medicine: ${fm.days.map(x => `${fmtDateShort(fromKey(x.key))} ${zoneOf(x.shift).name}`).join(' · ')}. Counted apart from the rota’s hours above.`))) : null,
     r.lawOn ? h('div', { class: 'cr-key' }, h('div', { class: 'grow' }, h('b', {}, fm.shifts ? (r.overtimeH ? `ER rota: ${r.overtimeH}h over the limit` : 'ER rota: nothing over the weekly limit') : r.overtimeH ? `${r.overtimeH}h overtime` : 'No overtime this month'),
       h('div', { class: 'tiny dim' }, r.overtimeH ? `${r.holidayH ? `${r.holidayH}h on public holidays + weekly hours over the limit. ` : ''}${rate}, or ${r.compLeaveH}h of leave in lieu if you agree` : 'Under the weekly limit in every full week, and no public holiday worked')),
       r.flags ? h('span', { class: 'chip lw-warn' }, plural(r.flags, 'flag')) : h('span', { class: 'chip lw-ok' }, 'clear')) : null,
@@ -78,10 +79,10 @@ export async function shareImage(y, mo) {
     g.fillStyle = fg; g.globalAlpha = 0.75; g.font = F(600, 22); g.textAlign = 'left'; g.fillText(d, x + 16, yy + 34); g.globalAlpha = 1; g.textAlign = 'center';
     if (sh?.kind === 'work') {
       // the place (UPV, LPV…) or the full code, so colleagues can read where, not just "D"; the colour and the hours say which shift
-      g.font = F(800, 40, disp); g.fillText(only ? fld.code : siteName(sh.code, sh) || sh.type, x + cw / 2, yy + 78);
-      const st = sh.site; if (st && only) sites.set(sh.code, `${st} (overtime)`); else if (placeOf(sh)) sites.set(placeOf(sh), st); else if (st) { const k = (sh.code || '').replace(/^[A-Z]+/i, '') || sh.code; if (k && !sites.has(k)) sites.set(k, st); }
+      g.font = F(800, 40, disp); { const nm = siteName(sh.code, sh) || sh.type; g.fillText(nm, x + cw / 2, yy + 78, cw - 20); }
+      const st = sh.site; if (st && only) sites.set(siteName(sh.code, sh), `${zoneFull(sh)} (overtime)`); else if (placeOf(sh)) sites.set(placeOf(sh), st); else if (st) { const k = (sh.code || '').replace(/^[A-Z]+/i, '') || sh.code; if (k && !sites.has(k)) sites.set(k, st); }
       if (sh.hours) { g.font = F(600, 20); const hh = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${m % 60 ? ':' + String(m % 60).padStart(2, '0') : ''}`; g.fillText(`${hh(sh.hours.start)}–${hh(sh.hours.end)}`, x + cw / 2, yy + 104); }
-      if (fld && !only) { sites.set(fld.shift.code, `${fld.shift.place || 'overtime'} (overtime)`); g.fillStyle = c.fm.css; g.beginPath(); g.arc(x + cw - 22, yy + ch - 24, 10, 0, Math.PI * 2); g.fill(); g.strokeStyle = fg; g.lineWidth = 2; g.stroke(); }
+      if (fld && !only) { sites.set(siteName(fld.code, fld.shift), `${fld.shift.place ? zoneFull(fld.shift) : ''} (overtime)`.trim()); g.fillStyle = c.fm.css; g.beginPath(); g.arc(x + cw - 22, yy + ch - 24, 10, 0, Math.PI * 2); g.fill(); g.strokeStyle = fg; g.lineWidth = 2; g.stroke(); }
       if (mi.mci) { anyMci = true; g.fillStyle = c.red.css; g.beginPath(); g.arc(x + cw - 22, yy + 24, 9, 0, Math.PI * 2); g.fill(); g.strokeStyle = fg; g.lineWidth = 2; g.stroke(); }
     } else if (sh?.kind === 'leave') { g.font = F(800, 34, disp); g.fillText('Leave', x + cw / 2, yy + 80); }
   }

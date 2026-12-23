@@ -20,7 +20,7 @@ export function shiftsIcs(s, from, days = 62, { alarmMin = 0, withTeam = true } 
     const d = addDays(from, i), md = myDay(s, d), t = md.today, uid = `UID:mandarin-${keyOf(d)}@mandarin-work.github.io`, mine = md.info.mine;
     // leave and no-hours postings are all-day events; a day corrected to off sends a cancellation, so importing again removes the old shift (T2-10)
     // overtime (field medicine) beside a rota shift is an event of its own; on a free day it is the day's event (t)
-    if (md.field?.window && md.field !== t) { const f = md.field; lines.push('BEGIN:VEVENT', `UID:mandarin-ot-${keyOf(d)}@mandarin-work.github.io`, `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(f.window.start)}`, `DTEND:${stamp(f.window.end)}`, fold(`SUMMARY:${esc(`${f.code} · ${f.shift.label}`)}`), f.shift.site ? fold(`LOCATION:${esc(f.shift.site)}`) : null);
+    if (md.field?.window && md.field !== t) { const f = md.field; lines.push('BEGIN:VEVENT', `UID:mandarin-ot-${keyOf(d)}@mandarin-work.github.io`, `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(f.window.start)}`, `DTEND:${stamp(f.window.end)}`, fold(`SUMMARY:${esc(`${f.code} · ${f.shift.out || f.shift.label}`)}`), f.shift.site ? fold(`LOCATION:${esc(f.shift.site)}`) : null);
       if (alarmMin > 0) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Shift', `TRIGGER:-PT${Math.round(alarmMin)}M`, 'END:VALARM'); lines.push('END:VEVENT'); n++; }
     const allDay = !t?.window && (md.noHours || mine?.shift.kind === 'leave') ? (md.noHours || mine) : null;
     if (!t?.window && !allDay) {
@@ -33,7 +33,7 @@ export function shiftsIcs(s, from, days = 62, { alarmMin = 0, withTeam = true } 
     }
     const team = withTeam && !t.field ? md.info.withMe.map(e => e.person.name.replace(/^Dr\.?\s*/i, '')).join(', ') : '';
     lines.push('BEGIN:VEVENT', uid, `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(t.window.start)}`, `DTEND:${stamp(t.window.end)}`,
-      fold(`SUMMARY:${esc(`${t.code} · ${t.shift.label}`)}`), t.shift.site ? fold(`LOCATION:${esc(t.shift.site)}`) : null, team ? fold(`DESCRIPTION:${esc(`With: ${team}`)}`) : null);
+      fold(`SUMMARY:${esc(`${t.code} · ${t.shift.out || t.shift.label}`)}`), t.shift.site ? fold(`LOCATION:${esc(t.shift.site)}`) : null, team ? fold(`DESCRIPTION:${esc(`With: ${team}`)}`) : null);
     if (alarmMin > 0) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Shift', `TRIGGER:-PT${Math.round(alarmMin)}M`, 'END:VALARM');
     lines.push('END:VEVENT'); n++;
   }

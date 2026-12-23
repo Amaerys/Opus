@@ -3,17 +3,18 @@
 // code whose legend names none of the four places keeps its code. Names only: stored codes, parsing, the calendar, .ics and the
 // files other apps read all keep the rota's code. Pure functions, except mark().
 import { interpretCode } from './rota-parser.js';
+import { zoneOf } from './zones.js';
 
 export const PLACES = [['UPO', /upper\s*office/i], ['LPO', /lower\s*office/i], ['UPV', /upper\s*village/i], ['LPV', /lower\s*village/i]];
 /** "Upper Village" → "UPV"; anything that is not one of the four places → ''. */
 export const placeId = (site) => PLACES.find(([, re]) => re.test(String(site || '')))?.[0] || '';
-/** The place of a worked rota shift, or ''. Overtime keeps its own zone codes (QD, BL…). */
+/** The place of a worked rota shift, or ''. Overtime has its own places (zones.js). */
 export const placeOf = (sh) => sh && sh.kind === 'work' && !sh.field ? placeId(sh.site) : '';
-/** Where Day / Night is said or drawn beside it: "UPV", else the code. */
-export const siteName = (code, sh) => placeOf(sh) || String(code || '');
+/** Where Day / Night is said or drawn beside it: "UPV", an overtime place ("Hessn"), else the code. */
+export const siteName = (code, sh) => placeOf(sh) || (sh?.field && sh.place ? zoneOf(sh).short : '') || String(code || '');
 const WORD = { N: ' night', E: ' evening' };
 /** On its own in a sentence: "UPV", "UPV night", "UPV evening", else the code. */
-export const shiftName = (code, sh) => { const p = placeOf(sh); return p ? p + (WORD[sh.type] || '') : String(code || ''); };
+export const shiftName = (code, sh) => { const p = placeOf(sh); return p ? p + (WORD[sh.type] || '') : siteName(code, sh); };
 /** The same for a bare code of a rota (a correction, a colleague's day). */
 export const codeName = (code, rota) => shiftName(code, interpretCode(code, rota?.legend || {}, rota?.unitKind || 'gp'));
 /** The GP rota that covers a day, to read a bare code of that day. */

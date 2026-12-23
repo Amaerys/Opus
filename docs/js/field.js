@@ -2,6 +2,7 @@
 // so it is kept as a second schedule: state.field[dateKey] = {code, note, at}. A day can hold an ER shift, a field shift, both or
 // neither, and importing a rota never touches it. Only YOUR days are kept: the field sheet's other rows (names, IDs, phones) never are.
 import { shiftName } from './sites.js';
+import { zoneLabel } from './zones.js';
 import { keyOf, addDays, atMin, pad2 } from './util.js';
 
 /** The code guide of the December 2026 field medicine schedule: code, place, clinic, start, end (24 h). */
@@ -41,7 +42,8 @@ export function shiftOf(code, state) {
   const { base, marks } = split(code), g = guide(state).find(x => x.code.toUpperCase() === base.toUpperCase());
   if (!g) return { code: base, kind: 'work', field: true, marks, label: `Overtime · ${base}`, site: '', place: '', clinic: '', hours: null, type: '' };
   // morning starts read as a day shift, afternoon starts as an evening: none is a rota "night", though many end after midnight
-  return { code: g.code, kind: 'work', field: true, marks, label: `Overtime · ${[g.place, g.clinic].filter(Boolean).join(' · ')}`, site: g.place, place: g.place, clinic: g.clinic, hours: g.hours, type: g.hours.start >= 720 ? 'E' : 'D' };
+  // `label` is what the screens say; `out` is what the calendar, .ics and the other apps have always been given
+  return { code: g.code, kind: 'work', field: true, marks, label: zoneLabel(g), out: `Overtime · ${[g.place, g.clinic].filter(Boolean).join(' · ')}`, site: g.place, place: g.place, clinic: g.clinic, hours: g.hours, type: g.hours.start >= 720 ? 'E' : 'D' };
 }
 export const FIELD_ROTA = Object.freeze({ id: 'field', unitKind: 'field', unit: 'Field medicine', legend: {}, people: [] });
 /** Your field shift on a date as an entry like the rota's ({code, shift, person, rota, window}), or null. */

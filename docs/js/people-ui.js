@@ -2,6 +2,7 @@
 // work with you. Used by Team / Nurses, the day sheet and Today. Contact cards (numbers, socials, notes) belong to Clementine:
 // Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
 import { siteName, shiftName, mark, partOf, hoursOf } from './sites.js';
+import { zoneOf, zoneIcon } from './zones.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, relDay, fmtDur, DAY_SHORT, MONTHS } from './util.js';
 const initials = (n) => String(n).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 import { dayInfo, allPeople, isMe } from './model.js';
@@ -389,7 +390,7 @@ export function personRota(p) {
       // your day behind theirs: your shift (on your own month only the overtime, which the rota does not have), or a ring when both are free
       const my = ghosts ? myDayOf(s, date) : null, me = (my?.work || []).filter(w => !mine || w.sh.field), free = !mine && sh.kind === 'off' && !!my?.off;
       if (me.length) { if (me.some(w => w.sh.field)) seen.ot = true; if (me.some(w => !w.sh.field)) seen.me = true; } if (free) seen.free = true;
-      const meTag = me.length ? h('span', { class: `pr-me ${sh.kind === 'off' ? 'big' : ''}`, 'aria-hidden': 'true' }, me.map(w => h('span', { class: `m-${w.sh.field ? 'fm' : /^[DNE]$/.test(w.sh.type) ? w.sh.type : 'o'}` }, h('i', {}, siteName(w.code, w.sh)), h('small', {}, sh.kind === 'off' ? [h('span', {}, partOf(w.sh)), h('span', {}, hoursOf(w.sh))] : partOf(w.sh))))) : null;
+      const meTag = me.length ? h('span', { class: `pr-me ${sh.kind === 'off' ? 'big' : ''}`, 'aria-hidden': 'true' }, me.map(w => h('span', { class: `m-${w.sh.field ? 'fm' : /^[DNE]$/.test(w.sh.type) ? w.sh.type : 'o'}` }, h('i', {}, w.sh.field && sh.kind === 'off' ? zoneIcon(zoneOf(w.sh).icon, 13) : null, siteName(w.code, w.sh)), h('small', {}, sh.kind === 'off' ? [h('span', {}, partOf(w.sh)), h('span', {}, hoursOf(w.sh))] : partOf(w.sh))))) : null;
       grid.append(h('button', { class: `pr-day t-${cls} ${me.length ? 'has-me' : ''} ${stCls(code)} ${date.getDay() >= 5 ? 'we' : ''} ${isToday ? 'today' : ''} ${sel === d ? 'sel' : ''}`, 'aria-label': `${dayLabel(date)}: ${shiftLine(sh)}${sharedDates.has(dk) ? ', with you' : ''}${me.length ? `. ${mine ? 'Also' : 'You:'} ${me.map(myWords).join(' and ')}` : free ? '. You are both off' : ''}`, 'aria-pressed': String(sel === d), onClick: () => { sel = sel === d ? null : d; paint(); } },
         h('i', { class: 'pr-n' }, d), h('b', {}, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh).length > 4 ? '•' : siteName(code, sh)), sh.kind === 'work' && partOf(sh) ? h('span', { class: 'pr-part' }, partOf(sh)) : null, sh.kind === 'work' ? h('small', {}, sh.hours ? hoursOf(sh) : 'no hrs') : null, meTag, sharedDates.has(dk) ? h('em', { class: 'pr-with', title: 'You work this shift together' }) : free ? h('em', { class: 'pr-free', title: 'You are both off' }) : null));
     }
