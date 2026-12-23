@@ -33,6 +33,7 @@ function defaults() {
     rules: DEFAULT_RULES,
     swaps: {},                // dateKey -> {code, with, note, kind, at}  your corrections on top of the imported rota
     field: {},                // dateKey -> {code, note, at}  your field medicine (overtime) shifts: a second schedule beside the rota (field.js)
+    kit: {},                  // id -> the shift kit: numbers, on-call lists, zones, guides and file cards for overtime shifts (kit.js); the files themselves are in kit-files.js
     posts: {},                // 'YYYY-MM-DD:personKey' -> {site, tip, from, guess, pulled, at}  where a floating nurse went that day
     rotaChanges: {},          // id -> brief of what changed when a schedule was uploaded again (last 30)
     shiftLog: {},             // dateKey -> {rating 1-5, note, seen, transfers, referrals, busy, at}   after each shift; counts only, never patients
@@ -58,7 +59,7 @@ function defaults() {
 // Map collections whose values are records (objects): collection -> tombstone prefix. The merge and the sanitizer both read this table,
 // so a collection added here is cleaned on load and merged record by record.
 export const RECORD_MAPS = {
-  swaps: 'swap', field: 'field', posts: 'post', rotaChanges: 'rchg', shiftLog: 'slog', favs: 'fav', jobs: 'job', offers: 'offer',
+  swaps: 'swap', field: 'field', kit: 'kit', posts: 'post', rotaChanges: 'rchg', shiftLog: 'slog', favs: 'fav', jobs: 'job', offers: 'offer',
   payslips: 'pay', creds: 'cred', cme: 'cme', inboxLog: 'inbox', reviews: 'crev',
 };
 // Fields the views use without checking (`.toLowerCase()`, `.filter()`): repaired to the right type rather than dropping the record.

@@ -2,7 +2,7 @@
 // Pure: defaults, sanitising and small getters. The Customise sheet in Settings edits it.
 export const TABS = [['today', 'Today'], ['calendar', 'Calendar'], ['team', 'Team'], ['nurses', 'Nurses'], ['month', 'Month'], ['career', 'Career']];
 export const WORK_SEGS = [];
-export const TODAY_CARDS = ['Schedule update', 'Proposals', 'Briefing', 'Shift log', 'Tomorrow’s team', 'Tonight', 'Shift board', 'Nurses', 'Contract dates', 'Licences', 'On call', 'Calendar'];
+export const TODAY_CARDS = ['Shift kit', 'Schedule update', 'Proposals', 'Briefing', 'Shift log', 'Tomorrow’s team', 'Tonight', 'Shift board', 'Nurses', 'Contract dates', 'Licences', 'On call', 'Calendar'];
 export const BRIEF_LINES = [['shift', 'Your shift'], ['team', 'Who you work with'], ['nurses', 'Nurses with you'], ['hours', 'Week hours vs 48h'], ['contract', 'Contract and licence dates']];
 export const DEFAULTS = {
   start: 'today',                 // tab Opus opens on

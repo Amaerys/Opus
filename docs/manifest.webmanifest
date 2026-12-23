@@ -33,6 +33,18 @@
       ]
     },
     {
+      "name": "Shift kit",
+      "short_name": "Shift kit",
+      "url": "./#kit",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Calendar",
       "short_name": "Calendar",
       "url": "./#calendar",

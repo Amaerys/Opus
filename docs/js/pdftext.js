@@ -8,6 +8,8 @@ async function pdfjs() {
   }
   return lib;
 }
+/** An open document for drawing its pages (the shift kit's viewer). The bytes are copied: pdf.js takes over the ones it is given. */
+export async function pdfDoc(buf) { const P = await pdfjs(); return P.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, useSystemFonts: true }).promise; }
 /** File | ArrayBuffer → its text (at most `maxPages` pages). */
 export async function pdfText(file, { maxPages = 8 } = {}) {
   const P = await pdfjs();

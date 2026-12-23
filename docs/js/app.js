@@ -29,6 +29,8 @@ import * as T from './team.js';
 import * as SL from './shiftlog.js';
 import * as SW from './swaplog.js';
 import * as FM from './field.js';
+import * as KU from './kit-ui.js';
+import * as KF from './kit-files.js';
 import * as MOOD from './moods.js';
 import * as CLOUD from './cloudparts.js';
 import * as CRED from './creds.js';
@@ -39,7 +41,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.8.0';
+export const VERSION = '2.9.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -128,6 +130,7 @@ async function boot() {
   const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet };
   LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); DU.initDaily(sub); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard }); TV.initTeam({ ...sub, personKeyOf, importButton });
   PU.initPeople({ ...sub, apps: () => ({}), personKeyOf, shiftChip, importButton, inbox: () => inboxItems(), acceptInbox, dismissInbox: (p) => store.update(s => IN.dismiss(s, p.ref)), cardUrl: () => DIR.source() === 'clementine' ? CLEMENTINE_URL : `${CITRUS_URL}#social` });
+  KU.initKit(sub);
   store.subscribe(() => { render(); publishSoon(); });
   store.onRemoteSync(scheduleRemoteSave);
   loadCachedEvents();
@@ -150,7 +153,7 @@ async function boot() {
   navigator.storage?.estimate?.().then(e => { rt.storageEst = e; }).catch(() => {});
   setInterval(() => {
     const busy = document.querySelector('.sheet-bg, .search') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-    if (rt.view === 'today' && document.visibilityState === 'visible' && !busy) render();
+    if ((rt.view === 'today' || rt.view === 'kit') && document.visibilityState === 'visible' && !busy) render();
   }, 60000);
   // keep fresh: a cheap changes check when the app comes back (one request if nothing moved), every few minutes while open,
   // and save right away when it goes to the background
@@ -166,7 +169,7 @@ async function boot() {
 
 // Arriving from another app or a link: ?from=citrus shows "← Citrus"; ?do=<action> (or #view) jumps straight there;
 // ?title&text&url from the phone's Share menu; shared .xlsx files arrive through the service worker (share_target, POST).
-const DO = { today: ['today'], calendar: ['calendar'], nurses: ['nurses'], team: ['team'], month: ['month'], career: ['career'], log: ['today', 'log'], leave: ['month', 'leave'], pay: ['career', 'pay'], licences: ['career', 'creds'] };
+const DO = { today: ['today'], calendar: ['calendar'], nurses: ['nurses'], team: ['team'], month: ['month'], career: ['career'], log: ['today', 'log'], kit: ['kit'], leave: ['month', 'leave'], pay: ['career', 'pay'], licences: ['career', 'creds'] };
 // ── setup link (Calamansi 1.2.0): …/Mandarin/#setup=<base64url JSON> opens a proposal; nothing is saved until it is tapped, and
 // the fragment is wiped from the address (it never reaches a server). Used to start a colleague with their row and look.
 const b64u = { enc: (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: (t) => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))))) };
@@ -213,6 +216,7 @@ function handleIncoming() {
     const text = [q.get('title'), q.get('text')].filter(Boolean).join('\n');
     // a WhatsApp posting message shared to Opus: open Paste postings with it (never saved without a tap)
     if (text && rt.sharedPending) rt.sharedText = text;   // shared with files: the caption is only the file's description (T5-12)
+    else if (text && /https:\/\/(maps\.|www\.google\.[a-z.]+\/maps|goo\.gl)/i.test(text)) setTimeout(() => KU.pinsSheet(text), 400);   // the overtime group's zone pins
     else if (text && /\b(UPV|LPV|UPO|LPO|upper|lower|village|office clinic|posting|posted)\b/i.test(text)) setTimeout(() => { go('nurses'); PU.pasteFromShare(text); }, 400);
   } catch (e) { console.warn('incoming', e); }
 }
@@ -244,8 +248,8 @@ function backBar() {
   return h('div', { class: 'back-bar' }, h('a', { class: 'btn sm ghost', href: `${CITRUS_URL}?from=mandarin` }, '← Citrus'), h('button', { class: 'btn sm ghost', 'aria-label': 'Hide', onClick: () => { rt.fromCitrus = false; render(); } }, '✕'));
 }
 
-const VIEWS = ['today', 'calendar', 'team', 'nurses', 'month', 'career', 'more'];
-const VIEW_NAMES = { today: 'Today', calendar: 'Calendar', team: 'Team', nurses: 'Nurses', month: 'Month', career: 'Career', more: 'Settings' };
+const VIEWS = ['today', 'calendar', 'team', 'nurses', 'month', 'career', 'more', 'kit'];   // kit has no tab: it opens from Today, an overtime day, search or the app icon
+const VIEW_NAMES = { today: 'Today', calendar: 'Calendar', team: 'Team', nurses: 'Nurses', month: 'Month', career: 'Career', more: 'Settings', kit: 'Shift kit' };
 const OLD = { rota: 'calendar', work: 'calendar', people: 'team', log: 'today', leave: 'month' };
 /** Bottom tabs / rail in your order; hidden ones disappear (Settings › Customise › Tabs). Today and Settings always stay. */
 function applyTabs(c) {
@@ -276,7 +280,7 @@ function show(view, { pop = false } = {}) {
 }
 function render() {
   applyTabs(CZ.custom(S()));
-  const fn = { today: renderToday, calendar: renderRota, team: TV.renderTeam, nurses: () => [h('h1', {}, 'Nurses'), ...[PU.renderNurses()].flat()], month: MV.renderMonth, career: RU.renderCareer, more: renderMore }[rt.view] || renderToday;
+  const fn = { today: renderToday, calendar: renderRota, team: TV.renderTeam, nurses: () => [h('h1', {}, 'Nurses'), ...[PU.renderNurses()].flat()], month: MV.renderMonth, career: RU.renderCareer, more: renderMore, kit: KU.renderKit }[rt.view] || renderToday;
   const el = $(`#view-${rt.view}`); if (!el) return;
   let body;
   try { body = fn(); } catch (e) { console.error(e); body = crashCard(e); }   // one broken screen never blanks the app
@@ -464,6 +468,7 @@ async function refreshAll(manual, { full = false } = {}) {
     if (!problems.length) G.backupDaily(root, stripForRemote(S()), keyOf(new Date())).catch(e => console.warn('backup', e.message));
     await step('publish', publish);
     if (!problems.length) await step('claude loop', claudeLoop);
+    KU.ensureFiles();
     store.update(s => ({ ...s, google: { ...s.google, lastSync: Date.now() } }), { remote: false, silent: true });
     rt.lastProblems = problems; rt.lastSyncMs = Math.round(performance.now() - t0);
     if (manual) toast(problems.length ? 'Synced with issues — see Settings › Diagnostics' : 'Synced', problems.length ? 'err' : 'ok');
@@ -485,7 +490,7 @@ function classifyChanges(changes, w) {
     if (par.includes(w.rotas) || knownRotas.has(c.id)) plan.rotas = true;
     if (par.includes(w.me) && (c.name === 'state.json' || G.isPart(c.name)) && (c.props?.rev || '') !== G.seenRev(c.name)) plan.state = true;
     // the files Opus reads: the Claude inbox, Citrus's plan (and its state, for the read-only contact cards)
-    if ((w.claude && par.includes(w.claude) && c.name === 'status.json') || (w.citrus && par.includes(w.citrus) && c.name === 'plan.json')) plan.hub = true;
+    if ((w.claude && par.includes(w.claude) && (c.name === 'status.json' || c.name === KIT_FILE)) || (w.citrus && par.includes(w.citrus) && c.name === 'plan.json')) plan.hub = true;
     if (par.includes(w.hub) && c.mimeType === 'application/vnd.google-apps.folder' && (c.name === 'claude' || c.name === 'citrus' || c.name === 'clementine') && c.id !== w.claude && c.id !== w.citrus) return null;   // a folder Opus reads appeared: full pass
   }
   return plan;
@@ -772,8 +777,11 @@ function withHours(rota, name) {
 async function importFiles(fileList) {
   let ok = 0, ot = 0; const briefs = [], stored = [], fresh = [];
   for (const f of fileList) {
+    let kitBuf = null;
     try {
-      const buf = await f.arrayBuffer(), pdf = isPdf(f), read = pdf ? parseRotaPdf : parseRotaFile;
+      const buf = await f.arrayBuffer(), pdf = isPdf(f);
+      if (pdf) { kitBuf = buf.slice(0); if (await KU.takePdf(kitBuf, f.name)) { ot++; continue; } }   // an on-call list for the shift kit
+      const read = pdf ? parseRotaPdf : parseRotaFile;
       if (!pdf && await importFieldSheet(buf, f.name)) { ot++; continue; }
       let rota = await settleMonth(serializeRota(await read(buf, f.name)), f.name, (force) => read(buf, f.name, force));
       rota = withHours(rota, f.name);
@@ -783,7 +791,7 @@ async function importFiles(fileList) {
       store.update(s => { const deleted = { ...(s.deleted || {}) }; delete deleted[`rota:${rota.id}`]; const st = { ...s, rotas: { ...s.rotas, [rota.id]: rota }, deleted }; return diff ? RC.recordChanges(st, diff) : st; }, { silent: true });
       if (diff) briefs.push(diff.rotaId); else if (rota.unitKind !== 'nurse') fresh.push(rota);
       ok++;
-    } catch (e) { toast(`${f.name}: ${e.message}`, 'err'); }
+    } catch (e) { if (!(kitBuf && KU.offerKeep(kitBuf, f.name, e.message))) toast(`${f.name}: ${e.message}`, 'err'); }
   }
   // the calendar opens on the month that just came in, and a new month says at once what it means for you
   const land = fresh.find(r => (r.people || []).some(p => isMe(S(), p))) || (stored[0] && stored[0].rota); if (land) rt.rotaMonth = new Date(land.year, land.month - 1, 1);
@@ -891,6 +899,7 @@ function watchSheets() {
   });
 }
 // ---------------- the hub: what Opus reads from other apps, and what it publishes ----------------
+const KIT_FILE = 'shift-kit.json';   // a shift kit from Claude, beside its inbox (its own file, so no other app mistakes it for a task)
 const HUB_KEY = 'mandarin.hub';   // last copies of the files read from other apps (this device only)
 function loadHubCache() { try { const j = JSON.parse(localStorage.getItem(HUB_KEY) || 'null'); if (j && typeof j === 'object') rt.hub = { ...rt.hub, ...j }; } catch {} }
 function saveHubCache() { try { localStorage.setItem(HUB_KEY, JSON.stringify(rt.hub)); } catch {} }
@@ -899,6 +908,7 @@ loadHubCache();
 async function syncHub({ full = false } = {}) {
   const root = S().settings.driveFolder;
   const [claude, plan] = await Promise.all([G.readOtherFile(root, 'claude', 'status.json').catch(() => null), G.readOtherFile(root, 'citrus', 'plan.json').catch(() => null)]);
+  const kit = await G.readOtherFile(root, 'claude', KIT_FILE).catch(() => undefined); if (kit !== undefined) rt.hub.kit = kit && KU.offer(kit.data) ? kit.data : null;   // kept only while it waits for you
   rt.hub.claude = claude?.data || null; rt.hub.citrusPlan = plan?.data || null; rt.hub.at = Date.now();
   if ((claude?.data || plan?.data) && !S().settings.family) store.update(x => ({ ...x, settings: { ...x.settings, family: true } }));
   // the first time, or twice a day: take over the work parts of Citrus (once), and refresh the read-only contact cards
@@ -912,6 +922,8 @@ async function syncHub({ full = false } = {}) {
 }
 /** Proposals waiting for Opus: postings, swaps and nurse notes from the Claude inbox. */
 function inboxItems() { return IN.pending(S(), rt.hub.claude ? { claude: rt.hub.claude } : {}, new Date()); }
+const kitOffer = () => { try { return KU.offer(rt.hub.kit); } catch { return null; } };
+const kitDone = (fn) => { const o = kitOffer(); if (!o) return; rt.hub.kit = null; saveHubCache(); fn(o.pack); };
 function acceptInbox(p, confirmed = false) {
   // a swap changes your shift: say what changes first, warn about an unknown colleague, and keep an Undo (beta T1-18)
   if (p.item.type === 'swap' && !confirmed) {
@@ -992,7 +1004,12 @@ function renderToday() {
   const main = [], side = [], loaded = Object.keys(s.rotas).length > 0, wide = cockpitWide() && loaded;
   if (!loaded) main.push(onboardingCard());
   const md = myDay(s, now), { info, today } = md;
+  // on an overtime shift the numbers come first, above everything; before it, the way there sits under your day
+  let kitCard = null; try { kitCard = CZ.custom(s).today.hidden.includes('Shift kit') ? null : KU.todayCard(now); } catch (e) { console.warn('kit card', e); }
+  const kitFirst = !!(md.field?.window && now >= md.field.window.start && now < md.field.window.end) || !!(kitCard && !loaded);
+  if (kitCard && kitFirst) main.push(kitCard);
   if (loaded) main.push(heroCard(now, md));
+  if (kitCard && !kitFirst) main.push(kitCard);
   const nudge = rotaReminderCard(now); if (nudge) main.push(nudge);   // under the hero since 2.7.0: your day first
   if (loaded && s.me) { const rg = todayRings(now); if (rg) main.push(rg); const ny = needsYou(now); if (ny) main.push(ny); }
   // Everything below the hero is ranked by what matters right now; the top few stay open, the rest fold into "More for today".
@@ -1059,6 +1076,7 @@ function needsYou(now) {
   const s = S(), items = [];
   const add = (rank, text, sub, label, run, second, extra = null) => items.push({ rank, el: h('div', { class: `ny-row ${extra ? 'has-extra' : ''}` }, h('div', { class: 'grow' }, h('div', { class: 'ny-t' }, text), sub ? h('div', { class: 'tiny dim' }, sub) : null), second ? h('button', { class: 'btn sm ghost', onClick: second.run }, second.label) : null, h('button', { class: `btn sm ${extra ? 'ghost' : ''}`, onClick: run }, label), extra) });
   try { const n = inboxItems().length; if (n) add(95, `${n} proposal${n > 1 ? 's' : ''} from Claude`, 'Postings, swaps or nurse notes to take or dismiss', 'Review', () => document.querySelector('.inbox-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) || (getUi()[UI_MORE] || setUi({ [UI_MORE]: true }), render())); } catch {}
+  try { const k = kitOffer(); if (k) add(98, k.again ? 'Your shift kit has an update' : 'Your overtime shift kit is ready', k.what, k.again ? 'Update' : 'Add', () => kitDone(KU.take)); const need = KU.listNeed(now); if (need) add(97, need.text, need.sub, 'Add', need.run); } catch (e) { console.warn('kit', e); }
   // one ask per shift (2.7.0): the newest unrated shift of the last two days, with Skip; a skipped shift is not asked about again
   // on this device, and the Shift log card does not ask the same question a second time further down
   rt.rateAsked = '';
@@ -1127,13 +1145,14 @@ function toolsCard() {
 }
 /** Proposals from the Claude inbox (postings, swaps, nurse notes): Take or dismiss, never applied on their own. */
 function proposalsCard() {
-  const list = inboxItems(); if (!list.length) return null;
+  const list = inboxItems(), kit = kitOffer(); if (!list.length && !kit) return null;
+  const kitLine = kit ? h('div', { class: 'item inbox-row' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, kit.pack.title), h('div', { class: 'tiny dim' }, kit.what)), h('button', { class: 'btn sm primary', onClick: () => kitDone(KU.take) }, kit.again ? 'Update' : 'Add'), h('button', { class: 'btn sm ghost', 'aria-label': `Dismiss ${kit.pack.title}`, onClick: () => kitDone(KU.dismiss) }, '✕')) : null;
   const line = (p) => { const it = p.item;
     return h('div', { class: 'item inbox-row' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, it.title),
       h('div', { class: 'tiny dim' }, it.type === 'posting' ? `${it.postings.map(x => x.nurse).join(', ')}${it.from ? ` · from ${it.from}` : ''}` : it.type === 'swap' ? `${fmtDateShort(fromKey(it.date))}: ${it.code ? `you work ${it.code}` : 'you are off'}${it.with ? ` · with ${it.with}` : ''}` : it.type === 'nurse' ? `${it.nurse}: ${it.canLead ? 'can lead' : 'not a leader'}` : it.type === 'field' ? it.days.map(d => `${fmtDateShort(fromKey(d.date))} ${d.code}`).join(' · ') : '')),
       h('button', { class: 'btn sm primary', onClick: () => acceptInbox(p) }, it.type === 'posting' ? 'Add as heard' : it.type === 'swap' ? 'Apply swap' : it.type === 'field' ? `Add ${it.days.length === 1 ? 'shift' : `${it.days.length} shifts`}` : 'Apply'),
       h('button', { class: 'btn sm ghost', 'aria-label': `Dismiss ${it.title}`, onClick: () => store.update(s => IN.dismiss(s, p.ref)) }, '✕')); };
-  return h('div', { class: 'card inbox-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Proposals'), h('span', { class: 'tiny dim' }, 'from Claude')), h('div', { class: 'list' }, list.slice(0, 5).map(line)), list.length > 5 ? h('div', { class: 'tiny dim' }, `+${list.length - 5} more`) : null);
+  return h('div', { class: 'card inbox-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Proposals'), h('span', { class: 'tiny dim' }, 'from Claude')), h('div', { class: 'list' }, kitLine, list.slice(0, 5).map(line)), list.length > 5 ? h('div', { class: 'tiny dim' }, `+${list.length - 5} more`) : null);
 }
 /** Coming shifts with a favourite colleague on them. */
 function favCard(now) {
@@ -1729,7 +1748,8 @@ function daySheet(date) {
   // cover is for days ahead (beta T02-02); a correction needs your row in the rota
   content.push(h('div', { class: 'row wrap ds-acts' }, known && !past && info.mine?.shift.kind === 'work' ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapHelper(date); } }, 'Who could cover?') : null,
     known ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapSheet(date); } }, info.mine?.swap ? 'Edit correction' : 'Correct this day') : null,
-    s.me ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); fieldSheet(date); } }, field ? 'Edit overtime' : '＋ Overtime shift') : null));
+    s.me ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); fieldSheet(date); } }, field ? 'Edit overtime' : '＋ Overtime shift') : null,
+    field && Object.keys(s.kit || {}).length ? h('button', { class: 'btn primary grow', onClick: () => { topSheet()?.remove(); KU.openPart('now'); } }, 'Shift kit') : null));
   content.push(...team);
   // all sites: yours first, then the places with a site name by how many are there, then the rest (Admin day, SF…) by name
   const nm = namerFor(info), pill = (e) => personPill(e, null, nm), mySite = info.mine?.shift.kind === 'work' ? (info.mine.shift.site || info.mine.shift.label) : '';
@@ -1927,6 +1947,7 @@ function openSearch() {
       for (const [k, v] of Object.entries(s.shiftLog || {})) if (v?.note && v.note.toLowerCase().includes(rest)) items.push({ label: v.note.slice(0, 60), meta: `shift log · ${fmtDate(fromKey(k))}`, run: () => openDay(fromKey(k)) });
       for (const x of SW.list(s)) if (`${x.with} ${x.note} ${SW.KIND_LABEL[x.kind]}`.toLowerCase().includes(rest)) items.push({ label: `${SW.KIND_LABEL[x.kind]} · ${fmtDateShort(x.date)}`, meta: [x.with, x.note].filter(Boolean).join(' · '), run: () => openDay(x.date) });
       const pages = [['payslip', 'Career › Pay', () => go('career', 'pay')], ['licence', 'Career › Licences', () => go('career', 'creds')], ['cme', 'Career › Licences', () => go('career', 'creds')], ['cv', 'Career › CV', () => go('career', 'cv')], ['leave', 'Month › Plan leave', () => go('month', 'leave')], ['swap', 'Month › Swaps and covers', () => go('month', 'swaps')], ['labour', 'Month › Labour law', () => go('month')], ['labor', 'Month › Labour law', () => go('month')], ['log', 'Month › Shift log', () => go('month', 'log')]];
+      try { items.push(...KU.search(rest)); } catch (e) { console.warn('kit search', e); }
       for (const [w, l, run] of pages) if (w.startsWith(rest) || rest.startsWith(w)) items.push({ label: l, meta: 'open', run });
     }
     items = items.slice(0, 14);
@@ -2134,7 +2155,7 @@ function eraseSheet() {
     h('p', { class: 'small muted' }, signed ? 'Your Google Drive copy is not touched. If you sign in again here, the next sync brings everything back from Drive.' : 'You are not using Google sync, so nothing else holds a copy: download a backup first if you may want it back.'),
     h('div', { class: 'row wrap sh-foot' },
       h('button', { class: 'btn', onClick: downloadBackup }, '⬇ Backup first'),
-      h('button', { class: 'btn danger grow', onClick: async (e) => { e.currentTarget.disabled = true; clearTimeout(saveTimer); clearTimeout(pubTimer); await store.eraseDevice().catch(() => {}); for (const k of ownKeys()) try { localStorage.removeItem(k); } catch {} try { sessionStorage.removeItem('mandarin.fromCitrus'); } catch {} close(); location.reload(); } }, 'Erase this device'),
+      h('button', { class: 'btn danger grow', onClick: async (e) => { e.currentTarget.disabled = true; clearTimeout(saveTimer); clearTimeout(pubTimer); await store.eraseDevice().catch(() => {}); await KF.clear(); for (const k of ownKeys()) try { localStorage.removeItem(k); } catch {} try { sessionStorage.removeItem('mandarin.fromCitrus'); } catch {} close(); location.reload(); } }, 'Erase this device'),
       h('button', { class: 'btn ghost', onClick: () => close() }, 'Cancel'))]);
 }
 function toggleRow(label, on, cb) {

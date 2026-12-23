@@ -529,6 +529,14 @@ export async function uploadRota(root, name, blob, fileId = null) {
   return r;
 }
 
+/** A file you added to the shift kit yourself: Opus's own folder › files, so your other devices can fetch it. */
+export async function uploadKitFile(root, name, blob) {
+  const dir = await subFolder(await meDir(root), 'files'), boundary = 'mandarin' + Date.now().toString(36);
+  const body = new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [dir] })}\r\n--${boundary}\r\nContent-Type: ${blob.type || 'application/octet-stream'}\r\n\r\n`, blob, `\r\n--${boundary}--`]);
+  const r = await gfetch(`${UPLOAD}/files?uploadType=multipart&fields=id,modifiedTime`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+  stats.bytesUp += blob.size; return r;
+}
+
 /** Opus's small public files in hub/mandarin: status.json (what Citrus shows) and shifts.json (what every app reads). */
 export async function writeOwnFile(root, name, obj, { omit = ['updatedAt'] } = {}) { const dir = await meDir(root); return putJson(dir, name, obj, { omit, healTwins: true }); }
 
