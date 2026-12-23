@@ -1,4 +1,5 @@
 // Career › Pay, Licences and CV. Logic in payslips.js, creds.js and cv.js.
+import { hinted } from './hint.js';
 import { ico } from './icons.js';
 import { h, toast, keyOf, fromKey, MONTHS, saveFile } from './util.js';
 import * as P from './payslips.js';
@@ -113,7 +114,7 @@ export function renderCv() {
   // lines written as "• …" in a job's notes read like CV lines, but notes never print: one tap moves them, one tap undoes it
   const move = () => { const before = waiting; ctx.update(x => ({ ...x, jobs: { ...x.jobs, ...Object.fromEntries(before.map(j => [j.id, cleanJob(bulletsToDid(j))])) } })); ctx.render?.(); toast('Moved to “What I did”', 'ok', { action: { label: 'Undo', run: () => { ctx.update(x => ({ ...x, jobs: { ...x.jobs, ...Object.fromEntries(before.map(j => [j.id, { ...j, at: Date.now() }])) } })); ctx.render?.(); } } }); };
   const n = waiting.reduce((a, j) => a + bulletsIn(j).length, 0);
-  return [h('div', { class: 'card' }, h('div', { class: 'title' }, 'CV'), h('div', { class: 'small muted' }, 'Built from your jobs, licences and CME, plus the lines you write here. Pay, ratings and notes never appear on it.'),
+  return [h('div', { class: 'card' }, h('div', { class: 'title' }, hinted('CV', 'What goes on the CV', 'Built from your jobs, licences and CME, plus the lines you write here. Pay, ratings and notes never appear on it.')),
     h('div', { class: 'small', style: { margin: '8px 0' } }, `${jobs.length} job${jobs.length === 1 ? '' : 's'} · ${K.credList(s).length} licences · ${filled} of ${CV.CV_FIELDS.length} lines filled`),
     h('div', { class: 'row wrap' }, h('button', { class: 'btn', onClick: cvSheet }, '✎ Edit my lines'), h('button', { class: 'btn primary', onClick: openCv }, 'Open printable CV'), h('button', { class: 'btn', onClick: downloadCv }, ico('download'), 'Download'))),
     n ? h('div', { class: 'card row wrap' }, h('div', { class: 'grow small' }, `${n} line${n === 1 ? '' : 's'} about what you did ${n === 1 ? 'is' : 'are'} in your job notes, which stay off the CV.`), h('button', { class: 'btn primary', onClick: move }, 'Put them on the CV')) : null,

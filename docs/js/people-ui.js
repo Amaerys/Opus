@@ -1,6 +1,8 @@
 // People: one directory for every schedule you have (GPs, ER specialists, nurses), the nurses' postings board, and who will
 // work with you. Used by Team / Nurses, the day sheet and Today. Contact cards (numbers, socials, notes) belong to Clementine:
 // Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
+import { hint } from './hint.js';
+import { onHold, onSwipe } from './hold.js';
 import { ico } from './icons.js';
 import { siteName, shiftName, mark, partOf, hoursOf } from './sites.js';
 import { placeCls, placeIcon, icon } from './places.js';
@@ -95,6 +97,8 @@ const ORDER = { now: 0, tail: 0, later: 1, '': 2, ended: 3 };
 /** Team opens on the roster grid; List, once chosen, is remembered on this device. */
 export const teamMode = () => dirMode;
 export function setTeamMode(k) { dirMode = k === 'list' ? 'list' : 'roster'; try { localStorage.setItem('mandarin.teamView', dirMode); } catch {} }
+/** Hold a colleague's row (or right click it): call, WhatsApp, their month. A plain press still opens the card. */
+const heldRow = (p, el) => { onHold(el, () => ctx.personMenu(p)); return el; };
 export function renderDirectory() {
   const s = S(), people = allPeople(s);
   if (!people.length) return h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '👥'), 'Import a schedule to see people'), h('div', { class: 'row', style: { justifyContent: 'center' } }, ctx.importButton('Import schedules')));
@@ -127,10 +131,10 @@ export function renderDirectory() {
       const post = n && t?.sh.kind === 'work' ? (N.GROUPS[n.group]?.fixed || N.postOf(s, today, p.key)) : '', g = n ? N.GROUPS[n.group]?.label : '';
       const units = cat === 'all' || !n ? p.units.map(u => unitWord[u]).filter(w => w && w.toLowerCase() !== String(p.title || '').toLowerCase()).join(' + ') : '';
       const chipOf = st?.yesterday ? st : t, stWord = st?.state === 'tail' ? `till ${hm(st.sh.hours.end)}` : st?.state === 'later' ? `from ${hm(st.sh.hours.start)}` : STATE_WORD[st?.state] || '';
-      return h('div', { class: `item clickable dir-item ${st?.state === 'ended' ? 'done' : ''} ${isNow({ st }) ? 'on' : ''}`, onClick: () => ctx.personSheet(p) }, h('div', { class: `avatar ${catOf(p.units)}` }, initials(p.name)),
+      return heldRow(p, h('div', { class: `item clickable dir-item ${st?.state === 'ended' ? 'done' : ''} ${isNow({ st }) ? 'on' : ''}`, onClick: () => ctx.personSheet(p) }, h('div', { class: `avatar ${catOf(p.units)}` }, initials(p.name)),
         h('div', { class: 'grow' }, h('div', { class: 'name row' }, h('span', { class: 'dir-nm' }, p.name), isMe(s, p) ? h('span', { class: 'chip sel dir-you' }, 'you') : null, T.isFav(s, p.key) ? h('span', { class: 'tiny', title: 'favourite colleague' }, '⭐') : c.friend ? h('span', { class: 'tiny', title: 'friend' }, '♥') : null, n && Object.values(n.days || {}).some(v => /PULL\s*OUT/i.test(String(v))) ? h('span', { class: 'chip pull dir-pull', title: 'Pulled out to another branch this month: her shifts here are not in the schedule' }, 'pulled out') : null),
           h('div', { class: 'meta' }, [n ? g : units === 'GP' && /^general practitioner$/i.test(p.title || '') ? 'GP' : p.title, n?.leader ? 'leader' : '', !n && units === 'GP' ? '' : units, shared ? `${plural(shared, 'shift')} with you` : ''].filter(Boolean).join(' · '))),
-        chipOf ? h('span', { class: 'sh-mini' }, ctx.shiftChip(chipOf.sh, chipOf.code), post || stWord ? h('small', {}, [post, stWord].filter(Boolean).join(' · ')) : null) : null, reachRow(p, p.key));
+        chipOf ? h('span', { class: 'sh-mini' }, ctx.shiftChip(chipOf.sh, chipOf.code), post || stWord ? h('small', {}, [post, stWord].filter(Boolean).join(' · ')) : null) : null, reachRow(p, p.key)));
     }), shown.length > 150 ? h('div', { class: 'tiny dim', style: { padding: '8px' } }, `Showing 150 of ${shown.length}: search to narrow down`) : null].filter(Boolean));
   }
   paintList();
@@ -389,6 +393,7 @@ export function personRota(p) {
   const today = new Date(), nowKey = `${today.getFullYear()}-${today.getMonth() + 1}`, mine = isMe(s, p);
   const pick = () => { const want = pMonth[key]; return all.find(r => r.id === want) || all.find(r => `${r.year}-${r.month}` === nowKey) || all[all.length - 1]; };
   const wrap = h('div', { class: 'card prota' }); let cur = pick(), sel = null;
+  onSwipe(wrap, { left: () => { const i = all.indexOf(cur); if (i < all.length - 1) { cur = all[i + 1]; pMonth[key] = cur.id; sel = null; paint(); } }, right: () => { const i = all.indexOf(cur); if (i > 0) { cur = all[i - 1]; pMonth[key] = cur.id; sel = null; paint(); } } });
   const sharedDates = mine ? new Set() : T.daysWith(s, key);
   function paint() {
     const r = cur, person = r.people.find(x => ctx.personKeyOf(x) === key), first = new Date(r.year, r.month - 1, 1), idx = all.indexOf(r);
@@ -409,17 +414,17 @@ export function personRota(p) {
     // nights are N only; SF 13–01 / A2 14–02 get their own "late" tile. Hours carry a "+" when some shifts have none in the rota.
     const tiles = [[st.work, plural(st.work, 'shift').replace(/^\d+ /, '')], [`${st.hours}${st.noHours ? '+' : ''}`, 'hours'], [st.nights, st.nights === 1 ? 'night' : 'nights'], st.late ? [st.late, 'late'] : null, [st.off, 'days off'], st.leave ? [st.leave, 'leave'] : null, shared ? [shared, 'with you'] : null].filter(Boolean);
     const many = all.length > 1;
+    // the key and the small print wait behind the "?" beside the month's name (2.23): the month itself is what you came for
+    const keyBody = () => [h('p', {}, 'Colour is the place; a deeper shade is an evening, the deepest a night. Press a day for its details.'), h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${placeCls(sh).replace(/^pl /, '') || stCls(code)} ${placeCls(sh) ? 'pl-ink' : ''}` }, placeIcon(sh, 14), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label)),
+        seen.me ? h('span', { class: 'pr-key k-me' }, h('i', { 'aria-hidden': 'true' }), 'Your shift') : null, seen.ot ? h('span', { class: 'pr-key k-me fm' }, h('i', { 'aria-hidden': 'true' }), 'Your overtime') : null, seen.free ? h('span', { class: 'pr-key k-free' }, h('i', { 'aria-hidden': 'true' }), 'You are both off') : null), st.noHours ? h('div', { class: 'tiny dim pr-note' }, `${plural(st.noHours, 'shift')} without hours in the rota (${[...new Set([...Array(r.daysInMonth)].map((_, i) => person.days[i + 1] || '').filter(c => { const x = interpretCode(c, r.legend, r.unitKind); return x.kind === 'work' && !x.hours; }))].join(', ')}), not in the total`) : null];
     wrap.replaceChildren(
       h('div', { class: 'row' }, many ? h('button', { class: 'btn icon sm', disabled: idx <= 0, 'aria-label': 'Previous month', onClick: () => { cur = all[idx - 1]; pMonth[key] = cur.id; sel = null; paint(); } }, '‹') : null,
-        h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', {}, `${MONTHS[r.month - 1]} ${r.year}`), h('div', { class: 'tiny dim' }, UNIT_LABELS[r.unitKind] || r.unit)), many ? h('button', { class: 'btn icon sm', disabled: idx >= all.length - 1, 'aria-label': 'Next month', onClick: () => { cur = all[idx + 1]; pMonth[key] = cur.id; sel = null; paint(); } }, '›') : null),
+        h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', { class: 'hinted' }, `${MONTHS[r.month - 1]} ${r.year}`, hint('What the colours and codes in this month mean', () => keyBody())), h('div', { class: 'tiny dim' }, UNIT_LABELS[r.unitKind] || r.unit)), many ? h('button', { class: 'btn icon sm', disabled: idx >= all.length - 1, 'aria-label': 'Next month', onClick: () => { cur = all[idx + 1]; pMonth[key] = cur.id; sel = null; paint(); } }, '›') : null),
       h('div', { class: 'pr-stats', style: { '--n': tiles.length, '--n2': tiles.length > 5 ? Math.ceil(tiles.length / 2) : tiles.length, '--n3': tiles.length > 4 ? Math.ceil(tiles.length / 2) : tiles.length } }, tiles.map(([n, l]) => h('div', {}, h('b', {}, n), h('small', {}, l)))),
       h('button', { class: 'btn sm ghost pr-look', onClick: () => openLook(r, key) }, 'Month in numbers'),
-      st.noHours ? h('div', { class: 'tiny dim pr-note' }, `${plural(st.noHours, 'shift')} without hours in the rota (${[...new Set([...Array(r.daysInMonth)].map((_, i) => person.days[i + 1] || '').filter(c => { const x = interpretCode(c, r.legend, r.unitKind); return x.kind === 'work' && !x.hours; }))].join(', ')}), not in the total`) : null,
       s.me && !mine ? h('button', { class: `chip pr-mine ${mineOn() ? 'sel' : ''}`, role: 'switch', 'aria-checked': mineOn() ? 'true' : 'false', onClick: () => { setMineOn(!mineOn()); paint(); wrap.querySelector('.pr-mine')?.focus({ preventScroll: true }); } }, h('i', { 'aria-hidden': 'true' }), 'My shifts') : null,
       grid,
-      sel ? dayDetail(r, person, sel) : null,
-      h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${placeCls(sh).replace(/^pl /, '') || stCls(code)} ${placeCls(sh) ? 'pl-ink' : ''}` }, placeIcon(sh, 14), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label)),
-        seen.me ? h('span', { class: 'pr-key k-me' }, h('i', { 'aria-hidden': 'true' }), 'Your shift') : null, seen.ot ? h('span', { class: 'pr-key k-me fm' }, h('i', { 'aria-hidden': 'true' }), 'Your overtime') : null, seen.free ? h('span', { class: 'pr-key k-free' }, h('i', { 'aria-hidden': 'true' }), 'You are both off') : null));
+      sel ? dayDetail(r, person, sel) : null);
   }
   function dayDetail(r, person, d) {
     const date = new Date(r.year, r.month - 1, d), code = person.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), lines = [shiftLine(sh)];

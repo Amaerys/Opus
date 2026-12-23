@@ -2099,3 +2099,42 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .ph-day small { display: block; font-weight: 500; font-size: 10px; opacity: .7; margin-bottom: 2px; }
 .ph-line { display: block; width: 100%; padding: 8px 6px; margin-top: 4px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; } .ph-line .ph-cut { display: block; max-width: 100%; }
 .tm-lab.ot { color: #1f9c8f; } .tm-ot .tm-pill { border-color: color-mix(in srgb, #1f9c8f 45%, transparent); }
+/* ===== 2.23 · holds, right clicks, swipes, and the short menu they open ===== */
+.can-hold { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.can-swipe { touch-action: pan-y; }
+.menu-sheet h2 { margin-bottom: 2px; }
+.menu-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.menu-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; box-sizing: border-box; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); color: var(--text); text-align: left; text-decoration: none; font: inherit; cursor: pointer; }
+.menu-row:hover { border-color: var(--line2); } .menu-row:active { transform: scale(.985); } .menu-row:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.menu-row b { display: block; font-size: 15.5px; font-weight: 700; } .menu-row small { display: block; font-size: 12.5px; color: var(--muted); }
+.menu-ic { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); }
+:root[data-ui="arcade"] .menu-row, :root[data-ui="arcade"] .menu-ic { border-radius: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .cal-card.slide-l .cal { animation: cal-in-l .18s ease-out; } .cal-card.slide-r .cal { animation: cal-in-r .18s ease-out; }
+  @keyframes cal-in-l { from { transform: translateX(28px); opacity: .4; } to { transform: none; opacity: 1; } }
+  @keyframes cal-in-r { from { transform: translateX(-28px); opacity: .4; } to { transform: none; opacity: 1; } }
+}
+.cr-key > b.grow { min-width: 0; } .cr-key .hint { margin-right: 2px; }
+/* the roster (2.23): nothing floats over the grid until a shift is pressed; then its line sits above the tab bar, clear of the rows */
+.rg-say:not(.on) { display: none; }
+.rg-say.on { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(var(--nav-h, 64px) + var(--sab, 0px) + 10px); z-index: 30; margin: 0; box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
+@media (min-width: 900px) { .rg-say.on { top: auto; left: 50%; right: auto; bottom: 18px; width: min(560px, calc(100vw - 48px)); transform: translateX(-50%); } }
+.rg-tools .hint { margin: 0 0 0 2px; align-self: center; }
+.rg-keyfold { margin: 6px 2px 10px; } .rg-keyfold > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.rg-keyfold > summary::-webkit-details-marker { display: none; } .rg-keyword { font-weight: 700; color: var(--text); } .rg-keyfold[open] > summary .set-chev { transform: rotate(90deg); } .rg-keyfold .set-chev { font-size: 18px; }
+/* the sticky date row and the "Doctors on" row are solid: today's tint used to let the cells under it show through */
+.rg-h.today, .rg-f.today { background: linear-gradient(rgba(255, 140, 0, .3), rgba(255, 140, 0, .3)), var(--bg, #fff); }
+:root[data-ui="paper"] .rg-h.today, :root[data-ui="paper"] .rg-f.today { background: linear-gradient(rgba(255, 140, 0, .3), rgba(255, 140, 0, .3)), var(--card); }
+/* ===== 2.23 · the folded corner is a button: it minimizes the card to its title (fold.js) ===== */
+.fold-btn { position: absolute; top: -8px; right: -8px; width: 40px; height: 40px; padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 2; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.fold-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: -6px; }
+.fold-btn i { display: none; }
+.card.can-fold::after { transition: width .12s, height .12s; } .card.can-fold:has(> .fold-btn:hover)::after, .card.folded::after { width: 22px; height: 22px; }
+.card.folded > :not(.fold-keep):not(.fold-btn):not(.fold-must) { display: none !important; }
+.card.folded { padding-bottom: 12px; } .card.folded > .fold-keep { margin-bottom: 0; }
+.fold-must { margin-top: 8px; display: grid; gap: 4px; } .fold-must > div { font-size: 12.5px; font-weight: 600; padding: 6px 10px; border-radius: 10px; background: rgba(251, 140, 0, .16); color: var(--text); }
+/* Silver's 2026 look draws no folded corner: the same button is a small chevron there */
+:root[data-skin="v3"][data-ui="paper"] .fold-btn { top: 0; right: 0; width: 34px; height: 34px; }
+:root[data-skin="v3"][data-ui="paper"] .fold-btn i { display: block; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-left: 2px solid var(--dim); border-top: 2px solid var(--dim); transform: rotate(45deg); opacity: .55; transition: transform .15s; }
+:root[data-skin="v3"][data-ui="paper"] .card.folded > .fold-btn i { transform: rotate(225deg); top: 6px; }
+:root[data-skin="v3"][data-ui="paper"] .fold-btn:hover i { opacity: 1; }

@@ -1,5 +1,7 @@
 // Month: one month of work at a glance. The report and the labour-law check, leave, every swap, cover and correction with
 // who owes whom, and the after-shift log in numbers. Logic in plans.js, labor.js, swaplog.js and shiftlog.js.
+import { hinted } from './hint.js';
+import { onSwipe } from './hold.js';
 import { ico } from './icons.js';
 import { shiftName, codeNameOn } from './sites.js';
 import { h, toast, fromKey, fmtDateShort, MONTHS } from './util.js';
@@ -26,7 +28,9 @@ export function renderMonth() {
     h('button', { class: 'btn icon', 'aria-label': 'Next month', onClick: () => { month = new Date(y, mo, 1); ctx.render(); } }, '›'));
   const seg = h('div', { class: 'seg view-mode', role: 'group' }, [['overview', 'Overview'], ['swaps', 'Swaps & covers'], ['log', 'Shift log']].map(([k, l]) => h('button', { class: part === k ? 'active' : '', 'aria-pressed': part === k ? 'true' : 'false', onClick: () => { part = k; ctx.render(); } }, l)));
   const body = part === 'swaps' ? swaps(s, y, mo) : part === 'log' ? log(s, y, mo) : overview(s, y, mo);
-  return [h('h1', {}, 'Month'), head, seg, ...[body].flat()];
+  // a sideways flick anywhere under the tabs changes the month (2.23); the arrows above do the same
+  const parts = [body].flat().filter(Boolean); for (const el of parts) if (el instanceof Element) onSwipe(el, { left: () => { month = new Date(y, mo, 1); ctx.render(); }, right: () => { month = new Date(y, mo - 2, 1); ctx.render(); } });
+  return [h('h1', {}, 'Month'), head, seg, ...parts];
 }
 
 function overview(s, y, mo) {
@@ -39,7 +43,7 @@ function overview(s, y, mo) {
   else if (loaded) { const m = monthSummary(s, y, mo); left.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Your month'), h('div', { class: 'grid2' }, stat(m.work, 'shifts'), stat(m.nights, 'nights'), stat(`${m.hours}h`, 'rostered'), stat(m.off, 'days off')))); }
   if (loaded) { const lc = LU.laborCard(y, mo); if (lc) left.push(lc); }
   const c = SW.monthCounts(s, y, mo), n = Object.values(c).reduce((a, b) => a + b, 0), st = SL.monthStats(s, y, mo);
-  if (!report) right.push(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Leave'), h('button', { class: 'btn sm primary', onClick: () => XU.leaveSheet() }, ico('leave'), 'Plan leave')), h('div', { class: 'small muted' }, 'Finds the windows that cost the fewest shifts, checks the notice and the labour-law rest, and pencils the days in (you can undo).')));
+  if (!report) right.push(h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, hinted('Leave', 'What Plan leave does', 'Finds the windows that cost the fewest shifts, checks the notice and the labour-law rest, and pencils the days in (you can undo).')), h('button', { class: 'btn sm primary', onClick: () => XU.leaveSheet() }, ico('leave'), 'Plan leave'))));
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'swaps'; ctx.render(); } }, h('div', { class: 'title' }, 'Swaps & covers'), h('div', { class: 'small' }, n ? Object.entries(c).filter(([, v]) => v).map(([k, v]) => SW.countWords(k, v)).join(' · ') : 'None this month')));
   right.push(h('button', { class: 'card clickable mo-tile', onClick: () => { part = 'log'; ctx.render(); } }, h('div', { class: 'title' }, 'Shift log'), h('div', { class: 'small' }, st.rated ? `${st.rated} shift${st.rated === 1 ? '' : 's'} rated · average ${st.avg}/5 ${SL.FACES[Math.round(st.avg) - 1] || ''}` : 'Nothing logged this month')));
   const uc = CHU.updatesCard(); if (uc) right.push(uc);

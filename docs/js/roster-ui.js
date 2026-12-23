@@ -1,10 +1,12 @@
 // Team › Roster grid: everyone × every day. Press a shift and its row and column light up with the name, the date and the shift in words;
 // press and hold a name (or press its total) for that person's month in numbers; press a date for everyone on that day; on your own
 // shift, see who could take it. Names, dates and totals stay put while the grid scrolls. Rules in monthlook.js.
+import { hint } from './hint.js';
+import { onHold } from './hold.js';
 import { ico } from './icons.js';
 import { h, keyOf, fromKey, fmtDur, startOfDay, DAY_NAMES, DAY_SHORT, MONTHS } from './util.js';
 import { siteName, mark, partOf, hoursOf } from './sites.js';
-import { placeCls, placeIcon } from './places.js';
+import { placeCls, placeIcon, placeKey, placeWords } from './places.js';
 import { zoneOf, zoneIcon, zoneFull } from './zones.js';
 import { isMe, dayInfo } from './model.js';
 import { interpretCode } from './rota-parser.js';
@@ -18,7 +20,7 @@ import { nurseDate, showNurseDay, renderNurses, cellSheet, steadySheet, stCls, U
 let ctx = null, month = null, unit = '', query = '', zoom = false, sel = null, at = { id: '', left: null, top: 0 };
 export function initRoster(c) { ctx = c; }
 // Nurses live in Team since 2.14: who is posted where on one day (the board), or their whole month in the grid
-let nurseDay = true, asked = false;
+let nurseDay = true, asked = false, keyOpen = false;
 /** Everything that used to open the Nurses tab lands here; the board's day is set by people-ui (goNurses / nursesNow). */
 export function openNurses() { unit = 'nurse'; nurseDay = true; asked = true; sel = null; const d = nurseDate(); month = new Date(d.getFullYear(), d.getMonth(), 1); if (!nursesIn(month)) unit = ''; }
 const nursesIn = (m) => N.nurseRotaFor(S(), m);
@@ -27,15 +29,6 @@ const bare = (n) => String(n).replace(/^Dr\.?\s*/i, '').replace(/\s*-\s*TL$/, ''
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const closeSheets = () => document.querySelectorAll('.sheet-bg').forEach(e => e.remove());
 const dayWords = (date, long) => `${(long ? DAY_NAMES : DAY_SHORT)[date.getDay()]} ${date.getDate()} ${long ? MONTHS[date.getMonth()] : MONTHS[date.getMonth()].slice(0, 3)}`;
-/** Press and hold (touch, pen or mouse). A scroll or a slide cancels it, and the tap that ends a hold is swallowed. */
-function onHold(el, run, ms = 450) {
-  let t = 0, x = 0, y = 0, held = false; const stop = () => { clearTimeout(t); t = 0; el.classList.remove('holding'); };
-  el.addEventListener('pointerdown', (e) => { if (e.button) return; held = false; x = e.clientX; y = e.clientY; el.classList.add('holding'); t = setTimeout(() => { stop(); held = true; try { navigator.vibrate?.(12); } catch {} run(); }, ms); });
-  el.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 9) stop(); });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, stop);
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
-  el.addEventListener('click', (e) => { if (held) { held = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-}
 
 export function renderRoster() {
   const s = S(), rotas = Object.values(s.rotas); if (unit === 'nurse' && nurseDay && rotas.length) { const d = nurseDate(); month = new Date(d.getFullYear(), d.getMonth(), 1); }
@@ -67,8 +60,8 @@ export function renderRoster() {
     const { p, me } = row;
     // a sticky label inside the full-width bar, so the group name stays in view when the grid scrolls sideways
     if (r.unitKind === 'nurse' && p.group !== lastGroup) { lastGroup = p.group; cells.push(h('div', { class: 'rg-sec', style: { gridColumn: `1 / span ${cols + 2}` } }, h('span', { class: 'rg-sec-l' }, N.GROUPS[p.group]?.label || ''))); }
-    const name = h('button', { class: `rg-name rg-who ${me ? 'me' : ''}`, title: `${p.name}: hold for the month in numbers`, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-nm' }, short.get(p)), h('span', { class: 'rg-nm rg-full' }, bare(p.name)));
-    onHold(name, () => lookSheet(r, all, row)); cells.push(name); const els = [name]; rowEls.push(els);
+    const name = h('button', { class: `rg-name rg-who ${me ? 'me' : ''}`, title: `${p.name}: hold or right click for call, WhatsApp and the month in numbers`, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-nm' }, short.get(p)), h('span', { class: 'rg-nm rg-full' }, bare(p.name)));
+    onHold(name, () => ctx.personMenu(p, [{ icon: 'list', label: 'Month in numbers', run: () => lookSheet(r, all, row) }])); cells.push(name); const els = [name]; rowEls.push(els);
     const t = ML.total(row), tot = h('button', { class: `rg-tot ${t.n ? '' : 'none'}`, 'aria-label': `${bare(p.name)}: ${plural(t.n, 'shift')}${t.posted ? `, ${plural(t.posted, 'day')} on a posting` : ''} this month. Open the month in numbers`, onClick: () => lookSheet(r, all, row) }, t.n || (t.posted ? '•' : '–'));
     const whole = PL.wholeMonth(r, p);
     if (whole && !me) { const sh = interpretCode(whole, r.legend, r.unitKind); used.set(whole, sh); cells.push(h('button', { class: `rg-c rg-span t-${PL.tClass(sh)} ${placeCls(sh)}`, style: { gridColumn: `span ${cols}` }, 'aria-label': `${p.name}: ${sh.label} all month`, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-span-l' }, placeIcon(sh, 14), `${sh.label} · all month`)), tot); return; }
@@ -86,15 +79,16 @@ export function renderRoster() {
     cells.push(h('span', { class: 'rg-name rg-foot', title: gp ? 'Doctors on at the clinics each day' : 'On duty each day' }, gp ? 'Doctors on' : 'On duty'), ...pd.on.map((n, i) => h('button', { class: `rg-f ${pd.thin[i] ? 'thin' : ''} ${todayN === i + 1 ? 'today' : ''}`, dataset: { day: i + 1 }, 'aria-label': `${dayWords(dateAt(i + 1), true)}: ${n} on${pd.thin[i] ? ', a thin day' : ''}` }, n || '')), h('span', { class: 'rg-tot rg-f', title: 'Average per day' }, `~${Math.round(pd.avg)}`));
     if (pd.away.some(Boolean)) cells.push(h('span', { class: 'rg-name rg-foot rg-f2', title: 'Admin days, HQ, compounds, projects and postings' }, 'Elsewhere'), ...pd.away.map(n => h('span', { class: 'rg-f rg-f2' }, n || '')), h('span', { class: 'rg-tot rg-f rg-f2' }));
   }
+  if (gp && S().me) head.slice(1, cols + 1).forEach((el, i) => onHold(el, () => ctx.dayMenu(dateAt(i + 1))));
   const grid = h('div', { class: `rg ${zoom ? 'zoom' : ''}`, style: { '--cols': cols } }, ...head, ...cells), box = h('div', { class: 'rg-scroll' }, grid), say = h('div', { class: 'rg-say', 'aria-live': 'polite' });
 
   // ── the pressed shift
   const lit = []; const light = (el, c) => { if (el) { el.classList.add(c); lit.push([el, c]); } };
   const show = () => {
     for (const [el, c] of lit.splice(0)) el.classList.remove(c); const ri = sel && sel.id === r.id ? rows.findIndex(x => x.key === sel.key) : -1, d = sel?.d, els = rowEls[ri];
-    grid.classList.toggle('lit', !!els?.[d]); if (!els?.[d]) { say.classList.remove('on'); say.replaceChildren(h('span', { class: 'small muted' }, `Press a shift to see whose it is. Hold a name for their month.${gp ? ' Press a date for everyone on that day.' : ''}`)); return; }
+    grid.classList.toggle('lit', !!els?.[d]); if (!els?.[d]) { say.classList.remove('on'); say.replaceChildren(); return; }   // nothing pressed: no line over the grid (2.23); the how-to waits behind the "?" beside the filter
     els.forEach(e => light(e, 'hl')); light(els.tot, 'hl'); rowEls.forEach(e => light(e[d], 'hl')); light(head[d], 'hl'); light(grid.querySelector(`.rg-f[data-day="${d}"]`), 'hl'); light(els[d], 'hx');
-    const row = rows[ri], x = row.days[d - 1], date = dateAt(d), ot = x.ot || null, what = x.sh.kind === 'off' ? (ot ? '' : 'Off') : x.sh.kind === 'leave' ? x.sh.label || 'Leave' : [siteName(x.code, x.sh), partOf(x.sh), hoursOf(x.sh)].filter(Boolean).join(', ');
+    const row = rows[ri], x = row.days[d - 1], date = dateAt(d), ot = x.ot || null, what = x.sh.kind === 'off' ? (ot ? '' : 'Off') : x.sh.kind === 'leave' ? x.sh.label || 'Leave' : [[siteName(x.code, x.sh), placeWords(placeKey(x.sh))].filter((w, i, a) => w && a.indexOf(w) === i).join(' · '), partOf(x.sh), hoursOf(x.sh)].filter(Boolean).join(', ');
     const future = startOfDay(date) >= startOfDay(nowD), mine = row.me && gp && x.sh.kind === 'work' && future;
     const face = ot && x.sh.kind === 'off' ? ot.shift : x.sh, pi = face.field ? zoneIcon(zoneOf(face).icon, 24) : placeIcon(face, 24);
     say.classList.add('on'); say.replaceChildren(pi ? h('span', { class: `rg-pic ${placeCls(face)}` }, pi) : '', h('div', { class: 'grow' }, h('b', {}, `${row.me ? 'You' : bare(row.p.name)}, ${dayWords(date)}`), h('div', { class: 'small' }, [what, ot ? `Overtime at ${zoneOf(ot.shift).name}, ${hoursOf(ot.shift)}` : '', x.swap ? 'corrected by you' : ''].filter(Boolean).join(' · '))),
@@ -111,8 +105,13 @@ export function renderRoster() {
   const place = () => { if (!box.isConnected || !box.clientWidth) return false; if (at.id === `${r.id}${zoom}` && at.left != null) { box.scrollLeft = at.left; box.scrollTop = at.top; } else { const w = head[2] ? head[2].offsetLeft - head[1].offsetLeft : 30; box.scrollLeft = todayN ? Math.max(0, (todayN - 3) * w) : 0; } return true; };
   requestAnimationFrame(() => { if (!place()) setTimeout(place, 120); });
   const legend = [...used.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).slice(0, 24).map(([code, sh]) => h('span', { class: `rg-key` }, h('i', { class: `rg-sw t-${PL.tClass(sh)} ${placeCls(sh) || stCls(code)}`, 'aria-hidden': 'true' }, placeIcon(sh, 14)), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ \(.*\)$/, ''), sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label));
-  return [nav, noNurses, picker, seg, h('div', { class: 'row rg-tools' }, input, big), say, box, legend.length ? h('div', { class: 'rg-legend' }, legend) : null,
-    h('div', { class: 'tiny dim', style: { margin: '6px 2px' } }, `${rows.length} ${rows.length === 1 ? 'person' : 'people'}${gp ? ` · Σ counts shifts with hours; leave, days off and postings without hours (•) are not in it · colour = place, deeper = evening, deepest = night` : ''}`),
+  // 2.23: nothing sits over the grid until a shift is pressed. The how-to waits behind the "?" beside the filter, and the key under the
+  // grid is closed until it is opened (it stays as you left it while Opus is open).
+  const how = hint('How to use the roster', [h('p', {}, 'Press a shift to see whose it is and what it means.'), h('p', {}, 'Press a name for the card. Hold it, or right click, for call, WhatsApp and the month in numbers.'), gp ? h('p', {}, 'Press a date for everyone on that day. Hold it for your own day’s short menu.') : null]);
+  const key = h('details', { class: 'rg-keyfold', open: keyOpen, onToggle: (e) => { keyOpen = e.currentTarget.open; } }, h('summary', {}, h('span', { class: 'grow' }, `${rows.length} ${rows.length === 1 ? 'person' : 'people'}`), h('span', { class: 'rg-keyword' }, 'Key'), h('span', { class: 'set-chev', 'aria-hidden': 'true' }, '›')),
+    legend.length ? h('div', { class: 'rg-legend' }, legend) : null,
+    h('div', { class: 'tiny dim', style: { margin: '8px 2px 2px' } }, `Colour is the place: a deeper shade is an evening, the deepest a night.${gp ? ' Σ counts shifts with hours; leave, days off and postings without hours (•) are not in it.' : ''}`));
+  return [nav, noNurses, picker, seg, h('div', { class: 'row rg-tools' }, input, big, how), say, box, key,
     nursesIn(month) ? null : h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, ctx.importButton('Add the nurse schedule'))];
 }
 let outside = null;

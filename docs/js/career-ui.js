@@ -1,4 +1,5 @@
 // Work → Career: where your contracts live (summary first, tap for the full terms), key dates, and a scorecard for weighing the next job.
+import { hint, hinted } from './hint.js';
 import { ico } from './icons.js';
 import { h, toast, fromKey, keyOf, pad2, MONTHS, saveFile } from './util.js';
 import * as C from './career.js';
@@ -88,8 +89,10 @@ function summaryCard(s, j) {
         h('div', { class: 'cr-eos-v full' }, h('small', {}, 'If they end it / the term runs out'), h('b', {}, sar(e.onTotal)), h('small', {}, '100 % · Art. 84'))),
       step ? h('div', { class: 'cr-step' }, h('b', {}, fd(step.date)), ` (${inDays(step.days)}): ${step.years} years, ${step.msg}.`) : null),
     real.length ? h('div', { class: 'cr-real' }, real.map(r => h('div', {}, h('span', {}, `${r.label} rota`), h('b', {}, `${r.perHour} SAR/h`), h('small', {}, `${r.hours}h rostered vs ≈${r.contractH}h in the contract${r.overH > 0 ? ` (+${r.overH}h)` : ''}`)))) : null,
-    keys.length ? h('div', { class: 'cr-keys' }, keys.map(k => h('div', { class: `cr-key ${k.days < 0 ? 'past' : k.days <= 90 ? 'soon' : ''}` }, h('div', { class: 'grow' }, h('b', {}, k.label), k.why ? h('div', { class: 'tiny dim' }, k.why) : null), h('div', { class: 'cr-when' }, fd(k.date), h('small', {}, inDays(k.days)))))) : null,
-    fl.map(f => h('div', { class: `lw-flag ${f.level === 'violation' ? 'bad' : f.level === 'warn' ? 'warn' : ''}` }, f.msg)),
+    // a deadline keeps its name, its date and its days left in view; why it matters waits behind the "?" (2.23)
+    keys.length ? h('div', { class: 'cr-keys' }, keys.map(k => h('div', { class: `cr-key ${k.days < 0 ? 'past' : k.days <= 90 ? 'soon' : ''}` }, h('b', { class: 'grow' }, k.id === 'renew' ? 'Last day to give notice not to renew' : k.label), k.why ? hint(`About this date: ${k.id === 'renew' ? 'notice not to renew' : k.label}`, [k.id === 'renew' ? h('p', {}, `${k.label}.`) : null, h('p', {}, k.why)]) : null, h('div', { class: 'cr-when' }, fd(k.date), h('small', {}, inDays(k.days)))))) : null,
+    // "renews automatically" is said once: by the notice date above when there is one, else by this line
+    fl.filter(f => !(f.level === 'info' && /^Renews automatically for/.test(f.msg) && keys.some(k => k.id === 'renew'))).map(f => h('div', { class: `lw-flag ${f.level === 'violation' ? 'bad' : f.level === 'warn' ? 'warn' : ''}` }, f.msg)),
     C.postingsOf(s, j.id).map(postingBlock),
     h('div', { class: 'row wrap cr-btns' }, h('button', { class: 'btn sm grow', 'aria-expanded': open ? 'true' : 'false', onClick: () => { openId = open ? null : j.id; ctx.render(); } }, open ? 'Hide full terms' : 'Full terms'), h('button', { class: 'btn sm ghost', onClick: () => jobSheet(j) }, '✎ Edit')),
     open ? details(j, e) : null);
@@ -165,7 +168,7 @@ function jobSheet(j) {
 function nextJob(s, jobs) {
   const cur = C.currentJob(s), ref = cur || jobs.filter(j => !j.postingOf).sort((a, b) => C.hourly(b) - C.hourly(a))[0] || null, offers = C.offerList(s), left = [], right = [];
   const lessons = jobs.filter(j => j.again === 'no' || j.notes && j.again || C.ASPECTS.some(([k]) => j.aspects?.[k] && j.aspects[k] <= 2) || j.reasonLeft && j.again);
-  left.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Deciding your next job'), h('div', { class: 'small muted' }, `Add an offer and rate how it feels. It is scored against ${cur ? 'what you earn now' : ref ? 'your best past job' : 'a 40 SAR/h reference'}: pay per hour actually worked (benefits included), hours, leave, and the things money does not show.`)));
+  left.push(h('div', { class: 'card' }, h('div', { class: 'title' }, hinted('Deciding your next job', 'How offers are scored', `Add an offer and rate how it feels. It is scored against ${cur ? 'what you earn now' : ref ? 'your best past job' : 'a 40 SAR/h reference'}: pay per hour actually worked (benefits included), hours, leave, and the things money does not show.`))));
   if (cur) left.push(h('div', { class: 'card cr-ctx' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, `Now: ${cur.employer}`), h('span', { class: 'small muted' }, join(sar(C.total(cur)), `${C.hourly(cur)}/h`, `${cur.leave}d`, `${cur.hoursWeek}h`))),
     C.compareContext(cur).map(c => h('div', { class: 'small cr-ctx-l' }, c.text.replace('{date}', fd(c.date))))));
   if (lessons.length) left.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Lessons from your past jobs'), lessons.map(j => { const head = j.postingOf ? `${j.employer} (posting: ${join(j.site, j.city)})` : j.employer, poor = C.ASPECTS.filter(([k]) => j.aspects?.[k] && j.aspects[k] <= 2).map(([, l]) => 'poor ' + l.toLowerCase()); return h('div', { class: 'small cr-lesson' }, h('b', {}, head), ' ', join(AGAIN[j.again], poor, j.reasonLeft, j.notes)); }), h('div', { class: 'tiny dim' }, 'Check every new offer against these before you say yes.')));
