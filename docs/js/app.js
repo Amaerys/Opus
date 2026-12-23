@@ -46,7 +46,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.17.0';
+export const VERSION = '2.17.1';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -1599,7 +1599,7 @@ function onboardingCard() {
     h('p', { class: 'tiny dim ob-privacy' }, solo() ? '🔒 Your data stays on this phone. Nobody else, not even the person who gave you Opus, can see it.' : '🔒 Your data stays on this device and, if you sign in, in your own Google Drive. Nobody else, not even the person who made Opus, can see it.'),
     // after "Not now" the work may still be in Citrus: one line to bring it over (T5-15)
     S().migrated?.from === 'skipped' && (rt.signedIn || S().google?.connected) ? h('div', { class: 'small', style: { margin: '6px 0' } }, 'Your rotas may still be in Citrus. ', h('button', { class: 'linkish', onClick: () => migrateNow() }, 'Bring them over')) : null,
-    dz, alone() ? h('div', { class: 'small muted center', style: { marginTop: '10px' } }, 'New phone? ', restoreButton('Restore your backup file', 'linkish')) : null);
+    dz, alone() ? h('div', { class: 'row small muted', style: { marginTop: '10px', justifyContent: 'center' } }, 'New phone?', restoreButton('Restore your backup file', 'btn sm ghost')) : null);
 }
 
 function onCallCard(info, { now = null, nm = namerFor(info) } = {}) {
