@@ -11,6 +11,7 @@ import * as SL from './shiftlog.js';
 import * as K from './creds.js';
 import * as N from './nurses.js';
 import * as FM from './field.js';
+import { shiftOn } from './journal-link.js';
 
 export const SITE_URL = 'https://opus.citrusgrove.dev/';
 export const CONTRACT = 2;
@@ -21,12 +22,14 @@ const fn = (name) => String(name || '').replace(/^Dr\.?\s*/i, '').split(/\s+/)[0
 /** One day of yours as the other apps see it. null = no rota for that day (unknown, never "off"). */
 export function dayOut(s, date) {
   const out = rotaDayOut(s, date), f = dayInfo(s, date).field;
+  // place and part of the day as Opus says them (UPV, Night) and who was on with you: for the journal page of that day
+  if (out?.kind === 'work') { const x = shiftOn(s, date); if (x) Object.assign(out, { place: x.place, part: x.part }, x.team.length ? { team: x.team } : {}); }
   if (!f) return out;
   // overtime (field medicine): on a day the rota leaves free it IS the day's work, so every app sees a working day;
   // beside a rota shift it rides along as `overtime`
   const fo = { code: f.code, label: f.shift.out || f.shift.label, type: f.shift.type || '', site: f.shift.site || '', ...(f.shift.hours ? { start: hm(f.shift.hours.start), end: hm(f.shift.hours.end), overnight: !!f.shift.hours.overnight, minutes: f.shift.hours.durationMin || 0 } : {}) };
   if (out && (out.kind === 'work' || out.kind === 'leave')) return { ...out, overtime: fo };
-  return { date: keyOf(date), kind: 'work', ...fo, overtime: true, ...(out?.corrected ? { corrected: true } : {}) };
+  return { date: keyOf(date), kind: 'work', ...fo, ...(({ place, part }) => ({ place, part }))(shiftOn(s, date) || {}), overtime: true, ...(out?.corrected ? { corrected: true } : {}) };
 }
 function rotaDayOut(s, date) {
   const info = dayInfo(s, date), mine = info.mine;

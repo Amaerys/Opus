@@ -26,6 +26,7 @@ import * as L from './labor.js';
 import * as TM from './today-model.js';
 import * as CZ from './custom.js';
 import * as HUB from './hub.js';
+import * as JL from './journal-link.js';
 import * as MIG from './migrate.js';
 import * as DIR from './directory.js';
 import * as IN from './inbox.js';
@@ -45,7 +46,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.14.0';
+export const VERSION = '2.15.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -88,6 +89,8 @@ function renderUpdate() {
       // sw.js takes over as soon as it has installed, so by the time you tap the new version is usually in charge already and no
       // "controllerchange" will ever come: reload now (until 2.5.1 the tap did nothing and the old version stayed on screen).
       // Only a worker that is really still waiting is told to take over, with a reload as the fallback.
+      // a version may have come out after this one was downloaded: take the newest now, so one tap is enough
+      try { const reg = await navigator.serviceWorker.getRegistration(); await reg?.update(); const nw = reg?.installing; if (nw) await new Promise(ok => { const t = setTimeout(ok, 9000); nw.addEventListener('statechange', () => { if (nw.state !== 'installing') { clearTimeout(t); rt.updateReady = nw; ok(); } }); }); } catch {}
       const w = rt.updateReady; if (w?.state === 'installed') { w.postMessage('SKIP_WAITING'); setTimeout(() => location.reload(), 4000); } else location.reload();
     } }, 'Update'),
     h('button', { class: 'btn sm ghost', 'aria-label': 'Later', onClick: () => bar.remove() }, 'Later'));
@@ -217,7 +220,8 @@ function handleIncoming() {
     const target = DO[action] || DO[location.hash.replace('#', '')] || null;
     if (q.toString()) history.replaceState(null, '', location.pathname + (target ? `#${target[0]}` : location.hash || '#today'));
     if (target) { rt.view = ''; go(target[0], target[1]); }
-    if (target?.[1] === 'log') setTimeout(() => { const a = SL.unlogged(S(), new Date(), 3)[0]; if (a) DU.logSheet(a.key); else toast('No shift waiting to be logged'); }, 300);
+    const logDay = /^\d{4}-\d\d-\d\d$/.test(q.get('date') || '') ? q.get('date') : '';   // a note opened from the journal
+    if (target?.[1] === 'log') setTimeout(() => { if (logDay) return DU.logSheet(logDay); const a = SL.unlogged(S(), new Date(), 3)[0]; if (a) DU.logSheet(a.key); else toast('No shift waiting to be logged'); }, 300);
     const text = [q.get('title'), q.get('text')].filter(Boolean).join('\n');
     // a WhatsApp posting message shared to Opus: open Paste postings with it (never saved without a tap)
     if (text && rt.sharedPending) rt.sharedText = text;   // shared with files: the caption is only the file's description (T5-12)
@@ -915,6 +919,7 @@ async function syncHub({ full = false } = {}) {
   const root = S().settings.driveFolder;
   const [claude, plan] = await Promise.all([G.readOtherFile(root, 'claude', 'status.json').catch(() => null), G.readOtherFile(root, 'citrus', 'plan.json').catch(() => null)]);
   const kit = await G.readOtherFile(root, 'claude', KIT_FILE).catch(() => undefined); if (kit !== undefined) rt.hub.kit = kit && KU.offer(kit.data) ? kit.data : null;   // kept only while it waits for you
+  const pf = await G.readOtherFile(root, 'citrus', JL.FACTS_FILE).catch(() => undefined); if (pf !== undefined) rt.hub.facts = JL.cleanFacts(pf?.data) || [];   // small facts you kept about people
   rt.hub.claude = claude?.data || null; rt.hub.citrusPlan = plan?.data || null; rt.hub.at = Date.now();
   if ((claude?.data || plan?.data) && !S().settings.family) store.update(x => ({ ...x, settings: { ...x.settings, family: true } }));
   // the first time, or twice a day: take over the work parts of Citrus (once), and refresh the read-only contact cards
@@ -1000,6 +1005,8 @@ async function publish() {
   const root = S().settings.driveFolder, now = new Date();
   await G.writeOwnFile(root, 'status.json', HUB.buildStatus(S(), now, hubExtra(now)), { omit: ['updatedAt'] });
   await G.writeOwnFile(root, 'shifts.json', HUB.buildShifts(S(), now), { omit: ['updatedAt'] });
+  // your shift notes for the journal in Citrus, in a file of their own; once written it stays in step, also when the last note goes
+  const feed = JL.buildFeed(S(), now), wrote = localStorage.getItem('mandarin.feed'); if (feed.entries.length || wrote) { await G.writeOwnFile(root, JL.FEED_FILE, feed, { omit: ['updatedAt'] }); if (!wrote) try { localStorage.setItem('mandarin.feed', '1'); } catch {} }
   rt.publishedAt = Date.now();
 }
 
@@ -1207,6 +1214,7 @@ function personSheet(p) {
     h('div', { style: { height: '10px' } }),
     phoneLine,
     ...PU.personBlock(p),
+    ...(factsOf(p).length ? [h('div', { class: 'pf' }, h('div', { class: 'tiny dim' }, 'From your journal'), h('ul', {}, factsOf(p).slice(0, 12).map(f => h('li', {}, f.text))))] : []),
     !isMe(s, p) && isGp && (hist || bal) ? h('div', { class: 'small ps-hist' }, [hist ? `${hist.n} shift${hist.n === 1 ? '' : 's'} together in the loaded rotas${hist.nights ? ` (${hist.nights} night${hist.nights === 1 ? '' : 's'})` : ''}` : '', hist?.last ? `last ${fmtDateShort(hist.last)}` : '', bal && bal.balance ? (bal.balance > 0 ? `owes you ${bal.balance} cover${bal.balance > 1 ? 's' : ''}` : `you owe ${-bal.balance} cover${bal.balance < -1 ? 's' : ''}`) : '', bal?.swaps ? `${bal.swaps} swap${bal.swaps > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')) : null,
     isMe(s, p) || !s.me ? null : h('div', { class: 'card', style: { marginTop: '12px' } }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${heading} (${together.length})`), how.length > 1 ? h('span', { class: 'tiny dim' }, how.map(w => `${together.filter(x => x.how === w).length} ${w}`).join(' · ')) : null),
       together.length ? h('div', { class: 'chips' }, ...together.map(chip)) : h('div', { class: 'muted small' }, isGp ? 'No coming shifts together in the loaded rotas' : units.includes('nurse') && !N.nurseRotas(s).length ? 'Load the nurses’ schedule to see this' : 'None in the loaded rotas')),
@@ -1418,10 +1426,15 @@ function heroTeam(f) {
   if (!spec.length) { const fs = overl(info.fsed); if (fs.length) { spec = fs; specLab = 'FSED on call'; } }
   const specPills = spec.slice(0, 2).map(e => pill(nm(e.person), span(e), () => personSheet(e.person), '', `${e.person.name}, ${e.shift.label} ${span(e)}`));
   if (kind && !loadedKind) specPills.push(h('span', { class: 'tm-note' }, `${kind === 'uv' ? 'Upper' : 'Lower'} Village specialist rota not loaded`));
-  const rows = [line('With you', docs), line(specLab, specPills), line('Nurses', nurses), elsewhere[0]].filter(Boolean);
+  // a small thing you kept about someone who is on with you: two at most, one each, the newest
+  const around = [...team.rows.map(r => r.entry.person), ...(N.nurseRotas(s).length ? N.workingWithMe(s, f.date, mine)?.confirmed || [] : []).map(r => r.person)], said = around.map(p => [p, factsOf(p)[0]]).filter(x => x[1]).slice(0, 2);
+  const kept = said.length ? h('div', { class: 'tm-facts' }, said.map(([p, x]) => h('button', { class: 'tm-fact', onClick: () => personSheet(p) }, h('b', {}, nm(p)), ` ${x.text}`))) : null;
+  const rows = [line('With you', docs), kept, line(specLab, specPills), line('Nurses', nurses), elsewhere[0]].filter(Boolean);
   return rows.length ? h('div', { class: 'tm' }, rows) : null;
 }
 
+/** What you kept in the journal about a person of the rota (Citrus › Mind › Journal › People). */
+function factsOf(p) { return rt.hub.facts?.length ? JL.factsFor(rt.hub.facts, p, Object.values(S().rotas || {}).flatMap(r => r.people)) : []; }
 /** "Tue 10 Nov, D1 Day · Upper Village 08:00–20:00" — the name a screen reader gives a day button. */
 function dayLabel(d, info = dayInfo(S(), d)) {
   const f = info.field, ot = f ? `overtime at ${zoneFull(f.shift)}${f.shift.hours ? ` ${fmtMin(f.shift.hours.start)}–${fmtMin(f.shift.hours.end)}`.replace(/\s+/g, ' ') : ''}` : '';

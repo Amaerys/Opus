@@ -4,6 +4,7 @@ import { shiftName, siteName } from './sites.js';
 import { h, toast, startOfDay, fromKey, fmtTime, DAY_SHORT, DAY_NAMES, MONTHS } from './util.js';
 import * as D from './daily.js';
 import * as SL from './shiftlog.js';
+import * as JL from './journal-link.js';
 import * as T from './team.js';
 let ctx = null;
 export function initDaily(c) { ctx = c; }
@@ -83,14 +84,19 @@ export function logSheet(key) {
   const grow = () => { note.style.height = 'auto'; note.style.height = `${Math.max(120, note.scrollHeight + 4)}px`; }; let asked = '';
   const note = h('textarea', { rows: 5, class: 'sl-note', placeholder: 'Write as much as you like. Colleagues are fine; leave out anything that identifies a patient.', onInput: (e) => { v.note = e.target.value; err.textContent = ''; asked = ''; grow(); } }, cur.note || '');
   const day = fromKey(key);
+  // the same checks for Save and for Write in journal; true when the log is stored (or there was nothing to store)
+  const store = (quiet) => { const c = SL.checkNote(v.note); if (!c.ok && asked !== c.value) { err.textContent = c.msg; asked = c.value; return false; }
+      // counts are whole numbers 0–300: a bad one is named, never quietly changed (T1-09)
+      const badCount = SL.COUNTS.find(([k]) => v[k] !== undefined && String(v[k]).trim() !== '' && !(/^\d+$/.test(String(v[k]).trim()) && +v[k] <= SL.MAX_COUNT)); if (badCount) { err.textContent = `${badCount[1]}: a whole number from 0 to ${SL.MAX_COUNT}`; return false; }
+      const nothing = !cur.at && !SL.logOf(S(), key) && !String(v.note || '').trim() && !SL.COUNTS.some(([k]) => String(v[k] ?? '').trim()); if (quiet && nothing) return true;
+      ctx.update(x => SL.logShift(x, key, { note: v.note ?? '', keepNumbers: true, seen: v.seen, transfers: v.transfers, referrals: v.referrals })); return true; };
+  const journal = h('a', { class: 'btn', href: JL.writeUrl(key, cur), target: '_blank', rel: 'noopener', onClick: (e) => { if (!store(true)) { e.preventDefault(); return; } e.currentTarget.href = JL.writeUrl(key, SL.logOf(S(), key) || {}); setTimeout(() => box.close(), 300); } }, 'Write in journal');
   const box = ctx.sheet([h('h2', {}, `Shift log · ${DAY_NAMES[day.getDay()]} ${day.getDate()} ${MONTHS[day.getMonth()]}`),
     h('div', { class: 'small muted' }, 'Private: kept on your devices and in your own Drive. Colleagues are fine, never a patient’s name, file number or details.'),
     h('div', { class: 'field' }, h('label', {}, 'How was it?'), faces(key)),
     h('div', { class: 'grid3' }, ...SL.COUNTS.map(([k, l]) => num(k, l))),
-    field('Note', note), err,
-    h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => { const c = SL.checkNote(v.note); if (!c.ok && asked !== c.value) { err.textContent = c.msg; asked = c.value; return; }
-      // counts are whole numbers 0–300: a bad one is named, never quietly changed (T1-09)
-      const badCount = SL.COUNTS.find(([k]) => v[k] !== undefined && String(v[k]).trim() !== '' && !(/^\d+$/.test(String(v[k]).trim()) && +v[k] <= SL.MAX_COUNT)); if (badCount) { err.textContent = `${badCount[1]}: a whole number from 0 to ${SL.MAX_COUNT}`; return; } ctx.update(x => SL.logShift(x, key, { note: v.note ?? '', keepNumbers: true, seen: v.seen, transfers: v.transfers, referrals: v.referrals })); box.close(); toast('Shift log saved', 'ok'); } }, 'Save'),
+    field('Note', note), err, h('div', { class: 'row wrap sl-journal' }, journal, h('span', { class: 'tiny dim grow' }, 'Opens a full page in Citrus with this shift, its people and your note. The note stays here too.')),
+    h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => { if (!store()) return; box.close(); toast('Shift log saved', 'ok'); } }, 'Save'),
       cur.at ? h('button', { class: 'btn ghost danger', onClick: () => { ctx.update(x => SL.clearLog(x, key)); box.close(); toast('Log removed', 'ok', { action: { label: 'Undo', run: () => ctx.update(x => ({ ...x, shiftLog: { ...x.shiftLog, [key]: cur } })) } }); } }, 'Remove') : null)]);
   requestAnimationFrame(grow);
 }

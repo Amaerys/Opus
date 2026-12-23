@@ -1942,3 +1942,8 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .deep-key i { width: 9px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 25%, transparent); margin-right: -3px; } .deep-key i:nth-child(2) { background: color-mix(in srgb, var(--muted) 55%, transparent); } .deep-key i:nth-child(3) { background: var(--text); margin-right: 0; }
 @media (max-width: 380px) { .cal .day.pl .zt b.long { font-size: 9.5px; } .cal .day.pl .zt b { font-size: 11px; } }
 .view .seg + .nb-board, .view .seg + .rg-tools { margin-top: 10px; } .chips + .seg { margin-top: 2px; }
+
+/* 2.15.0: the journal lives in Citrus; what you kept there about people shows quietly here */
+.sl-journal { margin: 2px 0 10px; align-items: center; } .sl-journal .grow { min-width: 160px; }
+.tm-facts { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px; } .tm-fact { text-align: left; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; line-height: 1.35; } .tm-fact b { color: var(--text); font-weight: 600; }
+.pf { margin: 2px 0 10px; padding: 8px 12px; border-left: 3px solid var(--line2, var(--line)); } .pf ul { margin: 2px 0 0; padding-left: 16px; } .pf li { font-size: 14px; margin: 2px 0; }
