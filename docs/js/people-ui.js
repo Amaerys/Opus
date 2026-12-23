@@ -74,7 +74,7 @@ export function personBlock(p) {
   // say which number the buttons dial when it is not the rota's, so two numbers on one sheet make sense
   const numLine = c.phone && !PL.dialable(c.phone) ? h('div', { class: 'tiny pc-note bad' }, `Saved phone “${c.phone}” is not a number, so Call uses ${p.mobile ? 'the rota’s ' + shown(p.mobile) : 'nothing'}. Edit the contact to fix it.`)
     : c.phone && PL.phoneKey(c.phone) !== PL.phoneKey(p.mobile) ? h('div', { class: 'tiny dim' }, `Call and WhatsApp use your saved ${shown(phone)}${p.mobile ? ` · rota: ${shown(p.mobile)}` : ''}`) : null;
-  const out = [callRow(p, key), numLine, h('div', { class: 'row wrap', style: { gap: '6px', margin: '4px 0 8px' } }, c.note ? h('span', { class: 'small muted grow' }, c.note) : h('span', { class: 'grow' }), h('button', { class: `btn sm ghost fav-btn ${T.isFav(s, key) ? 'on' : ''}`, 'aria-pressed': T.isFav(s, key) ? 'true' : 'false', onClick: () => { ctx.update(x => T.toggleFav(x, key)); closeSheets(); ctx.render(); ctx.personSheet(p); } }, T.isFav(s, key) ? '⭐ Favourite' : '☆ Favourite'), h('button', { class: 'btn sm ghost', onClick: () => contactSheet(p, key) }, DIR.hasCard(key) ? 'Contact card ▸' : '＋ Numbers & socials'))];
+  const out = [callRow(p, key), numLine, h('div', { class: 'row wrap', style: { gap: '6px', margin: '4px 0 8px' } }, c.note ? h('span', { class: 'small muted grow' }, c.note) : h('span', { class: 'grow' }), h('button', { class: `btn sm ghost fav-btn ${T.isFav(s, key) ? 'on' : ''}`, 'aria-pressed': T.isFav(s, key) ? 'true' : 'false', onClick: () => { ctx.update(x => T.toggleFav(x, key)); closeSheets(); ctx.render(); ctx.personSheet(p); } }, T.isFav(s, key) ? '⭐ Favourite' : '☆ Favourite'), DIR.hasCard(key) || ctx.family?.() !== false ? h('button', { class: 'btn sm ghost', onClick: () => contactSheet(p, key) }, DIR.hasCard(key) ? 'Contact card ▸' : '＋ Numbers & socials') : null)];
   if (np) {
     const g = N.GROUPS[np.group], row = N.rowsFor(s, now).find(r => r.key === key), hist = N.history(s, key).slice(0, 5), end = contractEnds(s, now, 60).find(e => e.key === key);
     // today's place in the same three looks as the board: confirmed / heard ? / guess (last time?)
@@ -141,7 +141,7 @@ export function renderDirectory() {
 const kindOf = (r) => r.post ? 'sure' : r.tip?.guess ? 'guess' : r.tip ? 'heard' : '';
 const tipText = (t, long = true) => !t ? '' : t.guess ? `guess: ${long ? N.siteLabel(t.site) : t.site} (last time)` : `heard: ${long ? N.siteLabel(t.site) : t.site}${t.from ? ' · ' + t.from : ''}`;
 const hrs = (sh) => sh.hours ? `${hm(sh.hours.start)}–${hm(sh.hours.end % 1440 || 1440)}` : '';
-/** Short names that never read as someone else: "Fatima K." next to your friend Fatima M., "Al Nizar" not "Al"; a friend's nickname wins. */
+/** Short names that never read as someone else: "Sara K." next to your friend Sara M., "Al Nizar" not "Al"; a friend's nickname wins. */
 function nurseNames(s) {
   const list = N.nurses(s), short = NB.shortNurseNames(list.map(n => n.name), []);
   return new Map(list.map((n, i) => { const k = N.keyOfPerson(n), nick = DIR.contactOf(k).nick; return [k, nick || short[i]]; }));

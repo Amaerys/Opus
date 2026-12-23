@@ -42,7 +42,7 @@ function actions(withExport) { return h('div', { class: 'cr-actions' }, h('butto
 
 function myJobs(s, jobs) {
   const cur = C.currentJob(s);
-  if (!jobs.length) return [h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '📄'), 'No contracts yet'), h('div', { class: 'small muted' }, 'Load the career file from your computer, or add a job by hand. It stays in your own state and Drive.'), actions(false))];
+  if (!jobs.length) return [h('div', { class: 'card' }, h('div', { class: 'empty' }, h('div', { class: 'big' }, '📄'), 'No contracts yet'), h('div', { class: 'small muted' }, ctx.family?.() === false ? 'Add your job by hand: employer, dates, pay and leave. It stays on this device and in your own Google Drive, and nobody else sees it.' : 'Load the career file from your computer, or add a job by hand. It stays in your own state and Drive.'), actions(false))];
   const past = jobs.filter(j => j !== cur && !j.postingOf), left = [], right = [];
   if (cur) left.push(summaryCard(s, cur));
   const line = timeline(jobs.filter(j => !j.postingOf), cur); if (line) (cur ? right : left).push(line);

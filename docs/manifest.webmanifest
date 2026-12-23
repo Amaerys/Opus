@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Opus",
   "short_name": "Opus",
-  "description": "Your rotas, team and nurses, leave and labour-law check, after-shift log and career. The work app of the citrus family.",
+  "description": "Your shifts, your team, leave and career, from the rota you already get.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -24,18 +24,6 @@
       "name": "Today",
       "short_name": "Today",
       "url": "./#today",
-      "icons": [
-        {
-          "src": "icons/icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Shift kit",
-      "short_name": "Shift kit",
-      "url": "./#kit",
       "icons": [
         {
           "src": "icons/icon-192.png",

@@ -8,8 +8,8 @@ import { pdfItems, pdfDoc } from './pdftext.js';
 import { revert } from './store.js';
 import { h, toast, keyOf, fromKey, addDays, fmtDate, fmtDateShort, fmtTime, fmtDur, uid } from './util.js';
 
-let S, update, sheet, render, go;
-export function initKit(x) { ({ S, update, sheet, render, go } = x); KF.load().then(() => { if (KF.have.size) render(); }); }
+let S, update, sheet, render, go, family;
+export function initKit(x) { ({ S, update, sheet, render, go, family } = x); KF.load().then(() => { if (KF.have.size) render(); }); }
 const ui = { tab: 'now', zone: '', at: 'now', ans: {}, level: '', called: null, open: new Set(), busy: '', failed: new Map() };
 const TABS = [['now', 'Now'], ['transfer', 'Transfer'], ['incident', 'Incident'], ['zone', 'Zone'], ['files', 'Files']];
 /** Open the kit on a part ('transfer', 'zone', …). */
@@ -70,7 +70,7 @@ export function listNeed(now = new Date()) { const g = K.gaps(S(), now, 3)[0]; r
 // ───────── the kit
 export function renderKit() {
   const s = S(), now = new Date();
-  if (K.isEmpty(s)) return [h('h1', {}, 'Shift kit'), h('div', { class: 'card' }, h('div', { class: 'name' }, 'Your shift kit is empty.'), h('p', { class: 'small muted' }, 'It holds who to call on an overtime shift, your zones, the guides and the forms. When Claude has sent one, it waits on Today under Proposals.'), h('button', { class: 'btn', onClick: importSheet }, 'Add a kit file'))];
+  if (K.isEmpty(s)) return [h('h1', {}, 'Shift kit'), h('div', { class: 'card' }, h('div', { class: 'name' }, 'Your shift kit is empty.'), h('p', { class: 'small muted' }, 'It holds who to call on an overtime shift, your zones, the guides and the forms. ' + (family?.() === false ? 'Add one if a colleague sends you a kit file.' : 'When Claude has sent one, it waits on Today under Proposals.')), h('button', { class: 'btn', onClick: importSheet }, 'Add a kit file'))];
   const sh = K.shiftFor(s, now), z = ui.zone ? K.get(s, ui.zone) : sh ? K.zoneOf(s, sh.entry.code) : null;
   const left = sh?.when === 'now' ? `until ${fmtTime(sh.entry.window.end)}, ${fmtDur(Math.max(1, Math.round((sh.entry.window.end - now) / 60000)))} left` : sh ? `next: ${day(sh.key)}, ${fmtTime(sh.entry.window.start)}–${fmtTime(sh.entry.window.end)}` : 'no overtime shift ahead';
   const body = { now: partNow, transfer: partTransfer, incident: partIncident, zone: partZone, files: partFiles }[ui.tab] || partNow;

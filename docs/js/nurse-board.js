@@ -7,9 +7,9 @@ import { keyOf } from './util.js';
 const clean = (n) => String(n || '').replace(/^Dr\.?\s*/i, '').replace(/\([^)]*\)/g, ' ').replace(/\s+-\s*\w+$/, '').trim();
 const words = (n) => clean(n).split(/\s+/).filter(Boolean);
 /**
- * "Fatima K.", "Al Nizar", "Dina": the first name, or the first two words when the first is a tiny prefix ("Al"),
+ * "Sara K.", "Al Nizar", "Dina": the first name, or the first two words when the first is a tiny prefix ("Al"),
  * plus a surname initial (then the whole surname) only where two people would read the same. `extra` = names that also count
- * as clashes (e.g. friends you call "Fatima") without getting a name back.
+ * as clashes (e.g. friends you call "Sara") without getting a name back.
  */
 export function shortNurseNames(names, extra = []) {
   const w = names.map(words), base = w.map(x => x.length > 1 && x[0].length <= 2 ? `${x[0]} ${x[1]}` : (x[0] || '')), out = [...base];

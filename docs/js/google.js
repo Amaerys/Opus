@@ -461,8 +461,10 @@ const TAG_PATH = { mandarin: (r) => P(r).me, rotas: (r) => P(r).rotas };        
 const OWN_TAGS = new Set(['mandarin', 'rotas']);                                    // folders Opus may create (and tag) itself
 const tagChecked = new Set(), tagInflight = new Map();
 export const tagStats = { byTag: {}, fallback: {} };
+// 'me' in owners: the tag is private to these apps, not to a person. Two people who both use Opus carry the same tags, so a folder one
+// of them shared with the other must never be taken for the other's own (it would be read, and written into).
 async function taggedFolder(tag) {
-  const p = new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and appProperties has { key='citrusApp' and value='${q(tag)}' }`, fields: 'files(id,name,parents,createdTime)', spaces: 'drive', pageSize: '20' });
+  const p = new URLSearchParams({ q: `mimeType = '${FOLDER}' and trashed = false and 'me' in owners and appProperties has { key='citrusApp' and value='${q(tag)}' }`, fields: 'files(id,name,parents,createdTime)', spaces: 'drive', pageSize: '20' });
   const j = await gfetch(`${DRIVE}/files?${p}`);
   return (j.files || []).sort((a, b) => (a.createdTime || '').localeCompare(b.createdTime || ''))[0] || null;   // twins: the oldest
 }
