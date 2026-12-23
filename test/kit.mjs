@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 process.env.TZ = 'Asia/Riyadh'; globalThis.location = { href: 'https://x/' };
 const K = await import('../docs/js/kit.js');
-let fails = 0; const t = (n, f) => { try { f(); console.log('  ✓', n); } catch (e) { fails++; console.log('  ✗', n, '\n    ', e.stack.split('\n').slice(0, 5).join('\n     ')); } };
+let fails = 0; const jobs = [], bad = (n, e) => { fails++; console.log('  ✗', n, '\n    ', e.stack.split('\n').slice(0, 5).join('\n     ')); }, t = (n, f) => { try { const r = f(); if (r?.then) jobs.push(r.then(() => console.log('  ✓', n), (e) => bad(n, e))); else console.log('  ✓', n); } catch (e) { bad(n, e); } };
 const P = (n, x) => ({ n, t: '05000000' + String(x).padStart(2, '0') }), at = (d, h = 12, m = 0) => new Date(2026, 11, d, h, m);
 const em = { type: 'oncall', title: 'EM', short: 'EM', match: ['emergency'], prelim: true, slots: [{ id: 'am', label: '1st, morning', start: '08:00', end: '17:00', first: true }, { id: 'pm', label: '1st, evening', start: '16:00', end: '01:00', first: true }, { id: 'nt', label: '1st, night', start: '00:00', end: '09:00', first: true }, { id: 's2', label: '2nd' }],
   rows: [{ from: '2026-12-12', to: '2026-12-18', p: { am: P('Dr. A', 1), pm: P('Dr. B', 2), nt: P('Dr. C', 3), s2: P('Dr. D', 4) } }, { from: '2026-12-19', to: '2026-12-25', p: { am: P('Dr. E', 5), pm: P('Dr. F', 6), nt: P('Dr. G', 7), s2: P('Dr. H', 8) } }] };
@@ -61,5 +61,10 @@ t('an on-call PDF: numbers give the grid, names and week dates sit beside them, 
   const r = K.readOncall([items], at(23)); assert.deepEqual(r.map(x => [x.from, x.to]), [['2026-12-26', '2027-01-01'], ['2027-01-02', '2027-01-08']]); assert.deepEqual(r[1].people, [{ n: 'Dr. N', t: '0500000041' }, { n: 'Dr. O', t: '0500000050' }]);
   assert.equal(K.listFor(s, 'Pediatric on call', 2).id, 'oncall:kids'); assert.equal(K.listFor(s, 'Pediatric on call', 5), null); assert.deepEqual(K.readOncall([[w('Dr. X', 1, 1)]]), []);
 });
+t('a backup brings back the overtime shifts, the kit and every other collection', async () => {
+  const BC = await import('../docs/js/backup-check.js'), ST = await import('../docs/js/store.js'), all = Object.fromEntries(Object.keys(ST.RECORD_MAPS).map(k => [k, { a: { at: 1 } }]));
+  const r = BC.checkBackup({ app: 'mandarin', rotas: {}, ...all }); assert.deepEqual(r.dropped, []); for (const k of Object.keys(all)) assert.ok(r.state[k].a, k); assert.match(BC.describeCounts(r.summary.counts), /1 overtime shift · 1 shift kit entry/);
+});
 t('cards for the phone’s contacts', () => assert.match(K.vcards([{ name: 'Dr. Lead, X', phone: '0500000021', role: 'Lead' }]), /FN:Dr\. Lead\\, X\r\nTITLE:Lead\r\nTEL;TYPE=CELL:\+966500000021/));
+await Promise.all(jobs);
 console.log(fails ? `FAILED ${fails}` : 'kit: all passed'); process.exit(fails ? 1 : 0);

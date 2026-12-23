@@ -3,7 +3,7 @@
 // The rules mirror store.js load() and go one level deeper, so whatever survives here also survives a reload.
 
 // collections that are maps id → record
-const MAPS = ['rotas', 'swaps', 'posts', 'rotaChanges', 'shiftLog', 'favs', 'jobs', 'offers', 'payslips', 'creds', 'cme', 'inboxLog', 'reviews', 'deleted', 'stamps'];
+const MAPS = ['rotas', 'swaps', 'field', 'kit', 'posts', 'rotaChanges', 'shiftLog', 'favs', 'jobs', 'offers', 'payslips', 'creds', 'cme', 'inboxLog', 'reviews', 'deleted', 'stamps'];
 // maps whose values are not one record per key (notes: dateKey → text, deleted: key → time, mediaMeta: a settings object)
 const OWN = new Set([...MAPS, 'app', 'version', 'updatedAt', 'me', 'rules', 'settings', 'cv', 'migrated', 'outbox', 'google']);
 const SCALAR_MAPS = new Set(['deleted', 'stamps']);
@@ -42,11 +42,11 @@ export function checkBackup(json) {
   for (const k of ['settings', 'rules', 'google']) if (k in s && !isObj(s[k])) { delete s[k]; dropped.push(`${k} (unreadable)`); }
   const rotas = Object.values(s.rotas).sort((a, b) => a.year - b.year || a.month - b.month).map(r => `${LABEL[r.unitKind] || r.unit || 'rota'} ${MON[r.month - 1]} ${r.year}`);
   const n = (k) => isObj(s[k]) ? Object.keys(s[k]).length : 0;
-  const counts = { rotas: rotas.length, corrections: n('swaps'), 'nurse postings': n('posts'), 'shift logs': n('shiftLog'), jobs: n('jobs'), payslips: n('payslips'), licences: n('creds') };
+  const counts = { rotas: rotas.length, 'overtime shifts': n('field'), 'shift kit entries': n('kit'), corrections: n('swaps'), 'nurse postings': n('posts'), 'shift logs': n('shiftLog'), jobs: n('jobs'), payslips: n('payslips'), licences: n('creds') };
   const known = MAPS.some(k => k in s) || 'me' in s;
   if (!known) return { ok: false, error: 'This file has none of the things Opus saves.', state: null, dropped, summary: null };
   return { ok: true, error: '', state: s, dropped, summary: { savedAt: +s.updatedAt || 0, rotas, counts, me: s.me?.name || '' } };
 }
 
 /** One line for the preview: "4 rotas · 12 tasks · 30 plan days" (zeros left out). */
-export const describeCounts = (c) => Object.entries(c || {}).filter(([, v]) => v).map(([k, v]) => `${v} ${v === 1 ? k.replace(/s$/, '') : k}`).join(' · ') || 'nothing but settings';
+export const describeCounts = (c) => Object.entries(c || {}).filter(([, v]) => v).map(([k, v]) => `${v} ${v === 1 ? k.replace(/ies$/, 'y').replace(/s$/, '') : k}`).join(' · ') || 'nothing but settings';
