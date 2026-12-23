@@ -3,6 +3,7 @@ import { addDays, startOfDay, keyOf, fromKey, uid } from './util.js';
 import { dayInfo, isMe, shiftWindow } from './model.js';
 import * as L from './labor.js';
 import { fieldOn } from './field.js';
+import { teamOn } from './fieldteam.js';
 
 const pk = (p) => p.id ? `id:${p.id}` : `name:${p.name.toLowerCase()}`;
 const mineOn = (s, d) => dayInfo(s, d).mine;
@@ -93,6 +94,7 @@ function timeline(s, who, from, to, change) {
     else { const di = dayInfo(s, d); sh = who === 'me' ? di.mine?.shift : (di.entries.filter(e => pk(e.person) === who && e.shift.kind === 'work').sort((x, y) => (y.rota.unitKind === 'gp') - (x.rota.unitKind === 'gp'))[0]?.shift); }
     if (sh?.kind === 'work') out.push({ key: k, date: new Date(d), ...winOf(d, sh) });
     // your overtime (field medicine) is work too: a trade may not land on it or leave you no rest around it
+    if (who !== 'me') { const f = teamOn(s, d).get(who); if (f?.window) out.push({ key: k, date: new Date(d), ...f.window }); }   // so is a colleague's
     if (who === 'me') { const f = fieldOn(s, d); if (f?.window) out.push({ key: k, date: new Date(d), ...f.window }); }
   }
   return out.sort((x, y) => x.start - y.start);
@@ -123,7 +125,7 @@ export const coverRest = (s, date, key, shift) => breaks(timeline(s, key, addDay
 export function swapOptions(s, date, { span = 14, now = new Date() } = {}) {
   const info = dayInfo(s, date), mine = info.mine; if (!isWork(mine)) return { mine, options: [], left: {} };
   if (winOf(date, mine.shift).start <= now) return { mine, options: [], left: {}, past: true };
-  const people = new Map(); for (const e of info.off) if (!isMe(s, e.person)) people.set(pk(e.person), e.person);
+  const people = new Map(); const busy = teamOn(s, date); for (const e of info.off) if (!isMe(s, e.person) && !busy.has(pk(e.person))) people.set(pk(e.person), e.person);
   const myOff = [];
   for (let i = -span; i <= span; i++) { if (!i) continue; const d = addDays(date, i), di = dayInfo(s, d); if (di.hasRota && di.mine?.shift.kind === 'off' && !di.field) myOff.push({ d, di }); }
   const from = addDays(date, -span - 8), to = addDays(date, span + 8), dk = keyOf(date), left = { rest: 0, run: 0, week: 0 }, options = [];

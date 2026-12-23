@@ -34,7 +34,7 @@ function splitCodes(codeText) {
   return parts.length > 1 ? [t, ...parts] : [t];
 }
 
-function parseLegend(grid, stopRow = grid.length) {
+export function parseLegend(grid, stopRow = grid.length) {
   const legend = {};     // code -> {code, desc, hours, site, raw}
   const entries = [];
   for (let r = 1; r < stopRow; r++) {
@@ -453,7 +453,7 @@ export async function parseRotaPdf(arrayBuffer, sourceName = '', force = null) {
   const [{ pdfItems }, { pdfGrid }] = await Promise.all([import('./pdftext.js'), import('./pdf-grid.js')]);
   let pages; try { pages = await pdfItems(arrayBuffer); } catch (e) { throw new Error(/dynamically imported|import/i.test(e?.message || '') ? 'The PDF reader needs the internet the first time. Connect and try again, or import the Excel file' : 'This PDF could not be opened on this device'); }
   const g = pdfGrid(pages);
-  if (!g) throw new Error('No schedule table found in this PDF (a scan or a photo has no text to read). Import the Excel file instead');
+  if (!g) throw Object.assign(new Error('No schedule table found in this PDF'), pages.flat().length < 60 ? { code: 'scan' } : {});   // hardly any text: a scan or a picture inside a PDF, read from its pixels instead (photo-ui.js)
   const rota = parseRotaGrid(g.grid, { sourceName, ...(force ? { force } : {}) });
   if (rota.unitKind === 'nurse') throw new Error('The nurses’ schedule is read from its Excel file, not from a PDF');
   if (!rota.people.length) throw new Error('No names found in this PDF. Import the Excel file instead');

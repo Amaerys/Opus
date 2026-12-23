@@ -113,7 +113,12 @@
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "application/vnd.ms-excel",
             ".xls",
-            "application/octet-stream"
+            "application/octet-stream",
+            "image/*",
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp"
           ]
         }
       ]
@@ -128,6 +133,13 @@
         ],
         "application/pdf": [
           ".pdf"
+        ],
+        "image/jpeg": [
+          ".jpg",
+          ".jpeg"
+        ],
+        "image/png": [
+          ".png"
         ]
       }
     }

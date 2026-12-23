@@ -73,7 +73,7 @@ export function renderRoster() {
     const whole = PL.wholeMonth(r, p);
     if (whole && !me) { const sh = interpretCode(whole, r.legend, r.unitKind); used.set(whole, sh); cells.push(h('button', { class: `rg-c rg-span t-${PL.tClass(sh)} ${placeCls(sh)}`, style: { gridColumn: `span ${cols}` }, 'aria-label': `${p.name}: ${sh.label} all month`, onClick: () => ctx.personSheet(p) }, h('span', { class: 'rg-span-l' }, placeIcon(sh, 14), `${sh.label} · all month`)), tot); return; }
     for (let d = 1; d <= cols; d++) {
-      const { code, sh, swap } = row.days[d - 1], ot = me ? ML.overtimeOn(s, dateAt(d)) : null, free = sh.kind === 'off';
+      const { code, sh, swap } = row.days[d - 1], ot = row.days[d - 1].ot || null, free = sh.kind === 'off';
       if (code && !free) used.set(code, sh); const nm = free ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh);
       const c = h('button', { class: `rg-c t-${ot && free ? 'fm' : PL.tClass(sh)} ${ot && free ? placeCls(ot.shift) : placeCls(sh) || stCls(code)} ${dow(d) >= 5 ? 'we' : ''} ${todayN === d ? 'today' : ''} ${swap ? 'swapped' : ''} ${ot && !free ? 'has-ot' : ''}`, dataset: { row: ri, d }, 'aria-label': `${p.name}, ${d} ${MONTHS[mo - 1]}: ${shiftLine(sh)}${ot ? `, overtime at ${zoneFull(ot.shift)}` : ''}${swap ? ', corrected by you' : ''}` }, ot && free ? zoneIcon(zoneOf(ot.shift).icon, 14) || 'OT' : [zoom ? placeIcon(sh, 15) : null, nm.length > 3 ? (zoom && placeIcon(sh, 1) ? '' : '•') : nm], ot && free ? null : mark(sh));
       cells.push(c); els[d] = c;
@@ -94,7 +94,7 @@ export function renderRoster() {
     for (const [el, c] of lit.splice(0)) el.classList.remove(c); const ri = sel && sel.id === r.id ? rows.findIndex(x => x.key === sel.key) : -1, d = sel?.d, els = rowEls[ri];
     grid.classList.toggle('lit', !!els?.[d]); if (!els?.[d]) { say.classList.remove('on'); say.replaceChildren(h('span', { class: 'small muted' }, `Press a shift to see whose it is. Hold a name for their month.${gp ? ' Press a date for everyone on that day.' : ''}`)); return; }
     els.forEach(e => light(e, 'hl')); light(els.tot, 'hl'); rowEls.forEach(e => light(e[d], 'hl')); light(head[d], 'hl'); light(grid.querySelector(`.rg-f[data-day="${d}"]`), 'hl'); light(els[d], 'hx');
-    const row = rows[ri], x = row.days[d - 1], date = dateAt(d), ot = row.me ? ML.overtimeOn(s, date) : null, what = x.sh.kind === 'off' ? (ot ? '' : 'Off') : x.sh.kind === 'leave' ? x.sh.label || 'Leave' : [siteName(x.code, x.sh), partOf(x.sh), hoursOf(x.sh)].filter(Boolean).join(', ');
+    const row = rows[ri], x = row.days[d - 1], date = dateAt(d), ot = x.ot || null, what = x.sh.kind === 'off' ? (ot ? '' : 'Off') : x.sh.kind === 'leave' ? x.sh.label || 'Leave' : [siteName(x.code, x.sh), partOf(x.sh), hoursOf(x.sh)].filter(Boolean).join(', ');
     const future = startOfDay(date) >= startOfDay(nowD), mine = row.me && gp && x.sh.kind === 'work' && future;
     const face = ot && x.sh.kind === 'off' ? ot.shift : x.sh, pi = face.field ? zoneIcon(zoneOf(face).icon, 24) : placeIcon(face, 24);
     say.classList.add('on'); say.replaceChildren(pi ? h('span', { class: `rg-pic ${placeCls(face)}` }, pi) : '', h('div', { class: 'grow' }, h('b', {}, `${row.me ? 'You' : bare(row.p.name)}, ${dayWords(date)}`), h('div', { class: 'small' }, [what, ot ? `Overtime at ${zoneOf(ot.shift).name}, ${hoursOf(ot.shift)}` : '', x.swap ? 'corrected by you' : ''].filter(Boolean).join(' · '))),
@@ -145,6 +145,7 @@ function daySheet(r, all, d) {
   steadySheet([h('h2', {}, dayWords(date, true)), h('div', { class: 'small muted' }, `${pd.on[d - 1]} on${r.unitKind === 'gp' ? ' at the clinics' : ''}, ${pd.avg} on an average day${pd.thin[d - 1] ? ' · a thin day this month' : ''}`),
     b.places.map(pl => h('div', { class: 'card rd-place' }, h('div', { class: `title ${placeCls(pl.sh).replace(/^pl /, '')} pl-ink` }, placeIcon(pl.sh, 20), `${pl.place} · ${pl.n}`), pl.parts.map(pt => h('div', { class: 'rd-part' }, h('span', { class: `rd-l ${{ Day: 'D', Eve: 'E', Night: 'N' }[pt.part] || ''}` }, pt.part || 'On', h('small', {}, hoursOf(pt.people[0].sh))), h('div', { class: 'chips' }, pt.people.map(x => who(x))))))),
     b.places.length ? null : h('p', { class: 'muted' }, 'Nobody on that day in this rota.'),
+    b.ot.length ? h('div', { class: 'card fm-card' }, h('div', { class: 'title' }, `On overtime · ${b.ot.length}`), h('div', { class: 'chips' }, b.ot.map(x => who(x, zoneOf(x.ot.shift).name)))) : null,
     quiet('On a posting', b.posted, x => x.sh.label), quiet('On leave', b.leave), quiet('Off', b.off),
     h('div', { class: 'row' }, h('button', { class: 'btn grow', onClick: () => { closeSheets(); ctx.openDay(date); } }, 'Open that day'))]);
 }
@@ -156,6 +157,7 @@ function coverSheet(date) {
   steadySheet([h('h2', {}, 'Who could take it?'), h('div', { class: 'small muted' }, `Your ${ML.nameOfShift({ code: c.mine.code, sh: c.mine.shift })} on ${dayWords(date, true)}, ${hoursOf(c.mine.shift)}. This only looks: nobody is told and nothing changes.`),
     h('div', { class: 'title', style: { marginTop: '12px' } }, `Off and rested (${c.free.length})`), c.free.length ? h('div', { class: 'list' }, c.free.map(who)) : h('p', { class: 'small muted' }, 'Nobody is off with enough rest on both sides.'),
     c.tight.length ? h('details', { class: 'rd-more' }, h('summary', {}, `Off, but tight (${c.tight.length})`), h('div', { class: 'list' }, c.tight.map(who))) : null,
+    c.busy.length ? h('p', { class: 'small muted' }, `On overtime that day: ${c.busy.map(x => `${bare(x.person.name)} (${zoneOf(x.on.shift).name})`).join(', ')}.`) : null,
     h('p', { class: 'tiny dim' }, 'Rested means: no night the day before or after, 11 hours between shifts, at most 6 days in a row and a free 24 hours that week.'),
     h('button', { class: 'btn', onClick: () => { closeSheets(); ctx.cover(date); } }, 'Even swaps and messages')]);
 }

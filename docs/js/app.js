@@ -36,8 +36,10 @@ import * as T from './team.js';
 import * as SL from './shiftlog.js';
 import * as SW from './swaplog.js';
 import * as FM from './field.js';
+import * as FT from './fieldteam.js';
 import * as KU from './kit-ui.js';
 import * as KF from './kit-files.js';
+import * as PHO from './photo-ui.js';
 import * as MOOD from './moods.js';
 import * as CLOUD from './cloudparts.js';
 import * as CRED from './creds.js';
@@ -48,7 +50,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.21.1';
+export const VERSION = '2.22.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -146,7 +148,7 @@ async function boot() {
   window.addEventListener('online', () => { rt.online = true; renderSync(); flushOutbox().then(render).catch(() => {}); });
   window.addEventListener('offline', () => { rt.online = false; renderSync(); });
   const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet, family, solo };
-  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); DU.initDaily(sub); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard }); TV.initTeam({ ...sub, personKeyOf, importButton });
+  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); PHO.initPhoto({ ...sub, fieldCodes: () => FM.guide(S()).map(g => g.code), zoneName: (c) => zoneFull(FM.shiftOf(c, S())) || c, codeText: (c, base) => { const n = shiftName(c, interpretCode(c, base?.legend || {}, base?.unitKind || 'gp')); return n || c; } }); DU.initDaily(sub); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard }); TV.initTeam({ ...sub, personKeyOf, importButton });
   initRoster({ ...sub, personKeyOf, importButton, cover: swapHelper });
   PU.initPeople({ ...sub, apps: () => ({}), personKeyOf, shiftChip, importButton, inbox: () => inboxItems(), acceptInbox, dismissInbox: (p) => store.update(s => IN.dismiss(s, p.ref)), cardUrl: () => DIR.source() === 'clementine' ? CLEMENTINE_URL : `${CITRUS_URL}#social` });
   KU.initKit(sub);
@@ -256,10 +258,10 @@ async function takeSharedFiles() {
   try {
     const c = await caches.open('mandarin-share'), keys = await c.keys(), files = [];
     for (const k of keys) { const r = await c.match(k); if (r) { const b = await r.blob(); files.push(new File([b], decodeURIComponent(new URL(k.url).pathname.split('/').pop() || 'rota.xlsx'), { type: b.type })); } await c.delete(k); }
-    const xlsx = files.filter(f => /\.(xlsx|pdf)$/i.test(f.name) || /spreadsheet|application\/pdf/.test(f.type));
+    const xlsx = files.filter(f => /\.(xlsx|pdf)$/i.test(f.name) || /spreadsheet|application\/pdf/.test(f.type) || PHO.isPicture(f));
     const text = rt.sharedText; rt.sharedText = '';
     if (!files.length && text && /\b(UPV|LPV|UPO|LPO|upper|lower|village|office clinic|posting|posted)\b/i.test(text)) { go('nurses'); PU.pasteFromShare(text); return; }
-    if (xlsx.length) { go('calendar'); importFiles(xlsx); } else if (files.length) toast('Only Excel (.xlsx) or PDF rota files can be shared to Opus', 'err');
+    if (xlsx.length) { go('calendar'); importFiles(xlsx); } else if (files.length) toast('Only Excel (.xlsx), PDF or picture rota files can be shared to Opus', 'err');
   } catch (e) { console.warn('shared files', e); toast('Could not read the shared file', 'err'); }
 }
 
@@ -773,9 +775,28 @@ async function settleMonth(rota, name, read) {
   toast(`${name}: the weekdays don't match ${MONTHS[rota.month - 1]} ${rota.year} — check the month cell`, 'err');
   return rota;
 }
+/** One month of your overtime, replaced by these days ({dayNumber: code}, null: leave yours alone); guide: codes the sheet explains itself;
+ *  team: the days of people on your rota (fieldteam.js); from…to: the days the sheet showed. → how many shifts of yours */
+function saveFieldMonth(ym, days, guide = {}, team = null, { from = 1, to = 31 } = {}) {
+  const pre = `${ym.year}-${pad2(ym.month)}-`, n = Object.keys(days || {}).length;
+  store.update(s => {
+    let x = s; if (days) for (const k of Object.keys(s.field || {})) if (k.startsWith(pre) && +k.slice(8) >= from && +k.slice(8) <= to) x = FM.set(x, k, '');
+    if (team) x = FT.put(x, ym, team, { from, to });
+    for (const [d, code] of Object.entries(days || {})) if (+d <= new Date(ym.year, ym.month, 0).getDate()) x = FM.set(x, `${pre}${pad2(+d)}`, code);
+    const known = Object.fromEntries(FM.guide({}).map(g => [g.code.toUpperCase(), g])), learned = { ...(s.settings.fieldGuide || {}) };
+    for (const [code, g] of Object.entries(guide || {})) { const b = known[code.toUpperCase()]; if (!b || b.start !== g.start || b.end !== g.end) learned[code] = g; }
+    return Object.keys(learned).length ? { ...x, settings: { ...x.settings, fieldGuide: learned } } : x;
+  });
+  return n;
+}
+/** Save a checked overtime month and say what came in. */
+function saveField(f, guide = {}) {
+  const n = saveFieldMonth(f, f.days, guide, f.team, f), k = Object.values(f.team || {}).filter(d => Object.keys(d).length).length, M = MONTHS[f.month - 1];
+  toast([f.days ? (n ? `Overtime: ${n} shift${n === 1 ? '' : 's'} of yours in ${M}` : `No overtime of yours in ${M}`) : `Overtime for ${M}`, k ? ` and ${k} ${k === 1 ? 'person' : 'people'} from your rota` : ''].join(''), 'ok', { ms: 6000 });
+}
 /**
- * A field medicine (overtime) schedule: only your own line is read and kept (found by your ID, else your full name); the sheet's
- * other people, IDs and phone numbers are never stored, and the file is not copied to Drive. Its days replace that month's overtime
+ * A field medicine (overtime) schedule: your own line (found by your ID, else your full name) and the days of people who are on your
+ * rota; the sheet's other people, IDs and phone numbers are never stored, and the file is not copied to Drive. Its days replace that month's overtime
  * shifts; codes its own guide adds or changes are learned. → true when the file was one (false: not a field schedule).
  */
 async function importFieldSheet(buf, name) {
@@ -784,16 +805,9 @@ async function importFieldSheet(buf, name) {
   const r = FM.readMyRow(grid, S().me); if (r.error) throw new Error(r.error);
   let ym = null; for (const row of grid.slice(0, 12)) { for (const v of row || []) { if (typeof v === 'string' && v.length < 40 && (ym = monthFromText(v))) break; } if (ym) break; }
   ym = ym || monthFromText(name); if (!ym) throw new Error('Could not tell which month this field schedule is for: put the month in the file name, like “2027-01 field medicine.xlsx”');
-  const pre = `${ym.year}-${pad2(ym.month)}-`, n = Object.keys(r.days).length;
-  store.update(s => {
-    let x = s; for (const k of Object.keys(s.field || {})) if (k.startsWith(pre)) x = FM.set(x, k, '');
-    for (const [d, code] of Object.entries(r.days)) if (+d <= new Date(ym.year, ym.month, 0).getDate()) x = FM.set(x, `${pre}${pad2(+d)}`, code);
-    const known = Object.fromEntries(FM.guide({}).map(g => [g.code.toUpperCase(), g])), learned = { ...(s.settings.fieldGuide || {}) };
-    for (const [code, g] of Object.entries(r.guide || {})) { const b = known[code.toUpperCase()]; if (!b || b.start !== g.start || b.end !== g.end) learned[code] = g; }
-    return Object.keys(learned).length ? { ...x, settings: { ...x.settings, fieldGuide: learned } } : x;
-  });
-  toast(n ? `Overtime: ${n} shift${n === 1 ? '' : 's'} for ${MONTHS[ym.month - 1]} read from your line (${r.row}). Nothing else on the sheet was kept.` : `Your line has no overtime shifts in ${MONTHS[ym.month - 1]}.`, 'ok', { ms: 6000 });
-  return true;
+  const meId = String(S().me?.id || ''), got = FT.matchAll(FT.linesOf(grid, r.cols).filter(l => !(meId && l.id === meId)), FT.rotaPeople(S(), ym));
+  const f = await PHO.confirmField({ ...ym, days: r.days, from: 1, to: r.daysInMonth, team: got.people }, got.ask); if (!f) { toast('Nothing was saved'); return true; }
+  saveField(f, r.guide); return true;
 }
 const isPdf = (f) => /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf';
 /** A rota read from a PDF replaces the stored one for that unit and month. A PDF's text has no cell outlines, so the MCI marks
@@ -815,21 +829,28 @@ function withHours(rota, name) {
 }
 async function importFiles(fileList) {
   let ok = 0, ot = 0; const briefs = [], stored = [], fresh = [];
-  for (const f of fileList) {
-    let kitBuf = null;
+  const pics = [...fileList].filter(PHO.isPicture), todo = [...fileList].filter(f => !pics.includes(f)); if (pics.length) todo.push(pics);   // pictures picked together may be parts of one sheet
+  for (const f0 of todo) {
+    let kitBuf = null; const many = Array.isArray(f0) ? f0 : null, f = many ? many[0] : f0;
     try {
-      const buf = await f.arrayBuffer(), pdf = isPdf(f);
+      const buf = many ? null : await f.arrayBuffer(), pdf = !many && isPdf(f);
       if (pdf) { kitBuf = buf.slice(0); if (await KU.takePdf(kitBuf, f.name)) { ot++; continue; } }   // an on-call list for the shift kit
-      const read = pdf ? parseRotaPdf : parseRotaFile;
-      if (!pdf && await importFieldSheet(buf, f.name)) { ot++; continue; }
-      let rota = await settleMonth(serializeRota(await read(buf, f.name)), f.name, (force) => read(buf, f.name, force));
+      const read = pdf ? parseRotaPdf : parseRotaFile; let pic = !!many, rota = null; const rotasIn = [];
+      if (!pdf && !pic && await importFieldSheet(buf, f.name)) { ot++; continue; }
+      if (!pic) try { rota = await settleMonth(serializeRota(await read(buf, f.name)), f.name, (force) => read(buf, f.name, force)); } catch (e) { if (!pdf || e.code !== 'scan') throw e; pic = true; }
+      if (pic) {   // a screenshot, a photo or a scanned PDF: read from its pixels and checked by you before it is kept
+        const got = await PHO.importPictures(many || [f], pdf ? buf : null); if (!got.length) { toast('Nothing was saved'); continue; }
+        for (const g of got) { if (g.field) { saveField(g.field); ot++; } else { if (g.me) store.update(s => ({ ...s, me: g.me }), { silent: true }); rotasIn.push(g.rota); } }
+      } else rotasIn.push(rota);
+      for (let rota of rotasIn) {
       rota = withHours(rota, f.name);
       const prev = S().rotas[rota.id];
-      if (pdf) rota = fromPdfOver(rota, prev); else stored.push({ f, rota });
+      if (pic) ; else if (pdf) rota = fromPdfOver(rota, prev); else stored.push({ f, rota });
       const diff = prev ? RC.diffRota(S(), prev, rota) : null;
       store.update(s => { const deleted = { ...(s.deleted || {}) }; delete deleted[`rota:${rota.id}`]; const st = { ...s, rotas: { ...s.rotas, [rota.id]: rota }, deleted }; return diff ? RC.recordChanges(st, diff) : st; }, { silent: true });
       if (diff) briefs.push(diff.rotaId); else if (rota.unitKind !== 'nurse') fresh.push(rota);
       ok++;
+      }
     } catch (e) { if (!(kitBuf && KU.offerKeep(kitBuf, f.name, e.message))) toast(`${f.name}: ${e.message}`, 'err'); }
   }
   // the calendar opens on the month that just came in, and a new month says at once what it means for you
@@ -871,7 +892,7 @@ async function uploadRotas(stored) {
 }
 
 function importButton(label = 'Import rota files') {
-  const input = h('input', { type: 'file', accept: '.xlsx,.pdf,application/pdf', multiple: true, style: { display: 'none' }, onChange: (e) => importFiles([...e.target.files]) });
+  const input = h('input', { type: 'file', accept: '.xlsx,.pdf,application/pdf,image/*', multiple: true, style: { display: 'none' }, onChange: (e) => importFiles([...e.target.files]) });
   return h('span', {}, input, h('button', { class: 'btn', onClick: () => input.click() }, ico('file'), label));
 }
 
@@ -1336,6 +1357,7 @@ function heroCard(now, md = myDay(S(), now)) {
   hero.append(h('div', { class: 'hero-grid' }, words, gpNow && s.me && !missing && !offDay ? dayDial(now) : null));
   const nu = nextUp(now); if (nu) hero.append(nu);
   if (!missing && f.kind !== 'done' && f.kind !== 'none') { const tm = heroTeam(f); if (tm) hero.append(tm); }
+  if (!missing) { const ot = heroOvertime(f, now); if (ot) hero.append(ot); }
   if (s.me) hero.append(weekStrip(now));
   return hero;
 }
@@ -1468,6 +1490,14 @@ function heroTeam(f) {
   const kept = said.length ? h('div', { class: 'tm-facts' }, said.map(([p, x]) => h('button', { class: 'tm-fact', onClick: () => personSheet(p) }, h('b', {}, nm(p)), ` ${x.text}`))) : null;
   const rows = [line('With you', docs), kept, line(specLab, specPills), line('Nurses', nurses), elsewhere[0]].filter(Boolean);
   return rows.length ? h('div', { class: 'tm' }, rows) : null;
+}
+
+/** Today's overtime crew, from the overtime sheet: who is at your place with you, else one quiet line of who is out and where. */
+function heroOvertime(f, now) {
+  const s = S(), date = f.entry ? f.date || now : now, on = [...FT.teamOn(s, date).values()]; if (!on.length) return null;
+  const mine = FM.fieldOn(s, date), withMe = FT.withYou(s, date, mine), rest = on.filter(x => !withMe.includes(x)), nm = teamNamer(s, dayInfo(s, date), date), when = startOfDay(date) > startOfDay(now) ? ' tomorrow' : '';
+  const pill = (x, sub) => h('button', { class: 'tm-pill', onClick: () => personSheet(x.person), 'aria-label': `${x.person.name}, overtime at ${zoneFull(x.shift)}` }, nm(x.person), sub ? h('small', {}, sub) : null), line = (label, kids) => h('div', { class: 'tm-line' }, h('span', { class: 'tm-lab ot' }, label), h('div', { class: 'tm-pills' }, kids));
+  return h('div', { class: 'tm tm-ot' }, withMe.length ? line(`On overtime with you${when}`, withMe.map(x => pill(x))) : null, rest.length ? line(`${withMe.length ? 'Other overtime' : `On overtime${when}`}`, [...rest.slice(0, 6).map(x => pill(x, zoneOf(x.shift).short)), rest.length > 6 ? h('button', { class: 'tm-pill more', onClick: () => daySheet(date) }, `+${rest.length - 6}`) : null]) : null);
 }
 
 /** What you kept in the journal about a person of the rota (Citrus › Mind › Journal › People). */
@@ -1607,7 +1637,7 @@ function installCard(loaded) {
 /** First run: one card, three steps (import → pick your row → sign in), instead of four "import" calls on one screen (beta T10-17). */
 function onboardingCard() {
   const touch = matchMedia('(pointer: coarse)').matches;
-  const dz = h('div', { class: 'dropzone' }, h('div', {}, touch ? 'Your rota file (Excel or PDF)' : 'Drop your rota files here (Excel or PDF)'), h('div', { class: 'small', style: { marginTop: '8px' } }, importButton()));
+  const dz = h('div', { class: 'dropzone' }, h('div', {}, touch ? 'Your rota: Excel, PDF or a picture of it' : 'Drop your rota here: Excel, PDF or a picture of it'), h('div', { class: 'small', style: { marginTop: '8px' } }, importButton()));
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); importFiles([...e.dataTransfer.files]); });
@@ -1859,7 +1889,9 @@ function daySheet(date) {
   if (info.fsed.length || info.uv.length || info.lv.length) content.push(onCallCard(info, { nm }));
   if (info.leave.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'On leave'), h('div', { class: 'people' }, ...info.leave.map(pill))));
   // on an overtime day the rota has you as off, but you are not
-  const offToday = info.field ? info.off.filter(e => e !== info.mine) : info.off;
+  const otTeam = FT.teamOn(s, date), otWith = FT.withYou(s, date, field), otName = (x) => personPill(x, null, nm, [zoneOf(x.shift).name, x.shift.hours ? `${fmtMin(x.shift.hours.start)}–${fmtMin(x.shift.hours.end)}` : ''].filter(Boolean).join(' '));
+  if (otTeam.size) content.push(h('div', { class: 'card fm-card' }, h('div', { class: 'title' }, `On overtime (${otTeam.size})`), otWith.length ? h('div', {}, h('div', { class: 'small' }, h('b', {}, 'With you')), h('div', { class: 'people' }, ...otWith.map(otName))) : null, otTeam.size > otWith.length ? h('div', {}, otWith.length ? h('div', { class: 'small muted' }, 'Elsewhere') : null, h('div', { class: 'people' }, ...[...otTeam.values()].filter(x => !otWith.includes(x)).sort((a, b) => zoneOf(a.shift).name.localeCompare(zoneOf(b.shift).name)).map(otName))) : null));
+  const offToday = (info.field ? info.off.filter(e => e !== info.mine) : info.off).filter(e => !otTeam.has(personKeyOf(e.person)));   // off in the rota, but on overtime: listed above
   if (offToday.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Off ${k === keyOf(new Date()) ? 'today' : 'that day'} (${offToday.length})`), h('div', { class: 'people' }, ...offToday.map(pill))));
   const evs = rt.events[k] || [];
   const plan = citrusBlocks(date);
@@ -1908,7 +1940,7 @@ function plannedCover(info, site) {
 function swapHelper(date) {
   const s = S();
   const info = dayInfo(s, date);
-  const candidates = info.off.filter(e => !isMe(s, e.person));
+  const onOt = FT.teamOn(s, date), candidates = info.off.filter(e => !isMe(s, e.person) && !onOt.has(personKeyOf(e.person)));
   const prevN = dayInfo(s, addDays(date, -1)).entries.filter(e => e.shift.type === 'N').map(e => personKeyOf(e.person));
   // a day that has started is history: nobody can cover it now, so say that instead of listing who was off (D13 follow-up)
   if (startOfDay(date) < startOfDay(new Date())) { sheet([h('h2', {}, `Cover for ${fmtDateShort(date)}`), h('p', { class: 'small muted' }, 'This day is in the past. To record what really happened, use “Correct this day” in the day sheet.')]); return; }

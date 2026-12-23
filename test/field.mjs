@@ -90,4 +90,30 @@ await t('a field medicine sheet: only your own row is read, found by your ID, wi
   assert.equal(FM.shiftOf('NEW', { settings: { fieldGuide: r.guide } }).hours.durationMin, 540);
   assert.ok(!JSON.stringify(r).includes('0500000001') && !JSON.stringify(r).includes('Other One'), 'nobody else’s name or phone leaves the sheet');
 });
+// ── colleagues on overtime (fieldteam.js)
+const FT = await import('../docs/js/fieldteam.js'), MLK = await import('../docs/js/monthlook.js'), PLN = await import('../docs/js/plans.js'), BK = await import('../docs/js/backup-check.js');
+const gp2 = { ...gp, people: [...gp.people, { name: 'Dr. Cy Mockley', id: '3', mobile: '500000000', days: {} }, { name: 'Dr. Di Placeholder', id: '4', days: {} }, { name: 'Dr. Diana Placeholder', id: '5', days: {} }] }, crew = { ...withOt, rotas: { [gp.id]: gp2 } };
+const sheet = [{ id: '1', name: 'Test Me', days: { 23: 'QD' } }, { id: '3', name: 'Cy Omar Mockley (FT)', days: { 21: 'BL-M', 23: 'QD' } }, { id: '99', name: 'Total Stranger', days: { 23: 'QD' } }, { id: '77', name: 'Di Placeholder', days: { 24: 'QD' } }, { id: '5', name: 'Somebody Else', days: { 25: 'QD' } }];
+await t('overtime colleagues: matched by staff number first; a name under another number, or a number under another name, is a question; strangers are skipped', () => {
+  const g = FT.matchAll(sheet.slice(1), FT.rotaPeople(crew)); assert.deepEqual(g.people, { 'id:3': { 21: 'BL-M', 23: 'QD' } }); assert.deepEqual(g.ask.map(a => [a.key, a.by]).sort(), [['id:4', 'name'], ['id:5', 'id']]); assert.equal(g.skipped, 1);
+  assert.equal(FT.match({ id: '', name: 'Placeholder' }, FT.rotaPeople(crew)), null); assert.ok(!FT.rotaPeople(crew).some(p => p.id === '1'), 'you are not your own colleague');
+});
+const s2 = FT.put(crew, { year: 2026, month: 12 }, { 'id:3': { 21: 'BL-M', 23: 'QD' }, 'id:99': { 23: 'QD' } });
+await t('only the day and its code are kept, and only for people of the rota', () => { assert.deepEqual(Object.keys(s2.fieldTeam['2026-12'].people), ['id:3']); assert.deepEqual(Object.keys(s2.fieldTeam['2026-12']).sort(), ['at', 'people']); assert.ok(!/Stranger|Mockley|5000/.test(JSON.stringify(s2.fieldTeam))); });
+await t('with you: same place, same hours; another place is only listed', () => {
+  assert.deepEqual(FT.withYou(s2, D(23), FM.fieldOn(s2, D(23))).map(x => x.person.name), ['Dr. Cy Mockley']); const s3 = FT.put(s2, { year: 2026, month: 12 }, { 'id:3': { 23: 'ZO' } }, { from: 23, to: 23 }); assert.equal(FT.withYou(s3, D(23), FM.fieldOn(s3, D(23))).length, 0); assert.equal(FT.teamOn(s3, D(23)).get('id:3').shift.place, 'Zoo');
+});
+await t('a new reading replaces only the days it shows, and says what changes', () => {
+  const ym = { year: 2026, month: 12 }, next = { 'id:3': { 23: 'ZO', 24: 'QD' } }; assert.deepEqual(FT.diff(s2, ym, next, { from: 20, to: 31 }), [{ key: 'id:3', name: 'Dr. Cy Mockley', add: [24], gone: [21], other: [{ d: 23, was: 'QD', now: 'ZO' }] }]);
+  assert.deepEqual(FT.put(s2, ym, next, { from: 22, to: 31 }).fieldTeam['2026-12'].people['id:3'], { 21: 'BL-M', 23: 'ZO', 24: 'QD' });
+});
+await t('a colleague on overtime is busy: not offered as cover, not in the even swaps, listed on the day board', () => {
+  const on = (s) => MLK.cover(s, D(21)), a = on(crew), b = on(s2); assert.ok([...a.free, ...a.tight].some(x => x.key === 'id:3')); assert.ok(![...b.free, ...b.tight].some(x => x.key === 'id:3')); assert.deepEqual(b.busy.map(x => x.key), ['id:3']);
+  const now = new Date(2026, 11, 1); assert.ok(!PLN.swapOptions(s2, D(21), { now }).options.some(x => x.key === 'id:3'));
+  const rows = MLK.rowsOf(s2, gp2), board = MLK.dayBoard(gp2, rows, 23); assert.deepEqual(board.ot.map(x => x.p.name).sort(), ['Dr. Cy Mockley', 'Dr. Test Me']); assert.ok(!board.off.some(x => x.p.id === '3')); assert.equal(rows.find(r => r.key === 'id:3').days[20].ot.code, 'BL-M');
+});
+await t('it survives a backup and a merge, and never leaves in the .ics or in what other apps read', () => {
+  assert.deepEqual(BK.checkBackup(JSON.parse(JSON.stringify(s2))).state.fieldTeam, s2.fieldTeam); assert.ok('fieldTeam' in ST.RECORD_MAPS);
+  const out = JSON.stringify([HUB.dayOut(s2, D(23)), HUB.dayOut(s2, D(21))]); assert.ok(!/Mockley/.test(out)); const ics = ICS.shiftsIcs(s2, D(1), 31, { withTeam: true }).text; assert.ok(ics.includes('Overtime') && !/BL-M|Mockley/.test(ics));
+});
 console.log(fails ? `${fails} FAILED` : 'field: all passed'); process.exit(fails ? 1 : 0);

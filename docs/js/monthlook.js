@@ -8,6 +8,7 @@ import { placeOf, siteName, partOf } from './sites.js';
 import { isNight, isLate, isOffSite } from './people-logic.js';
 import { fieldOn } from './field.js';
 import { coverRest } from './plans.js';
+import { teamOn } from './fieldteam.js';
 
 const pk = (p) => (p.id ? `id:${p.id}` : `name:${String(p.name).toLowerCase()}`);
 const dateOf = (r, d) => new Date(r.year, r.month - 1, d);
@@ -15,7 +16,9 @@ const dateOf = (r, d) => new Date(r.year, r.month - 1, d);
 export function rowsOf(s, r) {
   const fixed = new Map();
   if (r.unitKind === 'gp') for (let d = 1; d <= r.daysInMonth; d++) if (s.swaps?.[keyOf(dateOf(r, d))]) fixed.set(d, new Map(dayInfo(s, dateOf(r, d)).entries.filter(e => e.rota === r).map(e => [e.person, e])));
-  return r.people.map(p => ({ p, key: pk(p), me: isMe(s, p), days: Array.from({ length: r.daysInMonth }, (_, i) => { const e = fixed.get(i + 1)?.get(p); if (e) return { code: e.code || '', sh: e.shift, swap: !!e.swap }; const code = p.days[i + 1] || ''; return { code, sh: interpretCode(code, r.legend, r.unitKind) }; }) }));
+  const nurse = r.unitKind === 'nurse', team = Array.from({ length: r.daysInMonth }, (_, i) => (nurse ? null : teamOn(s, dateOf(r, i + 1))));   // ot: overtime that day (yours, or a colleague's)
+  const ot = (row) => { for (let i = 0; i < row.days.length; i++) { const o = row.me ? (nurse ? null : fieldOn(s, dateOf(r, i + 1))) : team[i]?.get(row.key); if (o) row.days[i].ot = o; } return row; };
+  return r.people.map(p => ot({ p, key: pk(p), me: isMe(s, p), days: Array.from({ length: r.daysInMonth }, (_, i) => { const e = fixed.get(i + 1)?.get(p); if (e) return { code: e.code || '', sh: e.shift, swap: !!e.swap }; const code = p.days[i + 1] || ''; return { code, sh: interpretCode(code, r.legend, r.unitKind) }; }) }));
 }
 export const counts = (sh) => sh.kind === 'work' && !!sh.hours, posted = (sh) => sh.kind === 'work' && !sh.hours;
 /** The far-right column: { n: shifts, posted: days on a posting without hours }. */
@@ -55,8 +58,8 @@ export function inWords(o, avg) {
 
 /** Everyone on one day: [{ place, parts: [{ part, people: [{ p, code, sh, row }] }] }] busiest place first, then { posted, leave, off }. */
 export function dayBoard(r, rows, d) {
-  const by = new Map(), out = { places: [], posted: [], leave: [], off: [] }, ORD = ['Day', 'Eve', 'Night', ''];
-  for (const row of rows) { const x = row.days[d - 1], it = { p: row.p, me: row.me, ...x }; if (x.sh.kind === 'leave') out.leave.push(it); else if (x.sh.kind === 'off') out.off.push(it); else if (!counts(x.sh)) out.posted.push(it); else { const k = r.unitKind === 'gp' ? placeName(x) : x.sh.label.replace(/ ·.*/, ''), m = by.get(k) || new Map(), pt = partOf(x.sh); m.set(pt, [...(m.get(pt) || []), it]); by.set(k, m); } }
+  const by = new Map(), out = { places: [], posted: [], leave: [], off: [], ot: [] }, ORD = ['Day', 'Eve', 'Night', ''];
+  for (const row of rows) { const x = row.days[d - 1], it = { p: row.p, me: row.me, ...x }; if (x.ot) { out.ot.push(it); if (x.sh.kind === 'off') continue; } if (x.sh.kind === 'leave') out.leave.push(it); else if (x.sh.kind === 'off') out.off.push(it); else if (!counts(x.sh)) out.posted.push(it); else { const k = r.unitKind === 'gp' ? placeName(x) : x.sh.label.replace(/ ·.*/, ''), m = by.get(k) || new Map(), pt = partOf(x.sh); m.set(pt, [...(m.get(pt) || []), it]); by.set(k, m); } }
   out.places = [...by].map(([place, m]) => ({ place, sh: [...m.values()][0][0].sh, n: [...m.values()].flat().length, known: /^(UPV|LPV|UPO|LPO)$/.test(place), parts: [...m].map(([part, people]) => ({ part, people })).sort((a, b) => ORD.indexOf(a.part) - ORD.indexOf(b.part)) })).sort((a, b) => b.known - a.known || b.n - a.n || a.place.localeCompare(b.place));
   return out;
 }
@@ -73,13 +76,14 @@ export const nameOfShift = (x) => (x.sh.kind === 'off' ? 'off' : x.sh.kind === '
 /** Who could take your shift on a day. free: off, not on leave, no night the day before or after, 11 h of rest on both sides, no run of
  *  more than six days and a weekly rest left. tight: off, but one of those fails (with the reason). It only looks; nothing is changed or sent. */
 export function cover(s, date) {
-  const info = dayInfo(s, date), mine = info.mine; if (mine?.shift.kind !== 'work') return { mine, free: [], tight: [] };
-  const at = (n) => new Map(dayInfo(s, new Date(date.getFullYear(), date.getMonth(), date.getDate() + n)).entries.filter(e => isNight(e.shift)).map(e => [pk(e.person), e])), before = at(-1), after = at(1), free = [], tight = [];
+  const info = dayInfo(s, date), mine = info.mine; if (mine?.shift.kind !== 'work') return { mine, free: [], tight: [], busy: [] };
+  const at = (n) => new Map(dayInfo(s, new Date(date.getFullYear(), date.getMonth(), date.getDate() + n)).entries.filter(e => isNight(e.shift)).map(e => [pk(e.person), e])), before = at(-1), after = at(1), free = [], tight = [], team = teamOn(s, date), busy = [];
   const WHY = { rest: 'under 11 h of rest', run: 'more than 6 days in a row', week: 'no 24 h off that week' };
   for (const e of info.off) {
     if (isMe(s, e.person)) continue; const key = pk(e.person), other = info.entries.find(x => x !== e && pk(x.person) === key && x.shift.kind !== 'off'); if (other) continue;   // on leave or working in another schedule
+    if (team.has(key)) { busy.push({ person: e.person, key, on: team.get(key) }); continue; }   // off in the rota, but on overtime
     const why = before.has(key) ? 'a night the day before' : after.has(key) ? 'a night the day after' : WHY[coverRest(s, date, key, mine.shift)] || '';
     (why ? tight : free).push({ person: e.person, key, why });
   }
-  return { mine, free, tight };
+  return { mine, free, tight, busy };
 }

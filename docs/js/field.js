@@ -139,5 +139,5 @@ export function readMyRow(grid, me) {
     else return { error: hits.length > 1 ? 'More than one line of this field schedule matches your name.' : `Your line was not found in this field schedule${id ? ` (ID ${id})` : ''}.` };
   }
   const days = {}; cols.forEach((c, i) => { const v = cell(mine[c]); if (v && v.length <= 16) days[i + 1] = v; });
-  return { days, daysInMonth: cols.length, row: how, guide: readGuide(grid) };
+  return { days, daysInMonth: cols.length, row: how, guide: readGuide(grid), cols };
 }

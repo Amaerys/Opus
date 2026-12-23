@@ -2085,3 +2085,17 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root:root:root:root:root:root .ov-in.pp-N[class*=" pl-"], :root:root:root:root:root:root .ov-sw.in.pp-N[class*=" pl-"] { background: var(--pn); }
 :root:root:root:root:root:root .ov-ghost[class*=" pl-"], :root:root:root:root:root:root .ov-sw.ghost[class*=" pl-"] { background: color-mix(in srgb, var(--pl) 30%, transparent); }
 :root:root:root .ring-svg .rg-fill.night { stroke: color-mix(in srgb, var(--text) 80%, transparent); }
+/* a schedule read from a picture: the check before it is saved (photo-ui.js) */
+.ph-bar { height: 8px; border-radius: 99px; background: var(--card2); overflow: hidden; margin: 10px 0; } .ph-bar i { display: block; height: 100%; background: var(--orange); border-radius: 99px; transition: width .3s; }
+.ph .ph-card { margin: 10px 0 0; padding: 12px; } .ph-card p { margin: 4px 0 8px; }
+.ph-cut { display: block; border-radius: 6px; border: 1px solid var(--line); background: #fff; max-width: 100%; }
+.ph-week { margin-top: 8px; } .ph-days { display: grid; gap: 2px; margin-top: 3px; }
+.ph-day { min-height: 44px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font: 700 12px/1 var(--font); cursor: pointer; }
+.ph-day.on { background: var(--orange-soft); color: var(--text); } .ph-day.ask { border: 2px solid var(--red); }
+.ph-opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .ph-opts .btn { flex-direction: column; gap: 1px; min-height: 44px; min-width: 56px; } .ph-opts small { font-size: 10.5px; font-weight: 500; opacity: .8; }
+.ph-f { display: block; flex: 1; margin-top: 6px; min-width: 0; } .ph-f input { width: 100%; }
+.ph-foot { position: sticky; bottom: calc(-20px - var(--sab)); display: flex; gap: 8px; padding: 12px 0 calc(14px + var(--sab)); margin-top: 12px; background: var(--bg2); }
+.ph-hr { display: grid; grid-template-columns: 52px 1fr auto 1fr; gap: 8px; align-items: center; margin-top: 6px; } .ph-hr input { width: 100%; min-width: 0; }
+.ph-day small { display: block; font-weight: 500; font-size: 10px; opacity: .7; margin-bottom: 2px; }
+.ph-line { display: block; width: 100%; padding: 8px 6px; margin-top: 4px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); cursor: pointer; } .ph-line .ph-cut { display: block; max-width: 100%; }
+.tm-lab.ot { color: #1f9c8f; } .tm-ot .tm-pill { border-color: color-mix(in srgb, #1f9c8f 45%, transparent); }

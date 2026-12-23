@@ -99,7 +99,7 @@ function placeLeft(rows, labels) {
   }
 }
 /** The code table and the unit / month cells above the header → rows the legend reader understands. */
-function topRows(items, geo, h) {
+export function topRows(items, geo, h) {
   const tol = h * 0.42, gap = h * 0.7, rows = [];
   const lines = toLines(items.filter(i => i.y < geo.top - h * 1.2), tol).map(L => toCells(L.items, gap));
   const at = lines.findIndex(cs => cs.some(c => c.s.toLowerCase() === 'shift'));
