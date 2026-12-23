@@ -19,6 +19,11 @@ t('the place comes from the month’s own legend, never from the number', () => 
   const other = { D1: row('D1', 'Lower Village', D9), D2: row('D2', 'Upper Village', D9) }; assert.equal(S.shiftName('D1', sh('D1', other)), 'LPV'); assert.equal(S.shiftName('D2', sh('D2', other)), 'UPV');
   assert.equal(S.shiftName('D1', sh('D1', { D1: row('D1', '', D9) })), 'D1', 'no place in the legend: the code stays'); assert.equal(S.shiftName('D7', sh('D7')), 'D7');
 });
+t('a tile says the part of the day and the hours, also for codes the rota gives only hours', () => {
+  assert.deepEqual(['D1', 'E1', 'N2'].map(c => `${S.partOf(sh(c))} ${S.hoursOf(sh(c))}`), ['Day 09–21', 'Eve 13–01', 'Night 21–09']);
+  const w = (a, b) => ({ kind: 'work', type: 'A', hours: { start: a, end: b } }); assert.deepEqual([w(420, 1140), w(780, 60), w(1140, 420)].map(S.partOf), ['Day', 'Eve', 'Night']); assert.equal(S.hoursOf(w(1110, 390)), '18:30–06:30');
+  assert.equal(S.partOf({ kind: 'work', type: 'X' }), ''); assert.equal(S.hoursOf({ kind: 'off' }), ''); assert.equal(S.partOf({ kind: 'work', field: true, type: 'E', hours: { start: 480, end: 1200 } }), 'Day');
+});
 t('leave, off, other duty and overtime zones keep their own names', () => {
   assert.equal(S.shiftName('AL', sh('AL')), 'AL'); assert.equal(S.shiftName('', sh('')), ''); assert.equal(S.shiftName('SF', sh('SF')), 'SF'); assert.equal(S.shiftName('D', sh('D', {}, 'fsed')), 'D');
   assert.equal(S.shiftName('QD', { kind: 'work', field: true, site: 'Upper Village', type: 'D' }), 'QD');

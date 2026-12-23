@@ -1836,3 +1836,23 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .cal .day.has-fm .code .mk { right: 15px; }
 .lg-place { margin-right: 2px; }
 .sl-note { min-height: 120px; max-height: 60vh; overflow: auto; line-height: 1.5; resize: vertical; }
+
+/* 2.11.0: calendar tiles say the place, the part of the day and the hours */
+.cal .day { min-height: 74px; justify-content: flex-start; }
+.cal-t { display: flex; flex-direction: column; align-items: center; line-height: 1.12; font-size: 10px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+.cal-t small { font-size: 9.5px; font-weight: 600; white-space: nowrap; letter-spacing: -.02em; }
+:root[data-skin="v3"][data-ui="paper"] .cal .day .code { margin: 1px 0 0; } :root[data-skin="v3"][data-ui="paper"] .cal .day.k-off .code { margin: auto 0; }
+:root[data-skin="v3"][data-ui="paper"] .cal-t { color: inherit; opacity: .9; }
+.week .wd .wh { white-space: nowrap; letter-spacing: -.03em; }
+/* a person's month: the same three lines, and your own day faded behind it */
+.pr-day { min-height: 70px; justify-content: flex-start; padding: 13px 1px 7px; gap: 0; line-height: 1.15; overflow: hidden; }
+.pr-day b { margin-top: 0; font-size: .92rem; letter-spacing: -.02em; } .pr-part { font-size: .64rem; font-weight: 700; } .pr-day small { font-size: .6rem; letter-spacing: -.02em; }
+.pr-day.has-me { min-height: 86px; }
+.pr-me { display: flex; flex-direction: column; gap: 1px; margin-top: auto; padding-top: 3px; width: 100%; font-size: .54rem; line-height: 1.2; }
+.pr-me > span { --mc: var(--muted); display: flex; justify-content: center; align-items: baseline; gap: 0 2px; flex-wrap: wrap; letter-spacing: -.03em; margin: 0 1px; border: 1px dashed color-mix(in srgb, var(--mc) 60%, transparent); border-radius: 6px; opacity: .8; white-space: nowrap; overflow: hidden; }
+.pr-me i { font-style: normal; font-weight: 700; } .pr-day .pr-me small { font-size: inherit; opacity: 1; }
+.pr-me.big { margin: auto 0; padding: 0; font-size: .64rem; } .pr-me.big > span { flex-direction: column; align-items: center; padding: 2px 0; gap: 0; } .pr-day .pr-me.big small { font-size: .56rem; display: flex; flex-direction: column; align-items: center; }
+.pr-me .m-D { --mc: var(--day); } .pr-me .m-E { --mc: var(--eve); } .pr-me .m-N { --mc: var(--night); } .pr-me .m-fm { --mc: #1f9c8f; }
+.pr-free { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--green); opacity: .75; }
+.pr-mine, .pr-mine.sel { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: .78rem; min-height: 36px; padding: 6px 12px; background: transparent; color: var(--text); border: 1px solid var(--line2, var(--line)); } .pr-mine::after { content: ""; width: 26px; height: 15px; border-radius: 999px; background: radial-gradient(circle at 8px 50%, var(--card) 5px, transparent 5.5px) var(--dim); } .pr-mine.sel::after { background: radial-gradient(circle at 18px 50%, var(--card) 5px, transparent 5.5px) var(--orange); } .pr-mine i, .k-me i { width: 13px; height: 10px; border: 1.5px dashed currentColor; border-radius: 3px; display: inline-block; }
+.k-me i { margin-right: 5px; vertical-align: -1px; } .k-me.fm i { border-color: #1f9c8f; } .k-free i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--green); margin-right: 5px; }

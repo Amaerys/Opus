@@ -1,7 +1,7 @@
 // Opus — Scheduler & Work. Rotas (GP, specialists, nurses), calendar and day sheet, team and nurses, leave and the labour-law
 // check, the after-shift log, and career. Split out of Citrus Maxima (16/11/2026): Opus owns every rota and work record;
 // Citrus reads hub/mandarin/status.json and shifts.json. Vanilla ES modules, no build step.
-import { siteName, shiftName, codeName, codeNameOn, placeId, placeOf, mark } from './sites.js';
+import { siteName, shiftName, codeName, codeNameOn, placeId, placeOf, mark, partOf, hoursOf } from './sites.js';
 import * as store from './store.js';
 import { mergeStates } from './store.js';
 import * as G from './google.js';
@@ -42,7 +42,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.10.0';
+export const VERSION = '2.11.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -1433,11 +1433,11 @@ function weekStrip(from) {
     // a month with no rota is unknown, not a week of days off (beta T01-08, T10-05)
     const fld = info.field, otOnly = fld && sh?.kind !== 'work' && sh?.kind !== 'leave';
     const cls = otOnly ? 'fm' : unknown ? 'unk' : !sh || sh.kind === 'off' ? 'off' : sh.kind === 'leave' ? 'leave' : (/^[DNE]$/.test(sh.type) ? sh.type : 'other');
-    if (otOnly) { strip.append(h('button', { class: `wd k-fm ${i === 0 ? 'today' : ''}`, 'aria-label': dayLabel(d, info), onClick: () => { rt.rotaSel = d; daySheet(d); } }, h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()), h('span', { class: 'code fm', title: fld.shift.label }, shortCode(fld.code)), fld.shift.hours ? h('small', { class: 'wh' }, `${Math.round(fld.shift.hours.durationMin / 60)}h`) : null)); continue; }
+    if (otOnly) { strip.append(h('button', { class: `wd k-fm ${i === 0 ? 'today' : ''}`, 'aria-label': dayLabel(d, info), onClick: () => { rt.rotaSel = d; daySheet(d); } }, h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()), h('span', { class: 'code fm', title: fld.shift.label }, shortCode(fld.code)), fld.shift.hours ? h('small', { class: 'wh' }, hoursOf(fld.shift)) : null)); continue; }
     strip.append(h('button', { class: `wd k-${cls} ${i === 0 ? 'today' : ''} ${unknown ? 'unk' : ''} ${fld ? 'has-fm' : ''}`, 'aria-label': dayLabel(d, info), title: unknown ? `No rota for ${MONTHS[d.getMonth()]} yet` : null, onClick: () => { rt.rotaSel = d; daySheet(d); } },
       h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()),
       h('span', { class: `code ${cls}`, title: info.mine?.code ? shiftName(info.mine.code, sh) : null }, unknown ? '?' : !info.mine || sh.kind === 'off' ? MOOD.sprout() : sh.kind === 'leave' ? 'L' : [shortCode(siteName(info.mine.code, sh)), mark(sh)]),
-      sh?.kind === 'work' && sh.hours ? h('small', { class: 'wh' }, `${Math.round(sh.hours.durationMin / 60)}h`) : null));
+      sh?.kind === 'work' && sh.hours ? h('small', { class: 'wh' }, hoursOf(sh)) : null));
   }
   // this Sunday–Saturday week (the labour-law week) against the weekly limit; the strip above runs from today, so the bar names its own dates (beta T01-15)
   const ws = addDays(startOfDay(from), -startOfDay(from).getDay()), we = addDays(ws, 7), cap = L.settings(s).weeklyH || 48; let mins = 0;
@@ -1612,12 +1612,14 @@ function calCell(date, info, known, todayK) {
   const flags = [`k-${cls}`, k === todayK ? 'today' : '', k < todayK ? 'past' : '', [5, 6].includes(date.getDay()) ? 'weekend' : '', rt.rotaSel && keyOf(rt.rotaSel) === k ? 'sel' : '', mine?.mci ? 'mci' : '', mine?.swap || pen ? `swap sk-${SW.kindOf(S().swaps?.[k]) || 'fix'}` : '', tail && !otOnly ? 'tail' : '', logged ? 'logged' : '', fld && !otOnly ? 'has-fm' : ''].filter(Boolean).join(' ');
   return h('div', { class: `day ${flags}`, role: 'button', tabindex: '0', 'aria-label': dayLabel(date, info), onClick: open, onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } },
     h('span', { class: 'n' }, date.getDate()),
-    h('span', { class: `code ${cls}${site ? ` s${site}` : ''}` }, txt),
+    h('span', { class: `code ${cls}${site ? ` s${site}` : ''}` }, txt), tileTime(otOnly ? fld.shift : shift),
     withN ? h('span', { class: 'tiny dim with', title: `${withN} colleague${withN > 1 ? 's' : ''} at your site for at least half of your shift` }, `+${withN}`) : null,
     (evs.length || plan.length) ? h('span', { class: 'dots' }, ...Array.from({ length: Math.min(3, evs.length + plan.length) }, () => h('i'))) : null);
 }
 /** A code that fits a calendar cell: "Riyadh Season" → "RS", "Nairyiah Project" → "NP"; normal codes (D1, N2, SF) unchanged. */
 const shortCode = (c) => { const t = String(c || '').trim(); if (t.length <= 4) return t; const w = t.split(/[\s/\\-]+/).filter(Boolean); return (w.length > 1 ? w.map(x => x[0]).join('') : t).slice(0, 4).toUpperCase(); };
+/** "Eve" over "10–22" under the place on a calendar tile (the tile's label already says it in words). */
+const tileTime = (sh) => { const p = partOf(sh), t = hoursOf(sh); return p || t ? h('span', { class: 'cal-t', 'aria-hidden': 'true' }, p ? h('span', {}, p) : null, t ? h('small', {}, t) : null) : null; };
 const siteNoOf = (code) => { const m = /^[DNE]([1-9])$/i.exec(String(code || '').trim()); return m ? Math.min(+m[1], 5) : 0; };
 function renderRota({ compact = false } = {}) {
   const s = S();

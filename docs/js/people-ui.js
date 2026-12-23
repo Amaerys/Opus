@@ -1,7 +1,7 @@
 // People: one directory for every schedule you have (GPs, ER specialists, nurses), the nurses' postings board, and who will
 // work with you. Used by Team / Nurses, the day sheet and Today. Contact cards (numbers, socials, notes) belong to Clementine:
 // Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
-import { siteName, shiftName, placeOf, mark, markOf } from './sites.js';
+import { siteName, shiftName, mark, partOf, hoursOf } from './sites.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, relDay, fmtDur, DAY_SHORT, MONTHS } from './util.js';
 const initials = (n) => String(n).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 import { dayInfo, allPeople, isMe } from './model.js';
@@ -357,6 +357,17 @@ function sameShift(r, p, d, sh) {
   if (sh.kind !== 'work') return [];
   return r.people.filter(x => x !== p && (x.days[d] || '') && interpretCode(x.days[d] || '', r.legend, r.unitKind).kind === 'work' && (r.unitKind === 'gp' ? (x.days[d] || '').toUpperCase() === (p.days[d] || '').toUpperCase() : interpretCode(x.days[d] || '', r.legend, r.unitKind).type === sh.type));
 }
+/** Your own shifts, faded behind a colleague's month: on by default, remembered on this device. */
+const MINE_KEY = 'mandarin.myShifts';
+const mineOn = () => { try { return localStorage.getItem(MINE_KEY) !== 'off'; } catch { return true; } };
+const setMineOn = (on) => { try { localStorage.setItem(MINE_KEY, on ? 'on' : 'off'); } catch {} };
+/** What you do on a day, for the faded layer: { work: [{ code, sh }], off } — overtime included; null = no rota of yours covers it. */
+function myDayOf(s, date) {
+  const i = dayInfo(s, date), work = [];
+  if (i.mine?.shift.kind === 'work') work.push({ code: i.mine.code, sh: i.mine.shift }); if (i.field) work.push({ code: i.field.code, sh: i.field.shift });
+  return work.length ? { work } : i.mine ? { work, off: i.mine.shift.kind === 'off', leave: i.mine.shift.kind === 'leave' } : null;
+}
+const myWords = (w) => `${w.sh.field ? 'overtime ' : ''}${shiftName(w.code, w.sh)}${w.sh.hours ? ` ${hoursOf(w.sh)}` : ''}`;
 const firstOf = (n) => n.replace(/^Dr\.?\s*/i, '').split(' ')[0];
 
 /** One person's month, laid out to be read at a glance: tinted weekend, hours under every code, a ring on today, a dot on days you share, stats and a legend. Tap a day for the details. */
@@ -371,12 +382,16 @@ export function personRota(p) {
     const shared = [...sharedDates].filter(k => k.startsWith(`${r.year}-${String(r.month).padStart(2, '0')}`)).length, st = PL.monthStats(r, person);
     const grid = h('div', { class: 'pr-grid' }, ...['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x, i) => h('span', { class: `pr-dow ${i >= 5 ? 'we' : ''}` }, x)));
     for (let i = 0; i < first.getDay(); i++) grid.append(h('span', { class: 'pr-pad' }));
-    const used = new Map();
+    const used = new Map(), ghosts = !!s.me && (mine || mineOn()), seen = { me: false, ot: false, free: false };
     for (let d = 1; d <= r.daysInMonth; d++) {
       const date = new Date(r.year, r.month - 1, d), code = person.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), cls = tClass(sh), isToday = +startOfDay(today) === +date, dk = keyOf(date);
       if (code && sh.kind !== 'off') used.set(code, sh);
-      grid.append(h('button', { class: `pr-day t-${cls} ${stCls(code)} ${date.getDay() >= 5 ? 'we' : ''} ${isToday ? 'today' : ''} ${sel === d ? 'sel' : ''}`, 'aria-label': `${dayLabel(date)}: ${shiftLine(sh)}${sharedDates.has(dk) ? ', with you' : ''}`, 'aria-pressed': String(sel === d), onClick: () => { sel = sel === d ? null : d; paint(); } },
-        h('i', { class: 'pr-n' }, d), h('b', {}, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh).length > 4 ? '•' : siteName(code, sh)), mark(sh), h('small', {}, sh.kind === 'work' ? (sh.hours ? hoursShort(sh) : 'no hrs') : ''), sharedDates.has(dk) ? h('em', { class: 'pr-with', title: 'You work this shift together' }) : null));
+      // your day behind theirs: your shift (on your own month only the overtime, which the rota does not have), or a ring when both are free
+      const my = ghosts ? myDayOf(s, date) : null, me = (my?.work || []).filter(w => !mine || w.sh.field), free = !mine && sh.kind === 'off' && !!my?.off;
+      if (me.length) { if (me.some(w => w.sh.field)) seen.ot = true; if (me.some(w => !w.sh.field)) seen.me = true; } if (free) seen.free = true;
+      const meTag = me.length ? h('span', { class: `pr-me ${sh.kind === 'off' ? 'big' : ''}`, 'aria-hidden': 'true' }, me.map(w => h('span', { class: `m-${w.sh.field ? 'fm' : /^[DNE]$/.test(w.sh.type) ? w.sh.type : 'o'}` }, h('i', {}, siteName(w.code, w.sh)), h('small', {}, sh.kind === 'off' ? [h('span', {}, partOf(w.sh)), h('span', {}, hoursOf(w.sh))] : partOf(w.sh))))) : null;
+      grid.append(h('button', { class: `pr-day t-${cls} ${me.length ? 'has-me' : ''} ${stCls(code)} ${date.getDay() >= 5 ? 'we' : ''} ${isToday ? 'today' : ''} ${sel === d ? 'sel' : ''}`, 'aria-label': `${dayLabel(date)}: ${shiftLine(sh)}${sharedDates.has(dk) ? ', with you' : ''}${me.length ? `. ${mine ? 'Also' : 'You:'} ${me.map(myWords).join(' and ')}` : free ? '. You are both off' : ''}`, 'aria-pressed': String(sel === d), onClick: () => { sel = sel === d ? null : d; paint(); } },
+        h('i', { class: 'pr-n' }, d), h('b', {}, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh).length > 4 ? '•' : siteName(code, sh)), sh.kind === 'work' && partOf(sh) ? h('span', { class: 'pr-part' }, partOf(sh)) : null, sh.kind === 'work' ? h('small', {}, sh.hours ? hoursOf(sh) : 'no hrs') : null, meTag, sharedDates.has(dk) ? h('em', { class: 'pr-with', title: 'You work this shift together' }) : free ? h('em', { class: 'pr-free', title: 'You are both off' }) : null));
     }
     // nights are N only; SF 13–01 / A2 14–02 get their own "late" tile. Hours carry a "+" when some shifts have none in the rota.
     const tiles = [[st.work, plural(st.work, 'shift').replace(/^\d+ /, '')], [`${st.hours}${st.noHours ? '+' : ''}`, 'hours'], [st.nights, st.nights === 1 ? 'night' : 'nights'], st.late ? [st.late, 'late'] : null, [st.off, 'days off'], st.leave ? [st.leave, 'leave'] : null, shared ? [shared, 'with you'] : null].filter(Boolean);
@@ -386,13 +401,16 @@ export function personRota(p) {
         h('div', { class: 'grow', style: { textAlign: 'center' } }, h('b', {}, `${MONTHS[r.month - 1]} ${r.year}`), h('div', { class: 'tiny dim' }, UNIT_LABELS[r.unitKind] || r.unit)), many ? h('button', { class: 'btn icon sm', disabled: idx >= all.length - 1, 'aria-label': 'Next month', onClick: () => { cur = all[idx + 1]; pMonth[key] = cur.id; sel = null; paint(); } }, '›') : null),
       h('div', { class: 'pr-stats', style: { '--n': tiles.length, '--n2': tiles.length > 5 ? Math.ceil(tiles.length / 2) : tiles.length, '--n3': tiles.length > 4 ? Math.ceil(tiles.length / 2) : tiles.length } }, tiles.map(([n, l]) => h('div', {}, h('b', {}, n), h('small', {}, l)))),
       st.noHours ? h('div', { class: 'tiny dim pr-note' }, `${plural(st.noHours, 'shift')} without hours in the rota (${[...new Set([...Array(r.daysInMonth)].map((_, i) => person.days[i + 1] || '').filter(c => { const x = interpretCode(c, r.legend, r.unitKind); return x.kind === 'work' && !x.hours; }))].join(', ')}), not in the total`) : null,
+      s.me && !mine ? h('button', { class: `chip pr-mine ${mineOn() ? 'sel' : ''}`, role: 'switch', 'aria-checked': mineOn() ? 'true' : 'false', onClick: () => { setMineOn(!mineOn()); paint(); wrap.querySelector('.pr-mine')?.focus({ preventScroll: true }); } }, h('i', { 'aria-hidden': 'true' }), 'My shifts') : null,
       grid,
       sel ? dayDetail(r, person, sel) : null,
-      h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${stCls(code)}` }, h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label))));
+      h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${stCls(code)}` }, h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label)),
+        seen.me ? h('span', { class: 'pr-key k-me' }, h('i', { 'aria-hidden': 'true' }), 'Your shift') : null, seen.ot ? h('span', { class: 'pr-key k-me fm' }, h('i', { 'aria-hidden': 'true' }), 'Your overtime') : null, seen.free ? h('span', { class: 'pr-key k-free' }, h('i', { 'aria-hidden': 'true' }), 'You are both off') : null));
   }
   function dayDetail(r, person, d) {
     const date = new Date(r.year, r.month - 1, d), code = person.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), lines = [shiftLine(sh)];
     let extra = null;
+    if (!mine) { const my = s.me ? myDayOf(s, date) : null; if (my) lines.push(`You: ${my.work.length ? my.work.map(myWords).join(' and ') : my.leave ? 'on leave' : 'off'}`); }
     if (r.unitKind === 'nurse') { const row = N.rowsFor(s, date).find(x => x.key === key); if (row) { const t = N.tipOf(s, date, key); lines.push(row.post ? `At ${N.siteLabel(row.post)}${row.fixed ? '' : ' (confirmed)'}` : t ? `${t.guess ? `Guess: ${N.siteLabel(t.site)} (last time)` : `Heard: ${N.siteLabel(t.site)}${t.from ? ' from ' + t.from : ''}`} · not confirmed` : N.isFloater(row.group) ? 'Not posted yet' : ''); } }
     else if (sh.kind === 'work') { const info = dayInfo(s, date), same = (info.bySite[sh.site || sh.label] || []).filter(e => e.shift.type === sh.type && ctx.personKeyOf(e.person) !== key); if (same.length) extra = h('div', { class: 'tiny dim' }, `Same shift: ${same.slice(0, 6).map(e => firstOf(e.person.name)).join(', ')}${same.length > 6 ? ` +${same.length - 6}` : ''}`); }
     return h('div', { class: 'pr-detail' }, h('b', {}, dayLabel(date), h('span', { class: 'dim' }, ` · ${PL.relWords(date, today)}`)), lines.filter(Boolean).map(l => h('div', { class: 'small' }, l)), extra, h('button', { class: 'btn sm ghost', onClick: () => { closeSheets(); ctx.openDay(date); } }, 'Open that day'));

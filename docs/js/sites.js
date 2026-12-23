@@ -23,3 +23,10 @@ export const codeNameOn = (s, date, code) => codeName(code, gpOf(s, date));
 export const markOf = (sh) => placeOf(sh) && WORD[sh.type] ? sh.type : '';
 /** The moon / low sun itself, drawn in the text's own colour (css .mk). Decoration: every tile also has the words in its label. */
 export function mark(sh) { const m = markOf(sh); if (!m) return null; const i = document.createElement('i'); i.className = `mk mk-${m}`; i.setAttribute('aria-hidden', 'true'); return i; }
+/** The part of the day a worked shift belongs to: 'Day' | 'Eve' | 'Night' | ''. The rota's own D / N / E first, else its hours. */
+export function partOf(sh) {
+  if (sh?.kind !== 'work') return ''; const w = { D: 'Day', E: 'Eve', N: 'Night' }[sh.type]; if (w && !sh.field) return w;
+  if (!sh.hours) return ''; const a = sh.hours.start; return a >= 1080 || a < 240 ? 'Night' : a >= 720 ? 'Eve' : 'Day';
+}
+/** "10–22", "18:30–06": the hours as short as a tile needs; '' when the rota gives none. */
+export function hoursOf(sh) { const f = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}${m % 60 ? `:${String(m % 60).padStart(2, '0')}` : ''}`; return sh?.kind === 'work' && sh.hours ? `${f(sh.hours.start)}–${f(sh.hours.end)}` : ''; }
