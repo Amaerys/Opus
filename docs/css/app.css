@@ -2047,8 +2047,8 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root:root:root:root:root:root .cal .day.pl.today .n { color: inherit !important; background: none; padding: 0; margin-left: 0; font-weight: 900; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 /* the shift kit on an overtime day: one row under your day */
 .kit-row-card { padding-top: 12px; padding-bottom: 12px; }
-.kit-row { display: flex; gap: 6px; margin-top: 8px; align-items: stretch; } .kit-row .btn { min-height: 48px; padding: 8px 11px; flex: 0 0 auto; }
-.kit-row .btn.kit-oc { flex: 1 1 0; min-width: 0; justify-content: flex-start; background: var(--kt-bg); border-color: transparent; color: var(--text); text-decoration: none; }
+.kit-strip { display: flex; gap: 6px; margin-top: 8px; align-items: stretch; } .kit-strip .btn { min-height: 48px; padding: 8px 11px; flex: 0 0 auto; }
+.kit-strip .btn.kit-oc { flex: 1 1 0; min-width: 0; justify-content: flex-start; background: var(--kt-bg); border-color: transparent; color: var(--text); text-decoration: none; }
 .kit-oc-w { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.2; } .kit-oc-w small { font-size: 11.5px; font-weight: 600; color: var(--muted); } .kit-oc-w b { font-size: 13.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; white-space: normal; }
 .kit-oc.none .kit-oc-w b { font-weight: 600; color: var(--muted); }
 /* line icons on buttons (icons.js): the tab bar's stroke */

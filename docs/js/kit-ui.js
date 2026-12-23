@@ -64,7 +64,7 @@ export function todayCard(now = new Date()) {
       row.push(d ? h('a', { class: 'btn kit-oc', href: d.tel, 'aria-label': `Call ${one.n || one.name}, ${role}` }, ico('phone'), h('span', { class: 'kit-oc-w' }, h('small', {}, role), h('b', {}, one.n || one.name)))
         : h('button', { class: `btn kit-oc ${o.first.length ? '' : 'none'}`, onClick: () => openPart('now') }, ico('phone'), h('span', { class: 'kit-oc-w' }, h('small', {}, role), h('b', {}, o.first.length ? o.first.map(f => f.who.n).join(' or ') : 'No list for today')))); }
     row.push(...pinBtns(z, sh.entry).slice(0, 1));
-    card.classList.add('kit-row-card'); card.append(h('div', { class: 'kit-row' }, ...row));
+    card.classList.add('kit-row-card'); card.append(h('div', { class: 'kit-strip' }, ...row));
   }
   return card;
 }

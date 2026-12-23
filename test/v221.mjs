@@ -52,7 +52,7 @@ const contrastOf = (p, sel) => p.evaluate((q) => {
 
 // --- 2. an overtime day: your day first, then the kit as one row
 { const { p, errors } = await open({ time: '2026-11-21T10:00:00+03:00' });
-  const r = await p.evaluate(() => { const cards = [...document.querySelectorAll('#view-today .card')], hero = cards.findIndex(c => c.classList.contains('hero')), kit = cards.findIndex(c => c.classList.contains('kit-card')), row = document.querySelector('.kit-row');
+  const r = await p.evaluate(() => { const cards = [...document.querySelectorAll('#view-today .card')], hero = cards.findIndex(c => c.classList.contains('hero')), kit = cards.findIndex(c => c.classList.contains('kit-card')), row = document.querySelector('.kit-strip');
     return { hero, kit, heroCls: cards[hero]?.className || '', n: row ? row.children.length : 0, words: row ? [...row.children].map(c => c.textContent.trim()) : [], tel: row?.querySelector('a.kit-oc')?.getAttribute('href') || '', open: !!document.querySelector('.kit-card .row .btn'), h: row ? row.getBoundingClientRect().height : 0, tiles: document.querySelectorAll('.kit-tile').length }; });
   check(r.hero >= 0 && r.kit > r.hero, `on an overtime day the day card comes first, the kit under it (${r.hero}, ${r.kit})`);
   check(/pl-ot/.test(r.heroCls), 'the overtime card takes the overtime colour');
