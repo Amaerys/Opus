@@ -19,6 +19,7 @@
 //  - duplicates (a create whose answer was lost) are healed: newest wins, the rest go to the trash
 //  - retries with jittered backoff for dropped connections (~25 s), rate limits and 5xx; offline fails fast
 
+import { quietToken, quietBusy, quietReset, keepFresh } from './quiet.js';
 import { split, join, isPart } from './cloudparts.js';
 import { salvageJSON } from './store.js';
 
@@ -172,13 +173,23 @@ export function signIn({ renew = false } = {}) {
   return promise;
 }
 
+/** The next hour's key without a tap (quiet.js). → true when signed in afterwards. */
+export async function renewQuietly({ early = false } = {}) {
+  if (isSignedIn() && !early) return true;
+  if (!wasSignedIn() || !clientId) return false;
+  const r = await quietToken({ clientId, scope: SCOPES, hint: token?.email || '' }); if (!r || !token) return isSignedIn();
+  auth.needsSignIn = false; auth.lastError = ''; auth.lastEvent = 'quiet: token'; saveToken(r);
+  return true;
+}
+export function stayFresh(onRenewed) { keepFresh({ minutesLeft: () => wasSignedIn() ? tokenMinutesLeft() : 60, renew: () => { const was = isSignedIn(); renewQuietly({ early: true }).then(ok => { if (ok && !was) onRenewed?.(); }); } }); }
+
 /** The token expires after an hour. The next tap anywhere renews it (no screen), so syncs keep working on phones. */
 let tapHooked = false;
 export function renewOnTap(onRenewed) {
   if (tapHooked) return; tapHooked = true;
   document.addEventListener('pointerdown', () => {
-    if (isSignedIn() || !wasSignedIn() || !tokenClient || pending || navigator.onLine === false) return;
-    if (redirectMode()) { auth.needsSignIn = true; for (const fn of authListeners) fn(false); return; }   // leaving the page needs a deliberate tap on Reconnect
+    if (isSignedIn() || !wasSignedIn() || !tokenClient || pending || quietBusy() || navigator.onLine === false) return;
+    if (redirectMode()) { if (!auth.needsSignIn) { auth.needsSignIn = true; setTimeout(() => { for (const fn of authListeners) fn(false); }, 400); } return; }   // leaving the page needs a deliberate tap on Reconnect. Said once and after the tap: a redraw between press and release swallowed every mouse click
     signIn({ renew: true }).then(() => onRenewed?.()).catch(() => { auth.needsSignIn = true; for (const fn of authListeners) fn(false); });
   }, { capture: true });
 }

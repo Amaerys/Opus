@@ -46,7 +46,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.19.0';
+export const VERSION = '2.20.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -159,15 +159,17 @@ async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((reg) => { takeSharedFiles(); watchUpdates(reg); }).catch(() => {});
   if (back) toast(back.ok ? 'Signed in' : back.message, back.ok ? 'ok' : 'err');
   const cid = S().settings.clientId;
-  G.onAuthChange(() => { renderSync(); render(); });
+  G.onAuthChange(() => { renderSync(); render(); if (G.isSignedIn()) restoreFromCitrus(); });
   G.onLateToken(() => { toast('Signed in', 'ok'); refreshAll(true); });   // Google answered after reporting its window closed (phones)
   G.renewOnTap(() => { render(); refreshAll(false); });   // the hourly token renews on your next tap (phones only allow Google's window inside a tap)
   renderSync();
   if (cid && rt.online && !solo()) {   // on one phone without Google nothing of Google's is loaded; Sign in fetches it
-    try { await G.init(cid); } catch (e) { console.warn(e); }
+    const ready = G.init(cid).catch(e => console.warn(e)); await G.renewQuietly(); await ready;   // no tap needed while this browser is signed in to Google
+    G.stayFresh(() => { render(); refreshAll(false); });
     if (G.isSignedIn()) refreshAll(back?.ok);
     else if (G.wasSignedIn()) { G.auth.needsSignIn = true; render(); }
   }
+  restoreFromCitrus(true);
   navigator.storage?.persist?.().then(ok => { rt.storagePersisted = ok; }).catch(() => {});
   navigator.storage?.estimate?.().then(e => { rt.storageEst = e; }).catch(() => {});
   setInterval(() => {
@@ -227,6 +229,7 @@ function handleIncoming() {
   try {
     const q = new URLSearchParams(location.search);
     const from = String(q.get('from') || '').toLowerCase(), action = String(q.get('do') || '').toLowerCase();
+    if (action === 'restore' && /^[\w-]{3,}$/.test(q.get('file') || '')) { try { sessionStorage.setItem(RESTORE, q.get('file')); } catch {} history.replaceState(null, '', location.pathname + '#more'); rt.handled = true; go('more'); return; }
     if (from === 'citrus') { rt.fromCitrus = true; try { sessionStorage.setItem('mandarin.fromCitrus', '1'); } catch {} }
     else { try { if (sessionStorage.getItem('mandarin.fromCitrus')) rt.fromCitrus = true; } catch {} }   // kept over a reload (T5-19)
     if (q.get('shared') === '1') rt.sharedPending = true;
@@ -541,6 +544,14 @@ function dropPreRestore() { rt.preRestore = null; try { localStorage.removeItem(
 /** Draw every main screen off-page; a restored state that throws anywhere is rolled back before anyone sees an empty app. */
 function smokeRender() { for (const fn of [renderToday, renderRota, TV.renderTeam, PU.renderNurses, MV.renderMonth, RU.renderCareer, CP.renderPay, CP.renderCreds]) fn(); }
 const when = (t) => t ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'unknown date';
+const RESTORE = 'mandarin.restore';   // a Drive file id, for this visit only: it survives the trip to Google's sign-in
+/** Citrus › Backup sends you here with its dated file of every app: the usual preview, and nothing changes before you choose. */
+async function restoreFromCitrus(say = false) {
+  let id = ''; try { id = sessionStorage.getItem(RESTORE) || ''; } catch {} if (!id) return;
+  if (!G.isSignedIn()) { if (say) toast('Reconnect Google, then the backup opens here'); return; }
+  try { sessionStorage.removeItem(RESTORE); } catch {}
+  try { restoreSheet(await G.readBackup(id), { source: 'Your one backup from Citrus' }); } catch (e) { toast(e.message, 'err'); }
+}
 function restoreSheet(json, { source = 'Backup file' } = {}) {
   const chk = checkBackup(json); if (!chk.ok) { toast(`${source}: ${chk.error}`, 'err'); return; }
   const sm = chk.summary, cur = checkBackup(S()).summary, older = sm.savedAt && (S().updatedAt || 0) > sm.savedAt;
@@ -550,7 +561,7 @@ function restoreSheet(json, { source = 'Backup file' } = {}) {
     h('div', { class: 'rs-cols' },
       h('div', { class: 'card rs-in' }, h('div', { class: 'title' }, 'In the backup'), kv([['Saved', when(sm.savedAt)], ['Holds', describeCounts(sm.counts)], ['Rotas', sm.rotas.join(', ') || 'none'], ['Me', sm.me || 'not set']])),
       empty ? null : h('div', { class: 'card' }, h('div', { class: 'title' }, 'On this device now'), kv([['Saved', when(S().updatedAt)], ['Holds', describeCounts(cur.counts)], ['Me', cur.me || 'not set']]))),
-    older && !empty ? h('div', { class: 'small late', style: { margin: '8px 0' } }, 'This backup is older than the data on this device.') : null,
+    older && !empty ? h('div', { class: 'small late', style: { margin: '8px 0' } }, 'This backup is older than the data on this device. “Merge into mine” keeps your newer changes.') : null,
     chk.dropped.length ? h('div', { class: 'card warn' }, h('div', { class: 'title' }, `Left out: ${chk.dropped.length} damaged part${chk.dropped.length > 1 ? 's' : ''}`), h('div', { class: 'tiny' }, chk.dropped.slice(0, 8).join(' · '), chk.dropped.length > 8 ? ` · +${chk.dropped.length - 8} more` : '')) : null,
     empty ? null : h('p', { class: 'small muted' }, solo() ? 'Replace puts the backup in place of everything here. Merge keeps both: for each item the newest edit wins. Either way you can undo.' : 'Replace puts the backup in place of everything here, then on your other devices. Merge keeps both: for each item the newest edit wins. Either way Opus keeps a copy of your data as it is now, so you can undo.'),
     h('div', { class: 'row wrap' },

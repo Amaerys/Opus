@@ -14,7 +14,7 @@ async function device(g) {
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
   await p.clock.install({ time: new Date('2026-11-17T08:00:00+03:00') });
   await p.addInitScript(() => { localStorage.setItem('mandarin.google', JSON.stringify({ access_token: 'tok', exp: Date.now() + 3600e3, email: 'tester@example.com' }));
-    localStorage.setItem('mandarin.state.v1', JSON.stringify({ app: 'mandarin', updatedAt: 1, migrated: { from: 'skipped', at: 1 }, google: { connected: true } })); });
+    localStorage.setItem('mandarin.state.v1', JSON.stringify({ app: 'mandarin', updatedAt: 1, migrated: { from: 'skipped', at: 1 }, settings: { family: true }, google: { connected: true } })); });
   await p.goto(url); await p.waitForSelector('#view-today.active');
   await until(p, () => !window.__mandarin.rt.syncing); await p.evaluate(() => window.__mandarin.refreshAll(true)); await until(p, () => !window.__mandarin.rt.syncing); await sleep(500);
   await p.evaluate(() => window.__mandarin.publish?.()); await sleep(800);

@@ -21,6 +21,9 @@ function goodRota(r) {
  * ok is false (and state null) only when nothing usable is in it; otherwise bad records are dropped and listed.
  */
 export function checkBackup(json) {
+  if (isObj(json) && json.kind === 'family-backup') {   // one file with every app in it (Citrus › Settings › Backup): only Opus's part is looked at
+    json = json.apps?.mandarin?.data; if (!isObj(json)) return { ok: false, error: 'There is nothing from Opus in this backup.', state: null, dropped: [], summary: null };
+  }
   if (!isObj(json)) return { ok: false, error: 'This is not a Opus backup (no data in it).', state: null, dropped: [], summary: null };
   if (!isObj(json.rotas)) return { ok: false, error: 'This is not a Opus backup: it has no rotas section.', state: null, dropped: [], summary: null };
   const s = JSON.parse(JSON.stringify(json)), dropped = [];

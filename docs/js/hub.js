@@ -45,6 +45,17 @@ function rotaDayOut(s, date) {
   return out;
 }
 
+/** Your year in Citrus: shifts, hours, nights and overtime days for each month of this year and last whose rota is here. A month counts
+ *  whole, the days still to come included. { 'YYYY-MM': { shifts, hours, nights, overtime } } */
+export function buildMonths(s, now = new Date()) {
+  const out = {}, from = now.getFullYear() - 1, yms = new Set(Object.keys(s.field || {}).map(k => k.slice(0, 7)));
+  for (const r of Object.values(s.rotas || {})) if (r?.unitKind !== 'nurse') yms.add(`${r.year}-${String(r.month).padStart(2, '0')}`);
+  for (const ym of yms) { const [y, m] = ym.split('-').map(Number); if (!(y >= from && m >= 1 && m <= 12)) continue; const x = { shifts: 0, hours: 0, nights: 0, overtime: 0 };
+    for (let d = new Date(y, m - 1, 1, 12); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) { const o = dayOut(s, new Date(d)); if (!o) continue;
+      if (o.kind === 'work') { x.shifts++; x.hours += (o.minutes || 0) / 60; if (o.overnight) x.nights++; } if (o.overtime) x.overtime++; }
+    x.hours = Math.round(x.hours); if (x.shifts) out[ym] = x; }
+  return out;
+}
 /** shifts.json: your days from 7 days back to 42 ahead, plus who works when (by rota key) for the same window. */
 export function buildShifts(s, now = new Date()) {
   const from = addDays(startOfDay(now), -7), days = [];
@@ -130,6 +141,6 @@ export function buildStatus(s, now = new Date(), extra = {}) {
     summary: bits.join(' · ').slice(0, 140),
     today: { date: keyOf(now), done: !!doneToday },
     next, metrics, pending: pending.slice(0, 10), inbox, actions, dates: K.licenceDates(s, now, `${base}?do=licences`),
-    extra: { weekHours: weekH, weekCap: cap, weekOvertimeHours: otH, weekTotalHours: Math.round((weekH + otH) * 10) / 10, today, tomorrow: tmr, postNightUntil: nightToday ? `${keyOf(addDays(startOfDay(now), 1))}T${today.end || '08:00'}` : (tail ? tail.window.end.toISOString() : null), nurses: N.nurseRotas(s).length > 0 },
+    extra: { months: buildMonths(s, now), weekHours: weekH, weekCap: cap, weekOvertimeHours: otH, weekTotalHours: Math.round((weekH + otH) * 10) / 10, today, tomorrow: tmr, postNightUntil: nightToday ? `${keyOf(addDays(startOfDay(now), 1))}T${today.end || '08:00'}` : (tail ? tail.window.end.toISOString() : null), nurses: N.nurseRotas(s).length > 0 },
   };
 }
