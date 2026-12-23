@@ -1818,3 +1818,21 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 .kit-slot { margin: 10px 0; } .kit-slot .row { margin-top: 4px; } .kit-slot input { flex: 1 1 0; min-width: 0; } .kit-dates > .field, .kit-pinrow > .field { flex: 1 1 0; min-width: 0; } .kit-pinrow { border-left: 3px solid var(--line2); padding-left: 10px; margin: 8px 0; } .kit-read { padding: 8px 0; border-top: 1px solid var(--line); }
 .kit .card > .row + .kit-row { border-top: 0; }
 @media (max-width: 899px) { html:has(#view-kit.active):not(.sheet-open) #toasts { bottom: calc(var(--nav-h) + var(--sab) + 76px); } }   /* above the kit's own bar */
+
+/* 2.10.0: shifts are named by place (UPV, LPV, UPO, LPO); a moon or a low sun says night or evening */
+.mk { display: inline-block; width: .72em; height: .72em; margin-left: .18em; vertical-align: -.02em; background: currentColor; flex: none; }
+.mk-N { -webkit-mask: var(--mk-moon) center/contain no-repeat; mask: var(--mk-moon) center/contain no-repeat; }
+.mk-E { -webkit-mask: var(--mk-sun) center/contain no-repeat; mask: var(--mk-sun) center/contain no-repeat; }
+:root { --mk-moon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.2 1.2A7 7 0 1 0 14.8 9.8 5.8 5.8 0 0 1 6.2 1.2z'/%3E%3C/svg%3E"); --mk-sun: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 11a5 5 0 0 1 10 0zM0 12.5h16V14H0zM7.2 1h1.6v3H7.2zM1.6 4.8l1.1-1.1 2 2-1.1 1.1zM13.3 3.7l1.1 1.1-2 2-1.1-1.1z'/%3E%3C/svg%3E"); }
+.week .wd, .cal .day { position: relative; }
+/* on a tile the mark sits in the corner, so three letters keep the whole width */
+.week .wd .code .mk, .cal .day .code .mk { position: absolute; top: 6px; right: 3px; width: 8px; height: 8px; margin: 0; }
+.week .wd .code .mk { top: 28px; right: 1px; width: 7px; height: 7px; }
+.cal .day .code { padding-left: 3px; padding-right: 3px; text-overflow: clip; overflow: visible; }
+@media (max-width: 400px) { :root[data-skin="v3"][data-ui="paper"] .cal .day .code { font-size: 13px; padding: 0; letter-spacing: -.03em; } :root[data-skin="v3"][data-ui="paper"] .week .wd .code { font-size: 13px; } }
+.week .wd .code, .cal .day .code { letter-spacing: -.02em; }
+.pr-day > .mk { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; margin: 0; } .rg-c { font-size: 10px; letter-spacing: -.03em; } .rg.zoom .rg-c { font-size: inherit; } .rg-c .mk { position: absolute; top: 1px; right: 1px; width: 7px; height: 7px; margin: 0; }
+.nb-me .mk { width: 7px; height: 7px; margin-left: 1px; }
+.cal .day.has-fm .code .mk { right: 15px; }
+.lg-place { margin-right: 2px; }
+.sl-note { min-height: 120px; max-height: 60vh; overflow: auto; line-height: 1.5; resize: vertical; }

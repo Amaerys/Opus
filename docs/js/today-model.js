@@ -1,4 +1,5 @@
 // Today's "who am I with, right now" answers, shared by the hero, the brief, the day sheet and the Who's in board. Pure functions (no DOM).
+import { shiftName } from './sites.js';
 import { overlapModel } from './board.js';
 import { dayInfo, isMe } from './model.js';
 import { interpretCode, specKind } from './rota-parser.js';
@@ -93,11 +94,11 @@ export function daysWithMe(state, personKey, { nursesWithMe = null } = {}) {
       if (r.unitKind === 'nurse') {
         const w = nursesWithMe ? nursesWithMe(date, mine) : null; if (!w) continue;
         const how = w.confirmed.some(x => x.key === personKey) ? 'posted with you' : (w.tipped || []).some(x => x.key === personKey && !x.guess) ? 'heard: with you' : (w.tipped || []).some(x => x.key === personKey) ? 'guess (last time)' : w.possible.some(x => x.key === personKey) ? 'could be with you' : '';
-        if (how) out.push({ date, code, label: mine.code, how });
+        if (how) out.push({ date, code, label: shiftName(mine.code, mine.shift), how });
       } else if (specKind(r.unitKind, sh) === 'uv' || specKind(r.unitKind, sh) === 'lv') {
-        if ((specKind(r.unitKind, sh) === 'uv' ? /upper/i : /lower/i).test(site)) out.push({ date, code, label: mine.code, how: 'covers your site' });
+        if ((specKind(r.unitKind, sh) === 'uv' ? /upper/i : /lower/i).test(site)) out.push({ date, code, label: shiftName(mine.code, mine.shift), how: 'covers your site' });
       } else {
-        const m = overlapModel(mine, [{ person: p, shift: sh }]); if (m?.rows.length) out.push({ date, code, label: mine.code, how: 'on call during your shift' });
+        const m = overlapModel(mine, [{ person: p, shift: sh }]); if (m?.rows.length) out.push({ date, code, label: shiftName(mine.code, mine.shift), how: 'on call during your shift' });
       }
     }
   }

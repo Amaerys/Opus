@@ -1,5 +1,6 @@
 // Who you work with (pure): history across every loaded rota (your corrections included), favourite colleagues,
 // and the evening-before look at tomorrow's team. Uses dayInfo, so a swap you recorded changes who you were with.
+import { shiftName } from './sites.js';
 import { dayInfo, myDay, shiftWindow } from './model.js';
 import { overlapModel } from './board.js';
 import { keyOf, addDays, startOfDay } from './util.js';
@@ -24,7 +25,7 @@ function myWorkDays(s) {
       const ov = overlapModel(info.mine, [...info.withMe, ...info.alsoAtSite]);
       const people = (ov?.rows || []).filter(r => r.pct >= 0.5).map(r => r.entry.person);
       const w = shiftWindow(date, info.mine.shift);
-      out.push({ date, key: keyOf(date), end: w ? w.end : addDays(date, 1), code: info.mine.code, site: info.mine.shift.site || '', type: info.mine.shift.type || '', people });
+      out.push({ date, key: keyOf(date), end: w ? w.end : addDays(date, 1), code: info.mine.code, name: shiftName(info.mine.code, info.mine.shift), site: info.mine.shift.site || '', type: info.mine.shift.type || '', people });
     }
   }
   return out.sort((a, b) => a.date - b.date);
@@ -68,7 +69,7 @@ export function tomorrowTeam(s, now = new Date()) {
   if (md.today.field) return null;   // the overtime sheet's other names are never kept: "Alone at Qeddiyah" was not true, only unknown
   const info = md.info, mine = info.mine, ov = overlapModel(mine, [...info.withMe, ...info.alsoAtSite]);
   const same = new Set(info.withMe.map(e => pkey(e.person)));
-  const doctors = (ov?.rows || []).filter(r => r.pct >= 0.25).map(r => ({ person: r.entry.person, sameShift: same.has(pkey(r.entry.person)), pct: r.pct, code: r.entry.code }));
+  const doctors = (ov?.rows || []).filter(r => r.pct >= 0.25).map(r => ({ person: r.entry.person, sameShift: same.has(pkey(r.entry.person)), pct: r.pct, code: r.entry.code, shift: r.entry.shift }));
   const site = mine.shift.site || '', kind = /upper/i.test(site) ? 'uv' : /lower/i.test(site) ? 'lv' : '';
   const specOv = (list) => (overlapModel(mine, list)?.rows || []).map(r => r.entry);
   let specialists = kind ? specOv(info[kind]) : []; if (!specialists.length) specialists = specOv(info.fsed);

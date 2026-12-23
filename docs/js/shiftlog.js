@@ -9,11 +9,14 @@ export const FACES = ['😞', '😕', '😐', '🙂', '😄'];
 const KEY_RE = /^\d{4}-\d\d-\d\d$/;
 const int = (v) => { const n = Math.round(+v); return Number.isFinite(n) && n >= 0 ? Math.min(MAX_COUNT, n) : undefined; };
 
-/** Notes are short and must not carry identifiers: long digit runs (file numbers, phones, IDs) are refused. */
+/** A note can be as long as you like; it is never cut. A long run of digits (a file number, an ID, a phone) is questioned first:
+ *  `ok: false` with the words to show. The text is still in `value`, so nothing typed is ever lost. */
 export function checkNote(t) {
-  const v = String(t ?? '').slice(0, 280);
-  if (/\d{6,}/.test(v.replace(/[\s-]/g, ''))) return { ok: false, msg: 'Leave out file numbers, IDs and phone numbers: the log keeps counts only.' };
-  return { ok: true, value: v.trim() };
+  const v = String(t ?? '').trim();
+  // six digits in one go, or a phone written in groups; a date (21-12-2026) or "20 patients in 12 hours" is neither
+  const hit = v.replace(/\b\d{1,4}([-/.])\d{1,2}\1\d{2,4}\b/g, ' ').match(/\d{6,}|(?:\+?966|\b0?5\d)[ -]?\d{2,4}[ -]\d{3,4}(?:[ -]\d{2,4})?/);
+  if (hit) return { ok: false, value: v, msg: `“${hit[0]}” looks like a file number, an ID or a phone number. Take it out if it belongs to a patient, or save again to keep it.` };
+  return { ok: true, value: v };
 }
 
 /** Save (or change) the log for one shift. patch: {rating?, note?, seen?, transfers?, referrals?}. Bad values are ignored, not stored. */
@@ -21,7 +24,7 @@ export function logShift(s, key, patch) {
   if (!KEY_RE.test(key)) return s;
   const cur = s.shiftLog?.[key] || {}, next = { ...cur, key };
   if (patch.rating !== undefined) { const r = Math.round(+patch.rating); if (r >= 1 && r <= 5) next.rating = r; else if (patch.rating === null) delete next.rating; }
-  if (patch.note !== undefined) { const c = checkNote(patch.note); if (c.ok) next.note = c.value; }
+  if (patch.note !== undefined) { const c = checkNote(patch.note); if (c.ok || patch.keepNumbers) next.note = c.value; }
   for (const [k] of COUNTS) if (patch[k] !== undefined) { if (patch[k] === '' || patch[k] === null) delete next[k]; else { const n = int(patch[k]); if (n !== undefined) next[k] = n; } }
   if (patch.code) next.code = String(patch.code).slice(0, 12);
   if (patch.site) next.site = String(patch.site).slice(0, 60);

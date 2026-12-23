@@ -1,5 +1,6 @@
 // Today cards for work: the briefing (morning), Tonight (sleep before the next shift), the after-shift log, and
 // tomorrow's team (the evening before a shift). The pure logic lives in daily.js, shiftlog.js and team.js.
+import { shiftName, siteName } from './sites.js';
 import { h, toast, startOfDay, fromKey, fmtTime, DAY_SHORT, DAY_NAMES, MONTHS } from './util.js';
 import * as D from './daily.js';
 import * as SL from './shiftlog.js';
@@ -70,7 +71,7 @@ export function faces(key, onDone) {
 }
 function logCard(ask) {
   lastAsk.set(ask.key, ask);
-  const e = ask.entry, label = `${e.code} · ${e.shift.label}`;
+  const e = ask.entry, label = `${siteName(e.code, e.shift)} · ${e.shift.label}`;
   return h('div', { class: 'card slog-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'How was the shift?'), h('span', { class: 'tiny dim' }, `${fd(ask.key)} · ${label}`)),
     faces(ask.key), h('div', { class: 'row', style: { marginTop: '6px' } }, h('button', { class: 'btn sm ghost', onClick: () => logSheet(ask.key) }, '＋ Counts and a note'), h('span', { class: 'tiny dim grow', style: { textAlign: 'right' } }, 'Counts only, never patient details')));
 }
@@ -79,25 +80,27 @@ export function logSheet(key) {
   const s = S(), cur = SL.logOf(s, key) || {}, v = { ...cur };
   const err = h('div', { class: 'tiny field-err', 'aria-live': 'polite' });
   const num = (k, l) => { const i = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: SL.MAX_COUNT, value: cur[k] ?? '', placeholder: '–', onInput: (e) => { v[k] = e.target.value; } }); return field(l, i); };
-  const note = h('textarea', { rows: 3, maxlength: 280, placeholder: 'What made it good or hard? (no names, file numbers or IDs)', onInput: (e) => { v.note = e.target.value; const c = SL.checkNote(v.note); err.textContent = c.ok ? '' : c.msg; } }, cur.note || '');
+  const grow = () => { note.style.height = 'auto'; note.style.height = `${Math.max(120, note.scrollHeight + 4)}px`; }; let asked = '';
+  const note = h('textarea', { rows: 5, class: 'sl-note', placeholder: 'Write as much as you like. Colleagues are fine; leave out anything that identifies a patient.', onInput: (e) => { v.note = e.target.value; err.textContent = ''; asked = ''; grow(); } }, cur.note || '');
   const day = fromKey(key);
   const box = ctx.sheet([h('h2', {}, `Shift log · ${DAY_NAMES[day.getDay()]} ${day.getDate()} ${MONTHS[day.getMonth()]}`),
-    h('div', { class: 'small muted' }, 'Counts and a feeling, kept in your own Drive. Never a patient’s name, file number or any detail that identifies someone.'),
+    h('div', { class: 'small muted' }, 'Private: kept on your devices and in your own Drive. Colleagues are fine, never a patient’s name, file number or details.'),
     h('div', { class: 'field' }, h('label', {}, 'How was it?'), faces(key)),
     h('div', { class: 'grid3' }, ...SL.COUNTS.map(([k, l]) => num(k, l))),
     field('Note', note), err,
-    h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => { const c = SL.checkNote(v.note); if (!c.ok) { err.textContent = c.msg; note.focus(); return; }
+    h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => { const c = SL.checkNote(v.note); if (!c.ok && asked !== c.value) { err.textContent = c.msg; asked = c.value; return; }
       // counts are whole numbers 0–300: a bad one is named, never quietly changed (T1-09)
-      const badCount = SL.COUNTS.find(([k]) => v[k] !== undefined && String(v[k]).trim() !== '' && !(/^\d+$/.test(String(v[k]).trim()) && +v[k] <= SL.MAX_COUNT)); if (badCount) { err.textContent = `${badCount[1]}: a whole number from 0 to ${SL.MAX_COUNT}`; return; } ctx.update(x => SL.logShift(x, key, { note: v.note ?? '', seen: v.seen, transfers: v.transfers, referrals: v.referrals })); box.close(); toast('Shift log saved', 'ok'); } }, 'Save'),
+      const badCount = SL.COUNTS.find(([k]) => v[k] !== undefined && String(v[k]).trim() !== '' && !(/^\d+$/.test(String(v[k]).trim()) && +v[k] <= SL.MAX_COUNT)); if (badCount) { err.textContent = `${badCount[1]}: a whole number from 0 to ${SL.MAX_COUNT}`; return; } ctx.update(x => SL.logShift(x, key, { note: v.note ?? '', keepNumbers: true, seen: v.seen, transfers: v.transfers, referrals: v.referrals })); box.close(); toast('Shift log saved', 'ok'); } }, 'Save'),
       cur.at ? h('button', { class: 'btn ghost danger', onClick: () => { ctx.update(x => SL.clearLog(x, key)); box.close(); toast('Log removed', 'ok', { action: { label: 'Undo', run: () => ctx.update(x => ({ ...x, shiftLog: { ...x.shiftLog, [key]: cur } })) } }); } }, 'Remove') : null)]);
+  requestAnimationFrame(grow);
 }
 
 // ───────── tomorrow's team: the evening before a shift (or the morning of a night), who you will be with
 function teamCard(t) {
   const e = t.entry, s = S(), when = t.tonight ? 'Tonight' : 'Tomorrow', w = e.window;
   const pill = (p, sub, cls = '') => h('button', { class: `tm-pill ${cls}`, onClick: () => ctx.personSheet(p) }, T.isFav(s, T.pkey(p)) ? '⭐ ' : '', fn(p), sub ? h('small', {}, sub) : null);
-  const docs = t.doctors.map(d => pill(d.person, d.sameShift ? '' : d.code, d.sameShift ? 'same' : ''));
-  return h('div', { class: 'card tmr-team' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${when}’s team`), h('span', { class: 'tiny dim' }, `${e.code} · ${fmtTime(w.start)}–${fmtTime(w.end)}${e.shift.site ? ' · ' + e.shift.site : ''}`)),
+  const docs = t.doctors.map(d => pill(d.person, d.sameShift ? '' : shiftName(d.code, d.shift), d.sameShift ? 'same' : ''));
+  return h('div', { class: 'card tmr-team' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, `${when}’s team`), h('span', { class: 'tiny dim' }, `${siteName(e.code, e.shift)} · ${fmtTime(w.start)}–${fmtTime(w.end)}${e.shift.site ? ' · ' + e.shift.site : ''}`)),
     t.favs.length ? h('div', { class: 'small tmr-fav' }, `⭐ ${t.favs.map(fn).join(', ')} ${t.favs.length > 1 ? 'are' : 'is'} on with you`) : null,
     h('div', { class: 'tm-line' }, h('span', { class: 'tm-lab' }, 'Doctors'), h('div', { class: 'tm-pills' }, docs.length ? docs : h('span', { class: 'tm-alone' }, `Alone at ${e.shift.site || 'your site'}`))),
     t.specialists.length ? h('div', { class: 'tm-line' }, h('span', { class: 'tm-lab' }, 'Specialist'), h('div', { class: 'tm-pills' }, t.specialists.slice(0, 2).map(x => pill(x.person, x.code)))) : null,

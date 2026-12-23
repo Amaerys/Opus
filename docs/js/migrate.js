@@ -31,7 +31,7 @@ export function workPart(citrus) {
     const [y, m, d] = k.split('-').map(Number), r = Object.values(c.rotas).find(x => x.unitKind === 'gp' && x.year === y && x.month === m), me = part.me;
     const row = r && me ? r.people.find(p => (me.id && String(p.id) === me.id) || String(p.name).toLowerCase() === me.name.toLowerCase()) : null;
     const code = row?.days?.[d] || '', sh = code ? interpretCode(code, r.legend, 'gp') : null;
-    if (sh?.kind === 'work') log[k] = { key: k, rating: v.score, note: String(v.note || '').slice(0, 200), code, from: 'citrus', at: v.at || 0 };
+    if (sh?.kind === 'work') log[k] = { key: k, rating: v.score, note: String(v.note || ''), code, from: 'citrus', at: v.at || 0 };
   }
   if (Object.keys(log).length) { part.shiftLog = log; counts.shiftLog = Object.keys(log).length; }
   return { part: Object.keys(counts).length || part.me ? part : null, counts };

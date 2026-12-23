@@ -38,7 +38,7 @@ await t('overtime beside a rota shift: the rota shift leads, the overtime rides 
   assert.equal(md.today.code, 'D1'); assert.equal(md.field.code, 'BJ-E'); assert.equal(md.er.code, 'D1');
   assert.match(FM.clash(md.er, md.field), /overlap by 5h/);
   assert.equal(FM.clash(M.myDay(withOt, D(22)).er, M.myDay(withOt, D(23)).field), '', '21:00 to 08:00 is 11h: fine');
-  assert.match(FM.clash(M.myDay(s, D(22)).er, FM.fieldOn(s, D(21))), /Only 7h between BJ-E and D1/);
+  assert.match(FM.clash(M.myDay(s, D(22)).er, FM.fieldOn(s, D(21))), /Only 7h between BJ-E and UPV/);
 });
 await t('an overtime shift that ends after midnight leaves a tail the next morning', () => {
   const s = FM.set(base, '2026-12-27', 'BL'), md = M.myDay(s, D(28));

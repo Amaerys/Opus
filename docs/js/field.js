@@ -1,6 +1,7 @@
 // Field medicine: the overtime schedule that runs beside the ER rota (pure). The app calls it "Overtime", the owner's own word for it. It has its own sheet, its own codes and its own hours,
 // so it is kept as a second schedule: state.field[dateKey] = {code, note, at}. A day can hold an ER shift, a field shift, both or
 // neither, and importing a rota never touches it. Only YOUR days are kept: the field sheet's other rows (names, IDs, phones) never are.
+import { shiftName } from './sites.js';
 import { keyOf, addDays, atMin, pad2 } from './util.js';
 
 /** The code guide of the December 2026 field medicine schedule: code, place, clinic, start, end (24 h). */
@@ -76,8 +77,8 @@ export function set(state, dateKey, code, note = '', now = Date.now()) {
 export function clash(a, b) {
   if (!a?.window || !b?.window) return '';
   const [x, y] = a.window.start <= b.window.start ? [a, b] : [b, a], gap = (y.window.start - x.window.end) / 60000;
-  if (gap < 0) return `${x.code} and ${y.code} overlap by ${Math.round(Math.min(-gap, (y.window.end - y.window.start) / 60000) / 6) / 10}h.`;
-  return gap < 480 ? `Only ${Math.round(gap / 6) / 10}h between ${x.code} and ${y.code}.` : '';
+  if (gap < 0) return `${shiftName(x.code, x.shift)} and ${shiftName(y.code, y.shift)} overlap by ${Math.round(Math.min(-gap, (y.window.end - y.window.start) / 60000) / 6) / 10}h.`;
+  return gap < 480 ? `Only ${Math.round(gap / 6) / 10}h between ${shiftName(x.code, x.shift)} and ${shiftName(y.code, y.shift)}.` : '';
 }
 
 // ── reading a field medicine sheet (a grid of cells from the .xlsx): only your own row is read ──

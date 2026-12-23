@@ -1,6 +1,7 @@
 // Rota legend → tidy rows (Work › Calendar "Shift codes") and the codes you can pick in "Correct this day". Pure functions (no DOM).
 // The Excel legend is written for people: "D1 \ N1 \ E1 · Upper Village", "AL/EL", "Em\L". Splitting it blindly gave bogus codes
 // ("Em", "L") and dropped the hours (beta T02-23, T02-25).
+import { shiftName, placeId } from './sites.js';
 import { interpretCode } from './rota-parser.js';
 
 const p2 = (n) => String(n).padStart(2, '0');
@@ -31,7 +32,7 @@ export function legendRows(rota) {
     const shared = types.length === 1 ? ({ D: 'Day', N: 'Night', E: 'Evening' })[types[0]] || '' : '';
     const what = e.desc || (work ? (list.length > 1 && !(sameSite && shifts[0].site) ? shared : shifts[0].label.replace(/ \(.*\)$/, '')) : shifts[0].label);
     const oneHours = new Set(hrs).size === 1;   // the same hours for every code in the row are said once
-    rows.push({ codes: list.join(' / '), what: what === list[0] ? '' : what, hours: hrs.some(Boolean) ? (oneHours ? hrs[0] : hrs.map(x => x || '—').join(' / ')) : '', kind: shifts[0].kind });
+    rows.push({ codes: list.join(' / '), place: work ? placeId(what) : '', what: what === list[0] ? '' : what, hours: hrs.some(Boolean) ? (oneHours ? hrs[0] : hrs.map(x => x || '—').join(' / ')) : '', kind: shifts[0].kind });
   }
   return { rows, marks };
 }
@@ -48,7 +49,7 @@ export function codeText(rota, code) {
   const halves = combo ? String(combo.desc || '').split(/\s+\/\s+/) : [];
   if (combo && halves.length === atoms(combo.code).length) what = halves[atoms(combo.code).findIndex(a => a.toUpperCase() === String(code).toUpperCase())];
   if (what.toUpperCase().startsWith(String(code).toUpperCase() + ' ')) what = '';
-  return [code, what && what !== code ? what : '', hoursShort(sh)].filter(Boolean).join(' · ');
+  return [shiftName(code, sh), what && what !== code ? what : '', hoursShort(sh)].filter(Boolean).join(' · ');
 }
 /**
  * The codes you can set a day to, grouped Day / Night / Evening / Other / Leave, each with its site and hours.

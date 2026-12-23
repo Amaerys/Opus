@@ -1,6 +1,7 @@
 // Opus — Scheduler & Work. Rotas (GP, specialists, nurses), calendar and day sheet, team and nurses, leave and the labour-law
 // check, the after-shift log, and career. Split out of Citrus Maxima (16/11/2026): Opus owns every rota and work record;
 // Citrus reads hub/mandarin/status.json and shifts.json. Vanilla ES modules, no build step.
+import { siteName, shiftName, codeName, codeNameOn, placeId, placeOf, mark } from './sites.js';
 import * as store from './store.js';
 import { mergeStates } from './store.js';
 import * as G from './google.js';
@@ -41,7 +42,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid } from './util.js';
 
-export const VERSION = '2.9.2';
+export const VERSION = '2.10.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const CITRUS_URL = 'https://citrus.citrusgrove.dev/';   // apps moved to Cloudflare Pages, 09/12/2026 (claude/cloudflare-move.md)
@@ -807,7 +808,7 @@ function newMonthSheet(y, mo) {
   for (let d = 1; d <= days; d++) {
     const date = new Date(y, mo - 1, d), md = myDay(s, date), t = md.today; if (t && !t.field && !first) first = { date, t };
     if (t || md.noHours) { run++; runs[runs.length - (run > 1 ? 1 : 0)] = { n: run, end: date }; } else run = 0;
-    if (md.er && md.field) clashes.push(FM.clash(md.er, md.field) ? `${fmtDateShort(date)}: ${FM.clash(md.er, md.field)}` : `${fmtDateShort(date)}: ${md.er.code} and overtime ${md.field.code} on the same day.`);
+    if (md.er && md.field) clashes.push(FM.clash(md.er, md.field) ? `${fmtDateShort(date)}: ${FM.clash(md.er, md.field)}` : `${fmtDateShort(date)}: ${shiftName(md.er.code, md.er.shift)} and overtime ${md.field.code} on the same day.`);
   }
   const long = runs.sort((a, b) => b.n - a.n)[0], M1 = MONTHS[mo - 1];
   const { close } = sheet([h('h2', {}, `${M1} is in`), h('p', { class: 'small muted' }, first ? `First shift: ${DAY_NAMES[first.date.getDay()]} ${fmtDate(first.date)}, ${shiftText(first.t.shift)}.` : 'No shifts for you in this rota.'),
@@ -1082,7 +1083,7 @@ function needsYou(now) {
   // on this device, and the Shift log card does not ask the same question a second time further down
   rt.rateAsked = '';
   try { const skipped = rateSkipped(), u = SL.unlogged(s, now, 2).filter(x => !skipped.includes(x.key))[0];
-    if (u) { rt.rateAsked = u.key; add(70, 'How was your last shift?', `${u.entry?.code || ''} · ${fmtDateShort(fromKey(u.key.slice(0, 10)))}`.trim(), '＋ Note', () => DU.logSheet(u.key), { label: 'Skip', run: () => { skipRate(u.key); render(); } }, DU.faces(u.key)); } } catch {}
+    if (u) { rt.rateAsked = u.key; add(70, 'How was your last shift?', `${shiftName(u.entry?.code, u.entry?.shift)} · ${fmtDateShort(fromKey(u.key.slice(0, 10)))}`.trim(), '＋ Note', () => DU.logSheet(u.key), { label: 'Skip', run: () => { skipRate(u.key); render(); } }, DU.faces(u.key)); } } catch {}
   try { const due = CRED.dueSoon(s, now, 30); if (due.length) add(due[0].days < 0 ? 99 : 80, due[0].days < 0 ? `${due[0].name || due[0].kind} has expired` : `${due[0].name || due[0].kind} expires in ${due[0].days} days`, due.length > 1 ? `and ${due.length - 1} more` : 'Renew before it lapses', 'Open', () => go('career', 'creds')); } catch {}
   // nurses: only when postings are really open for the shift you are on (or tomorrow's, in the evening), and never when you have
   // switched Nurses off (tab and Today card both hidden): Simple shows no nurse nudges at all
@@ -1150,7 +1151,7 @@ function proposalsCard() {
   const kitLine = kit ? h('div', { class: 'item inbox-row' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, kit.pack.title), h('div', { class: 'tiny dim' }, kit.what)), h('button', { class: 'btn sm primary', onClick: () => kitDone(KU.take) }, kit.again ? 'Update' : 'Add'), h('button', { class: 'btn sm ghost', 'aria-label': `Dismiss ${kit.pack.title}`, onClick: () => kitDone(KU.dismiss) }, '✕')) : null;
   const line = (p) => { const it = p.item;
     return h('div', { class: 'item inbox-row' }, h('div', { class: 'grow' }, h('div', { class: 'name' }, it.title),
-      h('div', { class: 'tiny dim' }, it.type === 'posting' ? `${it.postings.map(x => x.nurse).join(', ')}${it.from ? ` · from ${it.from}` : ''}` : it.type === 'swap' ? `${fmtDateShort(fromKey(it.date))}: ${it.code ? `you work ${it.code}` : 'you are off'}${it.with ? ` · with ${it.with}` : ''}` : it.type === 'nurse' ? `${it.nurse}: ${it.canLead ? 'can lead' : 'not a leader'}` : it.type === 'field' ? it.days.map(d => `${fmtDateShort(fromKey(d.date))} ${d.code}`).join(' · ') : '')),
+      h('div', { class: 'tiny dim' }, it.type === 'posting' ? `${it.postings.map(x => x.nurse).join(', ')}${it.from ? ` · from ${it.from}` : ''}` : it.type === 'swap' ? `${fmtDateShort(fromKey(it.date))}: ${it.code ? `you work ${codeNameOn(S(), fromKey(it.date), it.code)}` : 'you are off'}${it.with ? ` · with ${it.with}` : ''}` : it.type === 'nurse' ? `${it.nurse}: ${it.canLead ? 'can lead' : 'not a leader'}` : it.type === 'field' ? it.days.map(d => `${fmtDateShort(fromKey(d.date))} ${d.code}`).join(' · ') : '')),
       h('button', { class: 'btn sm primary', onClick: () => acceptInbox(p) }, it.type === 'posting' ? 'Add as heard' : it.type === 'swap' ? 'Apply swap' : it.type === 'field' ? `Add ${it.days.length === 1 ? 'shift' : `${it.days.length} shifts`}` : 'Apply'),
       h('button', { class: 'btn sm ghost', 'aria-label': `Dismiss ${it.title}`, onClick: () => store.update(s => IN.dismiss(s, p.ref)) }, '✕')); };
   return h('div', { class: 'card inbox-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Proposals'), h('span', { class: 'tiny dim' }, 'from Claude')), h('div', { class: 'list' }, kitLine, list.slice(0, 5).map(line)), list.length > 5 ? h('div', { class: 'tiny dim' }, `+${list.length - 5} more`) : null);
@@ -1160,19 +1161,19 @@ function favCard(now) {
   if (!Object.keys(S().favs || {}).length) return null;
   const list = T.favShifts(S(), now, 14); if (!list.length) return null;
   return h('div', { class: 'card fav-card' }, h('div', { class: 'title' }, '⭐ With your favourites'), h('div', { class: 'list' }, list.slice(0, 5).map(d => h('button', { class: 'item clickable', onClick: () => daySheet(d.date) },
-    h('div', { class: 'grow' }, h('div', { class: 'name' }, `${relDay(d.date)} · ${d.code}`), h('div', { class: 'meta' }, d.favs.map(p => firstName(p.name)).join(', '))), h('span', { class: 'chip' }, d.site.replace(/ office clinic.*/i, ' clinic'))))));
+    h('div', { class: 'grow' }, h('div', { class: 'name' }, `${relDay(d.date)} · ${d.name}`), h('div', { class: 'meta' }, d.favs.map(p => firstName(p.name)).join(', '))), h('span', { class: 'chip' }, d.site.replace(/ office clinic.*/i, ' clinic'))))));
 }
 // ---------------- shared bits ----------------
 function shiftChip(shift, code) {
   const cls = shift.kind === 'leave' ? 'leave' : shift.kind === 'off' ? 'off' : (shift.type || 'other');
-  return h('span', { class: `chip ${cls}` }, code || shift.label);
+  return h('span', { class: `chip ${cls}` }, siteName(code, shift) || shift.label, mark(shift));
 }
 /** nm: a namer from namerFor(info), so two people with one first name read "Ahmed A." / "Ahmed E." (the full name is the tooltip). */
 const pillOf = (...a) => personPill(...a);
-function personPill(entry, onClick, nm = null) {
+function personPill(entry, onClick, nm = null, sub = null) {
   const p = entry.person;
   return h('button', { class: `pill ${isMe(S(), p) ? 'me' : ''}`, title: p.name, onClick: () => onClick ? onClick(entry) : personSheet(p) },
-    h('span', { class: 'av' }, initials(p.name)), nm ? nm(p) : firstName(p.name), entry.code ? h('span', { class: 'dim tiny' }, entry.code) : null);
+    h('span', { class: 'av' }, initials(p.name)), nm ? nm(p) : firstName(p.name), entry.code ? h('span', { class: 'dim tiny' }, sub || shiftName(entry.code, entry.shift)) : null);
 }
 function initials(name) { const parts = String(name).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).map(capName); return (parts[0]?.[0] || '') + (parts[1]?.[0] || ''); }
 function personKeyOf(p) { return p.id ? `id:${p.id}` : `name:${p.name.toLowerCase()}`; }
@@ -1188,7 +1189,7 @@ function personSheet(p) {
   const phoneLine = num ? h('div', { class: 'small muted' }, telLink(num)?.display || num, saved && p.mobile && digits(saved) !== digits(p.mobile) ? h('span', { class: 'dim' }, ` · rota: ${telLink(p.mobile)?.display || p.mobile}`) : null) : null;
   // days on together: GP colleagues share your site and shift; specialists cover your site; nurses can be posted with you (beta T01-26, T03-18)
   const hist = T.history(s).find(x => x.key === key), bal = SW.balances(s).find(b => b.name === p.name);
-  const together = isGp ? T.nextWith(s, key, new Date(), 12).map(x => ({ date: x.date, label: x.code, how: '' }))
+  const together = isGp ? T.nextWith(s, key, new Date(), 12).map(x => ({ date: x.date, label: x.name, how: '' }))
     : TM.daysWithMe(s, key, { nursesWithMe: (d, mine) => N.workingWithMe(s, d, mine) });
   const heading = isGp ? 'Coming shifts with you' : units.includes('nurse') ? 'On with you' : 'Covers your shifts';
   const how = [...new Set(together.map(x => x.how).filter(Boolean))];
@@ -1240,7 +1241,7 @@ function offFacts(now) {
   const until = next ? Math.round((next.window.start - now) / 60000) : 0, rested = last ? Math.round((now - last.window.end) / 60000) : 0;
   const dur = (m) => m >= 2880 ? `${Math.round(m / 1440)} days` : fmtDur(m);
   return h('div', { class: 'off-facts' },
-    next ? fact('Back to work', `${keyOf(next.window.start) === keyOf(addDays(today0, 1)) ? 'Tomorrow' : DAY_NAMES[next.window.start.getDay()]} · ${next.code} ${fmtTime(next.window.start)}`, 'next') : fact('Back to work', 'Nothing in the rota yet'),
+    next ? fact('Back to work', `${keyOf(next.window.start) === keyOf(addDays(today0, 1)) ? 'Tomorrow' : DAY_NAMES[next.window.start.getDay()]} · ${shiftName(next.code, next.shift)} ${fmtTime(next.window.start)}`, 'next') : fact('Back to work', 'Nothing in the rota yet'),
     next ? fact('In', dur(until)) : null,
     last ? fact('Rested', dur(rested)) : null,
     run > 1 ? fact('Days off', `${runBefore + 1} of ${run}`) : fact('Days off', 'Just today'));
@@ -1253,7 +1254,7 @@ function heroCard(now, md = myDay(S(), now)) {
   const words = h('div', {});
   const say = (...kids) => words.append(...kids.filter(Boolean));   // raw append() would print "null"
   const heroName = (e) => e.field ? `Overtime · ${e.shift.place || e.code}` : e.shift.label;
-  const times = (e) => `${e.field && e.shift.clinic ? `${e.shift.clinic} · ` : ''}${fmtTime(e.window.start)}–${fmtTime(e.window.end)} · ${fmtDur(e.shift.hours.durationMin)} · ${e.code}`;
+  const times = (e) => `${e.field && e.shift.clinic ? `${e.shift.clinic} · ` : ''}${fmtTime(e.window.start)}–${fmtTime(e.window.end)} · ${fmtDur(e.shift.hours.durationMin)} · ${siteName(e.code, e.shift)}`;
   say(h('div', { class: 'title' }, `${DAY_NAMES[now.getDay()]} ${fmtDate(now)}`, f.kind === 'tomorrow' && f.doneToday ? h('span', { class: 'hero-done' }, ' · today’s shift done ✓') : null));
   if (!s.me && info.hasRota && mePeople().length) say(h('div', { class: 'big' }, 'Who are you?'), h('div', { class: 'sub' }, 'Pick your row once and Opus shows your shifts everywhere.'), h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn primary sm', onClick: () => mePicker({ first: true }) }, 'Pick your row')));
   else if (missing) {
@@ -1331,11 +1332,11 @@ function dayDial(date) {
   const nowD = new Date(), tailLive = overnightTail && sameDay(date, nowD) && nowD < overnightTail.window.end, cur = tailLive ? overnightTail : today;
   const nh = !cur ? myDay(s, date).noHours : null, done = cur && !tailLive && nowD >= shiftWindow(date, today.shift).end;
   const short = (c) => { const t = String(c || ''); return t.length <= 4 ? t : t.split(/\s+/).map(x => x[0]).join('').slice(0, 4).toUpperCase(); };
-  const centre = cur ? [el('text', { x: C, y: C - 4, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: done ? 'var(--muted)' : 'var(--text)' }, short(cur.code)), el('text', { x: C, y: C + 14, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, tailLive ? `until ${fmtTime(overnightTail.window.end)}` : done ? 'done ✓' : `${fmtMin(today.shift.hours.start)}–${fmtMin(today.shift.hours.end)}`)]
+  const centre = cur ? [el('text', { x: C, y: C - 4, 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 800, fill: done ? 'var(--muted)' : 'var(--text)' }, short(siteName(cur.code, cur.shift))), el('text', { x: C, y: C + 14, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, tailLive ? `until ${fmtTime(overnightTail.window.end)}` : done ? 'done ✓' : `${fmtMin(today.shift.hours.start)}–${fmtMin(today.shift.hours.end)}`)]
     : nh ? [el('text', { x: C, y: C - 2, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 800, fill: 'var(--text)' }, short(nh.code)), el('text', { x: C, y: C + 14, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }, 'working · no hours')]
     : [el('text', { x: C, y: C + 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: 'var(--muted)' }, overnightTail ? 'post-night' : 'free')];
   const w0 = cur ? (tailLive ? overnightTail.window : shiftWindow(date, today.shift)) : null;
-  const said = !cur ? (nh ? `${nh.code}, working, no hours in the rota` : overnightTail ? 'off after a night' : 'no shift') : nowD < w0.start ? `${cur.code} ${fmtTime(w0.start)}–${fmtTime(w0.end)}, starts in ${fmtDur(Math.round((w0.start - nowD) / 60000))}` : nowD < w0.end ? `${cur.code} until ${fmtTime(w0.end)}, ${fmtDur(Math.round((w0.end - nowD) / 60000))} left` : `${cur.code} done`;
+  const said = !cur ? (nh ? `${nh.code}, working, no hours in the rota` : overnightTail ? 'off after a night' : 'no shift') : nowD < w0.start ? `${shiftName(cur.code, cur.shift)} ${fmtTime(w0.start)}–${fmtTime(w0.end)}, starts in ${fmtDur(Math.round((w0.start - nowD) / 60000))}` : nowD < w0.end ? `${shiftName(cur.code, cur.shift)} until ${fmtTime(w0.end)}, ${fmtDur(Math.round((w0.end - nowD) / 60000))} left` : `${shiftName(cur.code, cur.shift)} done`;
   const svg = el('svg', { viewBox: `0 0 ${2 * C} ${2 * C}`, class: 'dial', role: 'img', 'aria-label': `Your day as a 24-hour ring: ${said}${nowMin != null ? `; now ${fmtTime(nowD)}` : ''}` }, ...paths, ...ticks, ...labels, marker, ...centre);
   return svg;
 }
@@ -1419,10 +1420,10 @@ function rotaDayLabel(d, info) {
   const sh = info.mine?.shift, base = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
   if (!info.mine && (!info.hasRota || !S().me && !TM.hasGpRota(info))) return `${base}, no rota loaded`;
   if (!info.mine) return `${base}, ${S().me ? 'you are not in this rota' : 'pick your row to see your shift'}`;   // unknown, not off (beta T02-05)
-  if (sh?.kind === 'work' && !sh.hours) return `${base}, ${info.mine.code} (work, no hours in the rota)`;
-  if (!sh || sh.kind === 'off') { const t = myDay(S(), d).overnightTail; return t ? `${base}, off after your night (${t.code} until ${fmtTime(t.window.end)})` : `${base}, off`; }
+  if (sh?.kind === 'work' && !sh.hours) return `${base}, ${siteName(info.mine.code, sh)} (work, no hours in the rota)`;
+  if (!sh || sh.kind === 'off') { const t = myDay(S(), d).overnightTail; return t ? `${base}, off after your night (${siteName(t.code, t.shift)} until ${fmtTime(t.window.end)})` : `${base}, off`; }
   if (sh.kind === 'leave') return `${base}, ${sh.label}`;
-  return `${base}, ${info.mine.code} ${sh.hours ? shiftText(sh) : sh.label}`;
+  return `${base}, ${siteName(info.mine.code, sh)} ${sh.hours ? shiftText(sh) : sh.label}`;
 }
 function weekStrip(from) {
   const s = S();
@@ -1435,7 +1436,7 @@ function weekStrip(from) {
     if (otOnly) { strip.append(h('button', { class: `wd k-fm ${i === 0 ? 'today' : ''}`, 'aria-label': dayLabel(d, info), onClick: () => { rt.rotaSel = d; daySheet(d); } }, h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()), h('span', { class: 'code fm', title: fld.shift.label }, shortCode(fld.code)), fld.shift.hours ? h('small', { class: 'wh' }, `${Math.round(fld.shift.hours.durationMin / 60)}h`) : null)); continue; }
     strip.append(h('button', { class: `wd k-${cls} ${i === 0 ? 'today' : ''} ${unknown ? 'unk' : ''} ${fld ? 'has-fm' : ''}`, 'aria-label': dayLabel(d, info), title: unknown ? `No rota for ${MONTHS[d.getMonth()]} yet` : null, onClick: () => { rt.rotaSel = d; daySheet(d); } },
       h('div', { class: 'd' }, DAY_SHORT[d.getDay()]), h('div', { class: 'n' }, d.getDate()),
-      h('span', { class: `code ${cls}`, title: info.mine?.code || null }, unknown ? '?' : !info.mine || sh.kind === 'off' ? MOOD.sprout() : sh.kind === 'leave' ? 'L' : shortCode(info.mine.code)),
+      h('span', { class: `code ${cls}`, title: info.mine?.code ? shiftName(info.mine.code, sh) : null }, unknown ? '?' : !info.mine || sh.kind === 'off' ? MOOD.sprout() : sh.kind === 'leave' ? 'L' : [shortCode(siteName(info.mine.code, sh)), mark(sh)]),
       sh?.kind === 'work' && sh.hours ? h('small', { class: 'wh' }, `${Math.round(sh.hours.durationMin / 60)}h`) : null));
   }
   // this Sunday–Saturday week (the labour-law week) against the weekly limit; the strip above runs from today, so the bar names its own dates (beta T01-15)
@@ -1496,10 +1497,10 @@ function shiftBoard(info, md = null) {
     sites.length > 1 ? h('div', { class: 'bd-sites' }, sites.map(x => h('button', { class: `c-chip ${x === site ? 'on' : ''}`, 'aria-pressed': x === site ? 'true' : 'false', style: { '--c': 'var(--orange)' }, title: x, onClick: () => { boardPick = x; render(); } }, siteShort(x), h('small', {}, bySite[x].length)))) : null,
     h('div', { class: 'bd-plot' },
       h('div', { class: 'bd-axis' }, h('div', { class: 'bd-name' }), h('div', { class: 'bd-track bd-top' }, heat, ...grid)),
-      ...rows.map(r => { const w = (r.x1 - r.x0) / span, wide = w > 0.2, txt = `${r.code || r.type} ${hh24(r.start)}–${hh24(r.end)}`;
+      ...rows.map(r => { const w = (r.x1 - r.x0) / span, wide = w > 0.2, txt = `${siteName(r.code, r.entry.shift) || r.type} ${hh24(r.start)}–${hh24(r.end)}`;
         return h('button', { class: `bd-row ${r.me ? 'me' : ''} ${r.prev ? 'prev' : ''}`, onClick: () => personSheet(r.entry.person), title: `${r.name} · ${r.label} ${hmm(r.start)}–${hmm(r.end)}${r.prev ? ' (since yesterday)' : ''}` },
           h('span', { class: 'bd-name' }, h('span', { class: 'av' }, initials(r.name)), h('span', { class: 'ellipsis' }, r.me ? 'You' : nm(r.entry.person))),
-          h('span', { class: 'bd-track' }, h('i', { class: `bd-bar ${r.type}`, style: { left: pct(r.x0), width: `${(w * 100).toFixed(2)}%` } }, wide ? txt : r.code || r.type))); }),
+          h('span', { class: 'bd-track' }, h('i', { class: `bd-bar ${r.type}`, style: { left: pct(r.x0), width: `${(w * 100).toFixed(2)}%` } }, wide ? txt : siteName(r.code, r.entry.shift) || r.type))); }),
       m.now != null ? h('div', { class: 'bd-overlay' }, h('i', { class: 'bd-now', style: { left: pct(m.now) } })) : null),
     m.rows.length > MAXROWS ? h('div', { class: 'dim tiny' }, `+${m.rows.length - MAXROWS} more at ${site}`) : null,
     m.rows.some(r => r.prev) ? h('div', { class: 'tiny dim bd-foot' }, 'Hatched bars started yesterday evening.') : null);
@@ -1605,7 +1606,7 @@ function calCell(date, info, known, todayK) {
   const tail = known && (!shift || shift.kind === 'off') ? myDay(s, date).overnightTail : null;
   const fld = info.field, otOnly = fld && !pen && shift?.kind !== 'work' && shift?.kind !== 'leave';   // overtime on a day the rota leaves free: it is the day's shift
   const cls = otOnly ? 'fm' : pen ? 'leave' : !known ? 'unk' : !shift || shift.kind === 'off' ? 'off' : shift.kind === 'leave' ? 'leave' : (/^[DNE]$/.test(shift.type) ? shift.type : 'other');
-  const txt = otOnly ? shortCode(fld.code) : pen ? 'L' : !known ? '?' : !shift || shift.kind === 'off' ? MOOD.sprout() : shift.kind === 'leave' ? 'L' : shortCode(mine.code);
+  const txt = otOnly ? shortCode(fld.code) : pen ? 'L' : !known ? '?' : !shift || shift.kind === 'off' ? MOOD.sprout() : shift.kind === 'leave' ? 'L' : [shortCode(siteName(mine.code, shift)), mark(shift)];
   const evs = rt.events[k] || [], plan = citrusBlocks(date), logged = !!s.shiftLog?.[k]?.rating, withN = mine && shift.kind === 'work' ? overlapCount(info) : 0, site = mine && shift.kind === 'work' ? siteNoOf(mine.code) : 0;
   const open = () => { rt.rotaSel = date; daySheet(date); };
   const flags = [`k-${cls}`, k === todayK ? 'today' : '', k < todayK ? 'past' : '', [5, 6].includes(date.getDay()) ? 'weekend' : '', rt.rotaSel && keyOf(rt.rotaSel) === k ? 'sel' : '', mine?.mci ? 'mci' : '', mine?.swap || pen ? `swap sk-${SW.kindOf(S().swaps?.[k]) || 'fix'}` : '', tail && !otOnly ? 'tail' : '', logged ? 'logged' : '', fld && !otOnly ? 'has-fm' : ''].filter(Boolean).join(' ');
@@ -1673,7 +1674,7 @@ function renderRota({ compact = false } = {}) {
     h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, 'Excel (.xlsx) or PDF. Fastest from WhatsApp: open the file, tap Share, pick Opus (Opus must be installed on the phone).')));
   const gp = rotas.find(r => r.unitKind === 'gp');
   if (gp) { const lg = legendRows(gp); out.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'Shift codes'),
-    h('div', { class: 'lg-rows' }, ...lg.rows.map(r => h('div', { class: `lg-row ${r.kind}` }, h('b', {}, r.codes), h('span', { class: 'grow' }, r.what), r.hours ? h('span', { class: 'tiny dim lg-h' }, r.hours) : null))),
+    h('div', { class: 'lg-rows' }, ...lg.rows.map(r => h('div', { class: `lg-row ${r.kind}` }, h('b', {}, r.codes), h('span', { class: 'grow' }, r.place ? h('b', { class: 'lg-place' }, r.place) : null, r.place ? ` ${r.what}` : r.what), r.hours ? h('span', { class: 'tiny dim lg-h' }, r.hours) : null))),
     lg.marks.length ? h('div', { class: 'tiny dim', style: { marginTop: '8px' } }, `Also marked in the rota by colour: ${lg.marks.join(' · ')}`) : null)); }
   // desktop: month grid on the left, everything else on the right
   return [h('h1', {}, 'Calendar'), head, h('div', { class: 'cols' }, h('div', {}, calCard), h('div', {}, ...out))];
@@ -1725,10 +1726,10 @@ function daySheet(date) {
   const { today, overnightTail, noHours, field, er } = myDay(s, date);
   const k = keyOf(date), known = meInRotas(info.rotas, s), past = k < keyOf(new Date()), swap = info.mine?.swap || pencilled(s, k);
   const raw = rawCode(info), rawSh = info.mine ? interpretFor(info.mine.rota, raw) : null;
-  const tailLine = (t) => h('div', { class: 'sub ds-tail' }, `Until ${fmtTime(t.window.end)} you’re still on last night’s ${t.code} (${t.shift.label})`);
+  const tailLine = (t) => h('div', { class: 'sub ds-tail' }, `Until ${fmtTime(t.window.end)} you’re still on last night’s shift (${t.shift.label})`);
   const content = [h('div', { class: 'row ds-head' }, h('h2', { class: 'grow' }, `${DAY_NAMES[date.getDay()]} ${fmtDate(date)}`), h('span', { class: 'small muted' }, relWord(date)))];
   const otNote = (f) => [f.shift.marks ? h('div', { class: 'tiny dim' }, `Marked ${f.shift.marks} on the sheet; its code guide does not say what that means.`) : null, f.note ? h('div', { class: 'tiny dim' }, f.note) : null];
-  if (today) content.push(h('div', { class: `card hero ${today.field ? 'hero-fm hk-fm' : /^[DNE]$/.test(today.shift.type) ? `hk-${today.shift.type}` : ''}` }, h('div', { class: 'title' }, today.field ? 'Overtime · field medicine' : 'Your shift'), h('div', { class: 'big' }, today.field ? [today.shift.place, today.shift.clinic].filter(Boolean).join(' · ') || today.code : today.shift.label), h('div', { class: 'sub' }, `${fmtTime(today.window.start)} – ${fmtTime(today.window.end)}${today.shift.hours.overnight ? ' (next morning)' : ''} · ${fmtDur(today.shift.hours.durationMin)} · ${today.code}`),
+  if (today) content.push(h('div', { class: `card hero ${today.field ? 'hero-fm hk-fm' : /^[DNE]$/.test(today.shift.type) ? `hk-${today.shift.type}` : ''}` }, h('div', { class: 'title' }, today.field ? 'Overtime · field medicine' : 'Your shift'), h('div', { class: 'big' }, today.field ? [today.shift.place, today.shift.clinic].filter(Boolean).join(' · ') || today.code : today.shift.label), h('div', { class: 'sub' }, `${fmtTime(today.window.start)} – ${fmtTime(today.window.end)}${today.shift.hours.overnight ? ' (next morning)' : ''} · ${fmtDur(today.shift.hours.durationMin)} · ${siteName(today.code, today.shift)}`),
     overnightTail ? tailLine(overnightTail) : null,
     today.mci ? h('div', { style: { marginTop: '6px' } }, mciBadge()) : null, today.field ? otNote(today) : null));
   // overtime beside the rota's shift, or with a code the guide has no hours for: its own card
@@ -1740,12 +1741,12 @@ function daySheet(date) {
     // planned leave is your correction (VL): say so, and what it replaces (beta T02-22)
     const planned = /^VL$/i.test(swap?.code || '') || /planned leave/i.test(swap?.note || '');
     content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, planned ? 'On leave (planned)' : (info.mine?.shift.label || 'On leave')),
-      swap && rawSh?.kind === 'work' ? h('div', { class: 'sub' }, `Instead of ${raw} · ${rawSh.label}${rawSh.hours ? ` ${hoursShort(rawSh)}` : ''}`) : !info.hasRota ? h('div', { class: 'sub' }, `No rota for ${MONTHS[date.getMonth()]} yet, so Opus can’t tell which shift it replaces`) : null));
+      swap && rawSh?.kind === 'work' ? h('div', { class: 'sub' }, `Instead of ${siteName(raw, rawSh)} · ${rawSh.label}${rawSh.hours ? ` ${hoursShort(rawSh)}` : ''}`) : !info.hasRota ? h('div', { class: 'sub' }, `No rota for ${MONTHS[date.getMonth()]} yet, so Opus can’t tell which shift it replaces`) : null));
   }
-  else if (!info.hasRota) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, overnightTail ? 'After your night' : 'Not known yet'), h('div', { class: 'sub' }, overnightTail ? `Your ${overnightTail.code} ends ${fmtTime(overnightTail.window.end)}. ` : '', `No rota for ${MONTHS[date.getMonth()]} ${date.getFullYear()} is loaded.`), h('div', { class: 'row', style: { marginTop: '10px' } }, importButton('Import'))));
+  else if (!info.hasRota) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, overnightTail ? 'After your night' : 'Not known yet'), h('div', { class: 'sub' }, overnightTail ? `Your ${shiftName(overnightTail.code, overnightTail.shift)} ends ${fmtTime(overnightTail.window.end)}. ` : '', `No rota for ${MONTHS[date.getMonth()]} ${date.getFullYear()} is loaded.`), h('div', { class: 'row', style: { marginTop: '10px' } }, importButton('Import'))));
   else if (s.me && !known) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, 'You’re not in these rotas'), h('div', { class: 'sub' }, `Loaded for ${MONTHS[date.getMonth()]}: ${info.rotas.map(r => UNIT_LABEL[r.unitKind] || r.unit).join(', ')}. Import the GP rota or pick your row; until then this day is unknown, not off.`), h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn sm', onClick: () => { topSheet()?.remove(); mePicker(); } }, 'Pick your row'))));
   else if (noHours) content.push(h('div', { class: 'card hero' }, h('div', { class: 'title' }, 'Your day'), h('div', { class: 'big' }, noHours.shift.label || noHours.code), h('div', { class: 'sub' }, `Working (${noHours.code}); the rota gives no hours for it.`)));
-  else if (s.me) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, overnightTail ? (overnightTail.window.end > new Date() ? `On ${overnightTail.code} until ${fmtTime(overnightTail.window.end)}` : 'Off after night') : 'Day off'), overnightTail ? h('div', { class: 'sub' }, `Your ${overnightTail.code} ends ${fmtTime(overnightTail.window.end)}; the rest of the day is yours`) : null));
+  else if (s.me) content.push(h('div', { class: 'card hero' }, h('div', { class: 'big' }, overnightTail ? (overnightTail.window.end > new Date() ? `On ${shiftName(overnightTail.code, overnightTail.shift)} until ${fmtTime(overnightTail.window.end)}` : 'Off after night') : 'Day off'), overnightTail ? h('div', { class: 'sub' }, `Your ${shiftName(overnightTail.code, overnightTail.shift)} ends ${fmtTime(overnightTail.window.end)}; the rest of the day is yours`) : null));
   // cover is for days ahead (beta T02-02); a correction needs your row in the rota
   content.push(h('div', { class: 'row wrap ds-acts' }, known && !past && info.mine?.shift.kind === 'work' ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapHelper(date); } }, 'Who could cover?') : null,
     known ? h('button', { class: 'btn grow', onClick: () => { topSheet()?.remove(); swapSheet(date); } }, info.mine?.swap ? 'Edit correction' : 'Correct this day') : null,
@@ -1759,7 +1760,7 @@ function daySheet(date) {
   if (siteOrder.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, 'GP coverage'),
     ...siteOrder.map(site => {
       const list = info.bySite[site].sort((a, b) => (a.shift.type > b.shift.type ? 1 : -1)), plan = plannedCover(info, site);
-      return h('div', { class: 'site-group' }, h('h3', {}, site, h('span', { class: 'tiny dim' }, `${list.length}`), plan ? h('span', { class: `tiny cov-plan ${plan.short ? 'late' : 'dim'}`, title: 'Planned in the rota’s own staffing rows' }, ` · planned ${plan.text}`) : null), h('div', { class: 'people' }, ...list.map(pill)));
+      return h('div', { class: 'site-group' }, h('h3', {}, site, h('span', { class: 'tiny dim' }, `${list.length}`), plan ? h('span', { class: `tiny cov-plan ${plan.short ? 'late' : 'dim'}`, title: 'Planned in the rota’s own staffing rows' }, ` · planned ${plan.text}`) : null), h('div', { class: 'people' }, ...list.map(e => personPill(e, null, nm, placeOf(e.shift) ? ({ D: 'day', N: 'night', E: 'evening' })[e.shift.type] : null))));
     })));
   if (info.away?.length) content.push(h('div', { class: 'card' }, h('div', { class: 'title' }, `Elsewhere (${info.away.length})`), h('div', { class: 'tiny dim' }, 'Working, on a posting the rota gives no hours for.'), h('div', { class: 'people' }, ...info.away.map(pill))));
   if (info.fsed.length || info.uv.length || info.lv.length) content.push(onCallCard(info, { nm }));
@@ -1776,7 +1777,7 @@ function daySheet(date) {
   if (today && today.window.end <= new Date()) { const lg = s.shiftLog?.[k]; content.push(h('div', { class: 'card slog-day' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Shift log'), h('button', { class: 'btn sm ghost', onClick: () => { topSheet()?.remove(); DU.logSheet(k); } }, lg ? '✎ Edit' : '＋ Counts and a note')),
     lg?.rating ? h('div', { class: 'small' }, [SL.FACES[lg.rating - 1], ...SL.COUNTS.filter(([c]) => Number.isFinite(lg[c])).map(([c, l]) => `${lg[c]} ${l.toLowerCase()}`)].filter(Boolean).join(' · '), lg.note ? h('div', { class: 'tiny dim' }, lg.note) : null) : DU.faces(k))); }
   if (info.mine?.swap) { const sw = info.mine.swap, kd = SW.kindOf(sw), who = sw.with ? { swap: `swapped with ${sw.with}`, gave: `you covered ${sw.with}`, got: `${sw.with} covered you` }[kd] || `with ${sw.with}` : '';
-    content.splice(1, 0, h('div', { class: 'row small sw-line', style: { margin: '6px 0 10px' } }, h('span', { class: `chip sw-k ${kd}` }, SW.KIND_LABEL[kd]), h('span', { class: 'muted' }, [`rota: ${raw || 'off'}`, who, sw.note].filter(Boolean).join(' · ')))); }
+    content.splice(1, 0, h('div', { class: 'row small sw-line', style: { margin: '6px 0 10px' } }, h('span', { class: `chip sw-k ${kd}` }, SW.KIND_LABEL[kd]), h('span', { class: 'muted' }, [`rota: ${raw ? shiftName(raw, rawSh) : 'off'}`, who, sw.note].filter(Boolean).join(' · ')))); }
   if (family()) content.push(h('div', { class: 'row wrap' }, h('a', { class: 'btn ghost grow', href: `${CITRUS_URL}?from=mandarin#plan`, target: '_blank', rel: 'noopener' }, 'Plan in Citrus ▸')));
   const r = sheet(content); r.box.parentElement.dataset.daySheet = k;
 }
@@ -1819,7 +1820,7 @@ function swapHelper(date) {
   // a day that has started is history: nobody can cover it now, so say that instead of listing who was off (D13 follow-up)
   if (startOfDay(date) < startOfDay(new Date())) { sheet([h('h2', {}, `Cover for ${fmtDateShort(date)}`), h('p', { class: 'small muted' }, 'This day is in the past. To record what really happened, use “Correct this day” in the day sheet.')]); return; }
   const sw = XU.swapBlock(date, personSheet);
-  sheet([h('h2', {}, `Cover for ${fmtDateShort(date)}`), h('div', { class: 'small muted', style: { margin: '6px 0 12px' } }, `GP colleagues who are off that day${info.mine ? ` (you: ${info.mine.code || 'off'})` : ''}. Night-before is flagged.`),
+  sheet([h('h2', {}, `Cover for ${fmtDateShort(date)}`), h('div', { class: 'small muted', style: { margin: '6px 0 12px' } }, `GP colleagues who are off that day${info.mine ? ` (you: ${shiftName(info.mine.code, info.mine.shift) || 'off'})` : ''}. Night-before is flagged.`),
     sw,
     h('div', { class: 'title', style: { margin: '10px 0 4px' } }, 'Anyone who is off'),
     h('div', { class: 'list' }, ...candidates.map(e => h('div', { class: 'item clickable', onClick: () => personSheet(e.person) },
@@ -1899,18 +1900,18 @@ const UNIT_WORDS = { nurse: 'nurse', nurses: 'nurse', gp: 'gp', doctor: 'gp', do
 function openSearch() {
   document.querySelector('.search')?.remove();
   const s = S(), now = new Date();
-  const input = h('input', { placeholder: 'People, a date (21/11), N2 tomorrow, an ID, a nurse…', autofocus: true, role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'search-res', 'aria-autocomplete': 'list', 'aria-label': 'Search' });
+  const input = h('input', { placeholder: 'People, a date (21/11), UPV tomorrow, an ID, a nurse…', autofocus: true, role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'search-res', 'aria-autocomplete': 'list', 'aria-label': 'Search' });
   const res = h('div', { class: 'res', id: 'search-res', role: 'listbox', 'aria-label': 'Results' });
   const wrap = h('div', { class: 'search', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search', onClick: (e) => { if (e.target === wrap) wrap.remove(); } }, h('div', { class: 'box' }, input, res));
   let items = [], hl = 0;
   // who works what on a day, by person key (doctors from dayInfo, nurses from their schedule); cached per day while the box is open
   const dayCache = new Map();
-  const codesOn = (d) => { const k = keyOf(d); if (!dayCache.has(k)) { const m = new Map(); for (const e of dayInfo(s, d).entries) if (e.shift.kind === 'work') m.set(personKeyOf(e.person), e); try { for (const r of N.rowsFor(s, d)) m.set(r.key, { person: r.person, code: r.code, shift: r.shift }); } catch {} dayCache.set(k, m); } return dayCache.get(k); };
-  // "D1 today · N2 Sat" — the useful cockpit meta for a person (beta T09-29)
+  const codesOn = (d) => { const k = keyOf(d); if (!dayCache.has(k)) { const m = new Map(); for (const e of dayInfo(s, d).entries) if (e.shift.kind === 'work') m.set(personKeyOf(e.person), e); try { for (const r of N.rowsFor(s, d)) m.set(r.key, { person: r.person, code: r.code, shift: r.shift, post: r.post }); } catch {} dayCache.set(k, m); } return dayCache.get(k); };
+  // "UPV today · LPV night Sat" — the useful cockpit meta for a person (beta T09-29)
   const personMeta = (p) => {
     const k = personKeyOf(p), today = codesOn(now).get(k), bits = [isMe(s, p) ? 'you' : '', p.title || UNIT_LABEL[p.units?.[0]] || ''];
-    bits.push(today ? `${today.code} today` : 'off today');
-    for (let i = 1; i <= 14; i++) { const d = addDays(startOfDay(now), i), e = codesOn(d).get(k); if (e) { bits.push(`${e.code} ${i === 1 ? 'tomorrow' : fmtDateShort(d)}`); break; } }
+    bits.push(today ? `${shiftName(today.code, today.shift)} today` : 'off today');
+    for (let i = 1; i <= 14; i++) { const d = addDays(startOfDay(now), i), e = codesOn(d).get(k); if (e) { bits.push(`${shiftName(e.code, e.shift)} ${i === 1 ? 'tomorrow' : fmtDateShort(d)}`); break; } }
     return bits.filter(Boolean).join(' · ');
   };
   const openDay = (d) => { rt.rotaSel = d; rt.rotaMonth = new Date(d.getFullYear(), d.getMonth(), 1); show('calendar'); daySheet(d); };
@@ -1932,9 +1933,17 @@ function openSearch() {
     if (code && !UNIT_WORDS[rest]) {
       const d = day || startOfDay(now), on = [...codesOn(d).values()].filter(e => String(e.code).toUpperCase() === code);
       if (on.length) {
-        items.push({ label: `${code} ${dw?.word || (exact ? fmtDateShort(d) : 'today')}: ${on.length} ${on.length === 1 ? 'person' : 'people'}`, meta: on.slice(0, 4).map(e => firstName(e.person.name)).join(', ') + (on.length > 4 ? '…' : ''), run: () => openDay(d) });
-        for (const e of on.slice(0, 8)) addPerson(e.person, `${e.code} ${dw?.word || (exact ? fmtDateShort(d) : 'today')} · ${e.shift.label || ''}`);
+        items.push({ label: `${code}${placeOf(on[0].shift) ? ` (${shiftName(code, on[0].shift)})` : ''} ${dw?.word || (exact ? fmtDateShort(d) : 'today')}: ${on.length} ${on.length === 1 ? 'person' : 'people'}`, meta: on.slice(0, 4).map(e => firstName(e.person.name)).join(', ') + (on.length > 4 ? '…' : ''), run: () => openDay(d) });
+        for (const e of on.slice(0, 8)) addPerson(e.person, `${shiftName(e.code, e.shift)} ${dw?.word || (exact ? fmtDateShort(d) : 'today')} · ${e.shift.label || ''}`);
       }
+    }
+    // a place ("UPV", "LPV night tomorrow"): everyone who works there that day, posted nurses too
+    const at = /^(upv|lpv|upo|lpo)(?:\s+(day|night|evening)s?)?$/i.exec(rest);
+    if (at) {
+      const d = day || startOfDay(now), id = at[1].toUpperCase(), T1 = { day: 'D', night: 'N', evening: 'E' }[(at[2] || '').toLowerCase()] || '', when = dw?.word || (exact ? fmtDateShort(d) : 'today');
+      const on = [...codesOn(d).values()].filter(e => (placeOf(e.shift) === id || e.post === id) && (!T1 || e.shift.type === T1));
+      items.push({ label: `${id}${at[2] ? ` ${at[2].toLowerCase()}` : ''} ${when}: ${on.length || 'nobody'}${on.length ? (on.length === 1 ? ' person' : ' people') : ' in the rota'}`, meta: on.slice(0, 4).map(e => firstName(e.person.name)).join(', ') + (on.length > 4 ? '…' : ''), run: () => openDay(d) });
+      for (const e of on.slice(0, 12)) addPerson(e.person, `${placeOf(e.shift) ? shiftName(e.code, e.shift) : `${id} · ${e.code}`} ${when}${e.shift.label ? ` · ${e.shift.label}` : ''}`);
     }
     // a unit or role word ("nurse", "fsed"), a name, a title or a staff ID
     const unit = UNIT_WORDS[rest];
@@ -1954,7 +1963,7 @@ function openSearch() {
     items = items.slice(0, 14);
     if (!items.length) items = [];
     paint();
-    if (!items.length) res.replaceChildren(h('div', { class: 'item empty-res', role: 'option', 'aria-disabled': 'true' }, h('div', { class: 'meta' }, 'Nothing found. Try a name, 21/11, N2 tomorrow or an ID.')));
+    if (!items.length) res.replaceChildren(h('div', { class: 'item empty-res', role: 'option', 'aria-disabled': 'true' }, h('div', { class: 'meta' }, 'Nothing found. Try a name, 21/11, UPV tomorrow or an ID.')));
   };
   input.addEventListener('input', () => build(input.value));
   // arrow keys move the highlight, Enter opens the highlighted result (beta T09-10, T10-23)
@@ -1994,16 +2003,16 @@ function swapSheet(date) {
   // a two-day swap in one step (2.7.0): pick the other day and both days are saved, each with the colleague's shift for that day
   const pairSel = h('select', { 'aria-label': 'The other day of the swap' }), pairHint = h('div', { class: 'tiny dim' });
   const pairField = h('div', { class: 'field', hidden: true }, h('label', {}, 'The other day (two-day swap)'), pairSel, pairHint);
-  const say = (c) => c ? `work ${c}` : 'are off';
+  const nameOn = (d, c) => codeNameOn(s, d, c), say = (c, d) => c ? `work ${nameOn(d, c)}` : 'are off';
   let pairFor = null;
   const paintPair = () => {
     const on = kind === 'swap' && !!withSel.value; pairField.hidden = !on; if (!on) { pairSel.value = ''; return; }
     if (pairFor !== withSel.value) {
       pairFor = withSel.value; const keep = pairSel.value || (cur?.with === withSel.value ? SW.pairOf(s, k) : '');
-      pairSel.replaceChildren(h('option', { value: '' }, '— this day only —'), ...SW.pairDays(s, date, withSel.value).map(o => h('option', { value: o.key, selected: o.key === keep }, `${fmtDateShort(o.date)} · ${o.theirs && !o.mine ? `you take ${firstName(withSel.value)}’s ${o.theirs}` : o.mine && !o.theirs ? `${firstName(withSel.value)} takes your ${o.mine}` : `you work ${o.theirs}, ${firstName(withSel.value)} works ${o.mine}`}${o.overtime ? ` (your overtime ${o.overtime} is that day)` : ''}`)));
+      pairSel.replaceChildren(h('option', { value: '' }, '— this day only —'), ...SW.pairDays(s, date, withSel.value).map(o => h('option', { value: o.key, selected: o.key === keep }, `${fmtDateShort(o.date)} · ${o.theirs && !o.mine ? `you take ${firstName(withSel.value)}’s ${nameOn(o.date, o.theirs)}` : o.mine && !o.theirs ? `${firstName(withSel.value)} takes your ${nameOn(o.date, o.mine)}` : `you work ${nameOn(o.date, o.theirs)}, ${firstName(withSel.value)} works ${nameOn(o.date, o.mine)}`}${o.overtime ? ` (your overtime ${o.overtime} is that day)` : ''}`)));
     }
     const here = SW.rotaPair(s, date, withSel.value);
-    pairHint.textContent = pairSel.value ? `Both days are saved together: on ${fmtDateShort(date)} you ${say(here.theirs)}, on ${fmtDateShort(fromKey(pairSel.value))} you ${say(SW.rotaPair(s, fromKey(pairSel.value), withSel.value).theirs)}.` : 'Gave this day and took another? Pick the other day and Opus fills both.';
+    pairHint.textContent = pairSel.value ? `Both days are saved together: on ${fmtDateShort(date)} you ${say(here.theirs, date)}, on ${fmtDateShort(fromKey(pairSel.value))} you ${say(SW.rotaPair(s, fromKey(pairSel.value), withSel.value).theirs, fromKey(pairSel.value))}.` : 'Gave this day and took another? Pick the other day and Opus fills both.';
   };
   pairSel.addEventListener('change', follow);
   const kinds = h('div', { class: 'chips sw-kinds', role: 'radiogroup', 'aria-label': 'What happened' });
@@ -2052,7 +2061,7 @@ function restWarning(date, rec, also = {}) {
   const s = S(), trial = { ...s, swaps: { ...(s.swaps || {}), ...also, [keyOf(date)]: rec } };
   const w = L.windows(trial, addDays(date, -2), addDays(date, 3)), me0 = w.find(x => sameDay(x.date, date)); if (!me0) return '';
   // your overtime counts here: an evening that ends at 02:00 leaves no rest before a 09:00 start, whoever's schedule it is on
-  for (let i = -2; i <= 2; i++) { const f = FM.fieldOn(trial, addDays(date, i)); if (f?.window) { if (i === 0) { const c = FM.clash({ ...me0, code: rec.code, window: { start: me0.start, end: me0.end } }, f); if (c) return c; } w.push({ ...f.window, date: addDays(date, i), ot: true }); } }
+  for (let i = -2; i <= 2; i++) { const f = FM.fieldOn(trial, addDays(date, i)); if (f?.window) { if (i === 0) { const c = FM.clash({ ...me0, code: codeNameOn(s, date, rec.code), window: { start: me0.start, end: me0.end } }, f); if (c) return c; } w.push({ ...f.window, date: addDays(date, i), ot: true }); } }
   w.sort((a, b) => a.start - b.start); const mine = w.indexOf(me0);
   for (const j of [mine - 1, mine + 1]) { const o = w[j]; if (!o) continue; const gap = (j < mine ? w[mine].start - o.end : o.start - w[mine].end) / 3600000; if (gap < 11) return `Only ${Math.max(0, Math.round(gap * 10) / 10)}h between this shift and the ${j < mine ? 'one before' : 'next'} (the law asks for rest between shifts).`; }
   return '';

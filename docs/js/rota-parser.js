@@ -65,7 +65,11 @@ function parseLegend(grid, stopRow = grid.length) {
         let desc = descText || (hours ? locText : hoursText) || locText;
         const entry = { code, desc, hoursText: hours ? (hoursText || descText) : '', hours, raw, ...(locText ? { site: locText } : {}) };
         entries.push(entry);
-        for (const k of splitCodes(code)) if (!legend[k.toUpperCase()]) legend[k.toUpperCase()] = entry;
+        for (const k of splitCodes(code)) {
+          const K = k.toUpperCase(), had = legend[K]; if (!had) legend[K] = entry;
+          // "D4/D3 = 8:00-20:00" first, then a row of its own "D3 = Upper office clinic": the later row adds the place, the hours stay
+          else if (!had.desc && had.code !== code && K === code.trim().toUpperCase() && desc && !hours) legend[K] = { ...had, code, desc, raw: desc };
+        }
       }
     }
   }

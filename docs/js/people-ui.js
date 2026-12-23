@@ -1,6 +1,7 @@
 // People: one directory for every schedule you have (GPs, ER specialists, nurses), the nurses' postings board, and who will
 // work with you. Used by Team / Nurses, the day sheet and Today. Contact cards (numbers, socials, notes) belong to Clementine:
 // Opus shows a read-only copy (directory.js) and the rota's own number, and links people by rota key only.
+import { siteName, shiftName, placeOf, mark, markOf } from './sites.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, relDay, fmtDur, DAY_SHORT, MONTHS } from './util.js';
 const initials = (n) => String(n).replace(/^Dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 import { dayInfo, allPeople, isMe } from './model.js';
@@ -176,8 +177,8 @@ function dayStrip(s, date) {
   return h('div', { class: 'nb-strip', role: 'group', 'aria-label': 'Days' }, marks.map(m => { const mine = dayInfo(s, m.date).mine, work = mine?.shift.kind === 'work', sel = +m.date === +date;
     const dot = !m.hasRota ? '' : m.posted ? (m.open ? 'part' : 'done') : m.heard ? 'heard' : m.guessed ? 'guess' : '';
     return h('button', { class: `nb-day ${sel ? 'sel' : ''} ${+m.date === today ? 'today' : ''} ${m.hasRota ? '' : 'none'} ${m.date.getDay() >= 5 ? 'we' : ''}`, 'aria-pressed': String(sel),
-      'aria-label': `${dayLabel(m.date)}${work ? `, you: ${mine.code}` : ''}${m.hasRota ? `, ${m.posted} confirmed, ${m.heard} heard, ${m.open - m.heard - m.guessed} open` : ', no schedule'}`, onClick: () => { nDate = m.date; ctx.render(); } },
-      h('small', {}, DAY_SHORT[m.date.getDay()].slice(0, 2)), h('b', {}, m.date.getDate()), h('span', { class: `nb-me ${work ? '' : 'off'}` }, work ? mine.code : '·'), h('i', { class: `nb-dot ${dot}`, 'aria-hidden': 'true' })); }));
+      'aria-label': `${dayLabel(m.date)}${work ? `, you: ${shiftName(mine.code, mine.shift)}` : ''}${m.hasRota ? `, ${m.posted} confirmed, ${m.heard} heard, ${m.open - m.heard - m.guessed} open` : ', no schedule'}`, onClick: () => { nDate = m.date; ctx.render(); } },
+      h('small', {}, DAY_SHORT[m.date.getDay()].slice(0, 2)), h('b', {}, m.date.getDate()), h('span', { class: `nb-me ${work ? '' : 'off'}` }, work ? [siteName(mine.code, mine.shift), mark(mine.shift)] : '·'), h('i', { class: `nb-dot ${dot}`, 'aria-hidden': 'true' })); }));
 }
 /** Paste the leader's message ("UPV: Ann, Beth …"): names are matched to today's floating nurses and saved as heard (or confirmed). */
 function pasteSheet(date, text = '') {
@@ -341,6 +342,7 @@ function todayCardInner() {
 // ───────── shared bits for rota views
 const hh = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0');
 const tClass = PL.tClass, stCls = (code) => { const n = PL.siteNo(code); return n ? `st-${n}` : ''; };
+const keyName = (code, sh) => { const n = siteName(code, sh); return n.length > 6 ? n.slice(0, 5) + '…' : n; };
 const hoursShort = (sh) => sh.hours ? `${hh(sh.hours.start)}–${hh(sh.hours.end % 1440 || 1440)}` : '';
 const monthsOf = (s, key) => Object.values(s.rotas).filter(r => r.people.some(x => ctx.personKeyOf(x) === key)).sort((a, b) => a.year - b.year || a.month - b.month);
 const UNIT_LABELS = { gp: 'GP rota', fsed: 'FSED specialists', uv: 'Upper Village specialists', lv: 'Lower Village specialists', nurse: 'Nurses' };
@@ -350,7 +352,7 @@ function shiftLine(sh) {
   return [sh.label, shiftDetail(sh)].filter(Boolean).join(' · ');
 }
 const shiftDetail = (sh) => [sh.hours ? `${hoursShort(sh)} · ${fmtDur(sh.hours.durationMin)}` : 'no hours in the rota', sh.site && !sh.label.includes(sh.site) ? sh.site : ''].filter(Boolean).join(' · ');
-/** Who else has the same shift that day in the same rota (same code for GPs: D1 is Upper Village, D2 Lower). */
+/** Who else has the same shift that day in the same rota (same code for GPs: each code is one place). */
 function sameShift(r, p, d, sh) {
   if (sh.kind !== 'work') return [];
   return r.people.filter(x => x !== p && (x.days[d] || '') && interpretCode(x.days[d] || '', r.legend, r.unitKind).kind === 'work' && (r.unitKind === 'gp' ? (x.days[d] || '').toUpperCase() === (p.days[d] || '').toUpperCase() : interpretCode(x.days[d] || '', r.legend, r.unitKind).type === sh.type));
@@ -374,7 +376,7 @@ export function personRota(p) {
       const date = new Date(r.year, r.month - 1, d), code = person.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), cls = tClass(sh), isToday = +startOfDay(today) === +date, dk = keyOf(date);
       if (code && sh.kind !== 'off') used.set(code, sh);
       grid.append(h('button', { class: `pr-day t-${cls} ${stCls(code)} ${date.getDay() >= 5 ? 'we' : ''} ${isToday ? 'today' : ''} ${sel === d ? 'sel' : ''}`, 'aria-label': `${dayLabel(date)}: ${shiftLine(sh)}${sharedDates.has(dk) ? ', with you' : ''}`, 'aria-pressed': String(sel === d), onClick: () => { sel = sel === d ? null : d; paint(); } },
-        h('i', { class: 'pr-n' }, d), h('b', {}, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : code.length > 4 ? '•' : code), h('small', {}, sh.kind === 'work' ? (sh.hours ? hoursShort(sh) : 'no hrs') : ''), sharedDates.has(dk) ? h('em', { class: 'pr-with', title: 'You work this shift together' }) : null));
+        h('i', { class: 'pr-n' }, d), h('b', {}, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh).length > 4 ? '•' : siteName(code, sh)), mark(sh), h('small', {}, sh.kind === 'work' ? (sh.hours ? hoursShort(sh) : 'no hrs') : ''), sharedDates.has(dk) ? h('em', { class: 'pr-with', title: 'You work this shift together' }) : null));
     }
     // nights are N only; SF 13–01 / A2 14–02 get their own "late" tile. Hours carry a "+" when some shifts have none in the rota.
     const tiles = [[st.work, plural(st.work, 'shift').replace(/^\d+ /, '')], [`${st.hours}${st.noHours ? '+' : ''}`, 'hours'], [st.nights, st.nights === 1 ? 'night' : 'nights'], st.late ? [st.late, 'late'] : null, [st.off, 'days off'], st.leave ? [st.leave, 'leave'] : null, shared ? [shared, 'with you'] : null].filter(Boolean);
@@ -386,7 +388,7 @@ export function personRota(p) {
       st.noHours ? h('div', { class: 'tiny dim pr-note' }, `${plural(st.noHours, 'shift')} without hours in the rota (${[...new Set([...Array(r.daysInMonth)].map((_, i) => person.days[i + 1] || '').filter(c => { const x = interpretCode(c, r.legend, r.unitKind); return x.kind === 'work' && !x.hours; }))].join(', ')}), not in the total`) : null,
       grid,
       sel ? dayDetail(r, person, sel) : null,
-      h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${stCls(code)}` }, h('b', {}, code.length > 6 ? code.slice(0, 5) + '…' : code), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label))));
+      h('div', { class: 'pr-legend' }, [...used.entries()].slice(0, 10).map(([code, sh]) => h('span', { class: `pr-key t-${tClass(sh)} ${stCls(code)}` }, h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ ·.*/, '').replace(/ \(.*\)$/, ''), PL.siteNo(code) && sh.site ? ` ${sh.site}` : '', sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label))));
   }
   function dayDetail(r, person, d) {
     const date = new Date(r.year, r.month - 1, d), code = person.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), lines = [shiftLine(sh)];
@@ -440,14 +442,14 @@ export function renderRoster() {
       const code = p.days[d] || '', sh = interpretCode(code, r.legend, r.unitKind), cls = tClass(sh);
       if (sh.kind === 'work') (gp && PL.isOffSite(sh) ? offsite : clinic)[d - 1]++;
       if (code && sh.kind !== 'off') used.set(code, sh);
-      cells.push(h('button', { class: `rg-c t-${cls} ${stCls(code)} ${dow(d) >= 5 ? 'we' : ''} ${todayN === d ? 'today' : ''}`, 'aria-label': `${p.name}, ${d} ${MONTHS[mo - 1]}: ${shiftLine(sh)}`, onClick: () => cellSheet(r, p, d) }, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : code.length > 3 ? '•' : code));
+      cells.push(h('button', { class: `rg-c t-${cls} ${stCls(code)} ${dow(d) >= 5 ? 'we' : ''} ${todayN === d ? 'today' : ''}`, 'aria-label': `${p.name}, ${d} ${MONTHS[mo - 1]}: ${shiftLine(sh)}`, onClick: () => cellSheet(r, p, d) }, sh.kind === 'off' ? '' : sh.kind === 'leave' ? 'L' : siteName(code, sh).length > 3 ? '•' : siteName(code, sh), mark(sh)));
     }
   }
   if (!people.length) cells.push(h('div', { class: 'rg-none', style: { gridColumn: `1 / span ${cols + 1}` } }, h('span', {}, `Nobody in this roster matches “${rQuery}”`)));
   // GP footer: clinic coverage apart from admin days, HQ and off-site projects, which are not cover for the Qiddiya clinics
   const foot = (label, arr, cls = '', title = '') => [h('span', { class: `rg-name rg-foot ${cls}`, title }, label), ...arr.map((n, i) => h('span', { class: `rg-f ${cls} ${todayN === i + 1 ? 'today' : ''}` }, n || ''))];
   if (people.length) { if (gp && offsite.some(Boolean)) cells.push(...foot('In clinics', clinic, '', 'Day, evening, night and SF shifts at the Qiddiya clinics'), ...foot('Admin / off-site', offsite, 'rg-f2', 'Admin days, HQ, Nairiya, SABIC compound')); else cells.push(...foot('On duty', clinic)); }
-  const legend = [...used.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).slice(0, 24).map(([code, sh]) => h('span', { class: `rg-key` }, h('i', { class: `rg-sw t-${tClass(sh)} ${stCls(code)}`, 'aria-hidden': 'true' }), h('b', {}, code.length > 6 ? code.slice(0, 5) + '…' : code), ' ', sh.kind === 'work' ? [sh.label.replace(/ \(.*\)$/, ''), sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label));
+  const legend = [...used.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).slice(0, 24).map(([code, sh]) => h('span', { class: `rg-key` }, h('i', { class: `rg-sw t-${tClass(sh)} ${stCls(code)}`, 'aria-hidden': 'true' }), h('b', {}, keyName(code, sh)), ' ', sh.kind === 'work' ? [sh.label.replace(/ \(.*\)$/, ''), sh.hours ? ` ${hoursShort(sh)}` : ''] : sh.label));
   return [nav, picker, h('div', { class: 'row rg-tools' }, input, zoom), h('div', { class: 'rg-scroll' }, h('div', { class: `rg ${rZoom ? 'zoom' : ''}`, style: { '--cols': cols } }, ...head, ...cells)),
     legend.length ? h('div', { class: 'rg-legend' }, legend) : null,
     h('div', { class: 'tiny dim', style: { margin: '6px 2px' } }, `${plural(people.length, 'person').replace('persons', 'people')} · tap a name for their rota, a cell for that day · Fri/Sat tinted${gp ? ' · edge stripe = site' : ''}`)];

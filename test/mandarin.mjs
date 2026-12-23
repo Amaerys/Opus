@@ -49,6 +49,8 @@ await t('migration twice is harmless and never loses a newer local edit', () => 
 await t('shift log: rating 1–5, counts 0–300, notes refuse IDs and file numbers; unlogged shifts; month stats with colleagues', () => {
   let s = SL.logShift(base, '2026-11-09', { rating: 4, seen: '23', transfers: 1, note: 'busy morning' });
   assert.equal(s.shiftLog['2026-11-09'].seen, 23); assert.equal(SL.logShift(s, '2026-11-09', { rating: 9 }).shiftLog['2026-11-09'].rating, 4);
+  { const long = 'A long day with Ann, Bo and Cara. '.repeat(400).trim(), l = SL.logShift(s, '2026-11-09', { note: long }).shiftLog['2026-11-09'].note; assert.equal(l, long, 'a note is never cut'); assert.ok(SL.checkNote('On 21-12-2026 we saw 23 patients in 12 hours, 4 of 6 went home').ok);
+    assert.equal(SL.checkNote('call 055 123 4567').ok, false); assert.equal(SL.logShift(s, '2026-11-09', { note: 'ext 123456', keepNumbers: true }).shiftLog['2026-11-09'].note, 'ext 123456'); }
   assert.equal(SL.checkNote('MRN 1234567 came back').ok, false); assert.equal(SL.logShift(s, '2026-11-09', { note: 'file 0501234567' }).shiftLog['2026-11-09'].note, 'busy morning');
   assert.equal(SL.logShift(s, '2026-11-09', { seen: 99999 }).shiftLog['2026-11-09'].seen, 300);
   s = SL.logShift(s, '2026-11-14', { rating: 5 });

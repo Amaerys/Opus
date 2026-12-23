@@ -1,0 +1,25 @@
+// How a shift is NAMED on screen: by its place (UPV, LPV, UPO, LPO), not by the rota's code (D1, D2, D3, D4). The place comes
+// from this month's own legend through interpretCode (shift.site), so a month that shuffles its codes still reads right, and a
+// code whose legend names none of the four places keeps its code. Names only: stored codes, parsing, the calendar, .ics and the
+// files other apps read all keep the rota's code. Pure functions, except mark().
+import { interpretCode } from './rota-parser.js';
+
+export const PLACES = [['UPO', /upper\s*office/i], ['LPO', /lower\s*office/i], ['UPV', /upper\s*village/i], ['LPV', /lower\s*village/i]];
+/** "Upper Village" → "UPV"; anything that is not one of the four places → ''. */
+export const placeId = (site) => PLACES.find(([, re]) => re.test(String(site || '')))?.[0] || '';
+/** The place of a worked rota shift, or ''. Overtime keeps its own zone codes (QD, BL…). */
+export const placeOf = (sh) => sh && sh.kind === 'work' && !sh.field ? placeId(sh.site) : '';
+/** Where Day / Night is said or drawn beside it: "UPV", else the code. */
+export const siteName = (code, sh) => placeOf(sh) || String(code || '');
+const WORD = { N: ' night', E: ' evening' };
+/** On its own in a sentence: "UPV", "UPV night", "UPV evening", else the code. */
+export const shiftName = (code, sh) => { const p = placeOf(sh); return p ? p + (WORD[sh.type] || '') : String(code || ''); };
+/** The same for a bare code of a rota (a correction, a colleague's day). */
+export const codeName = (code, rota) => shiftName(code, interpretCode(code, rota?.legend || {}, rota?.unitKind || 'gp'));
+/** The GP rota that covers a day, to read a bare code of that day. */
+export const gpOf = (s, date) => Object.values(s?.rotas || {}).find(r => r.unitKind === 'gp' && r.year === date.getFullYear() && r.month === date.getMonth() + 1) || null;
+export const codeNameOn = (s, date, code) => codeName(code, gpOf(s, date));
+/** 'N' | 'E' | '' : the small moon or low sun a tile needs, because UPV alone no longer says which shift it is. */
+export const markOf = (sh) => placeOf(sh) && WORD[sh.type] ? sh.type : '';
+/** The moon / low sun itself, drawn in the text's own colour (css .mk). Decoration: every tile also has the words in its label. */
+export function mark(sh) { const m = markOf(sh); if (!m) return null; const i = document.createElement('i'); i.className = `mk mk-${m}`; i.setAttribute('aria-hidden', 'true'); return i; }
