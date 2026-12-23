@@ -1982,9 +1982,50 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 :root[data-ui="library"] .k-off .code.off::before { content: ""; display: block; width: 20px; height: 17px; margin: 1px auto; background: var(--moth) center / contain no-repeat; opacity: .62; }
 :root[data-ui="library"] .cal .day.k-off:nth-child(even) .code.off::before, :root[data-ui="library"] .week .wd.k-off:nth-child(even) .code.off::before { transform: rotate(14deg); }
 :root[data-ui="library"] .cal .day.k-off:nth-child(odd) .code.off::before, :root[data-ui="library"] .week .wd.k-off:nth-child(odd) .code.off::before { transform: rotate(-12deg); }
-/* empty screens and the welcome card */
+/* empty screens */
 :root[data-ui="library"] .empty:not(.small)::before { content: ""; display: block; width: 64px; height: 54px; margin: 0 auto 8px; background: var(--moth) center / contain no-repeat; } :root[data-ui="library"] .empty .big { display: none; } :root[data-ui="library"] .day .empty::before { display: none; }
 :root[data-ui="library"] .onboard .ob-mark { background: var(--moth) center / 40px no-repeat, var(--card2); }
 :root[data-ui="library"] .off-vines { opacity: .55; }
 .ui-library { background: #170d1f; color: #ffc97a; } .ui-library i { background: #2e1f3c; border: 1px solid #59426d; border-radius: 6px; } .ui-library b { right: auto; left: 8px; bottom: 1px; font-size: 11px; }
 .ui-library::after { content: ""; position: absolute; right: 7px; bottom: 5px; width: 24px; height: 20px; background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath fill='%23b9803a' d='M22.6 23C14 22.5 8.6 27.6 10 35C16.4 36.8 21.4 32 23 26ZM25.4 23C34 22.5 39.4 27.6 38 35C31.6 36.8 26.6 32 25 26Z'/%3E%3Cpath fill='%23e3ab57' d='M23 17.4C18.6 9 10 5 2.6 7.2C2.8 15.6 9.4 22.8 22.4 22.6ZM25 17.4C29.4 9 38 5 45.4 7.2C45.2 15.6 38.6 22.8 25.6 22.6Z'/%3E%3Cellipse fill='%23ffe3b0' cx='24' cy='21.4' rx='3' ry='8.6'/%3E%3C/svg%3E"); }
+/* ════════════════════════════════════════ Mariam: a light look of its own. Cream paper, teal, sage and plum washes, a little gold.
+   Painted shapes sit behind the page title and on empty screens; a fine gold curve sits beside titles and on the week's days off. Neither goes where a shift
+   is written. Shift and place colours keep their meaning. Original artwork. */
+:root[data-ui="mariam"] {
+  --ink: #fffaf0; --bg: #f3ede1; --bg2: #fffdf8; --card: #fffdf8; --card2: #f3ecdf; --line: #e0d5c2; --line2: #c8b99f;
+  --text: #2b2433; --muted: #574f62; --dim: #675e72;
+  --orange: #7a4468; --orange2: #653655; --orange-soft: rgba(122, 68, 104, .12); --blue: #2f6f8f; --cyan: #0b7f74; --cyan-soft: rgba(11, 127, 116, .12);
+  --kD: #7a4a00; --kD-bg: #fbe8b6; --kD-solid: #dca12c; --kE: #6a2c5b; --kE-bg: #f3dcea; --kE-solid: #b46a9c; --kN: #eef1ff; --kN-bg: #2a3560; --kN-solid: #3d4c86;
+  --day: #7a4a00; --day-soft: #fbe8b6; --night: #2f3f7c; --night-soft: #dfe4f4; --eve: #6a2c5b; --eve-soft: #f3dcea;
+  --red: #a81f3a; --red-soft: #fbe0e2; --green: #1f6b45; --green-soft: rgba(31, 107, 69, .12);
+  --sage: #2f5d54; --sage-deep: #24483f; --sage-soft: rgba(169, 195, 176, .32); --leaf: #6f9a83; --leaf-lt: #a9c3b0; --vine: #4d7a68;
+  --sig: #b98a2e; --sig-deep: #96701f; --sig-pale: #f1dfb4; --sig-app: #7a4468;
+  --shadow: 0 1px 2px rgba(60, 40, 50, .06), 0 10px 28px rgba(60, 40, 50, .09);
+  --paint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 220' preserveAspectRatio='xMidYMin slice'%3E%3Cg opacity='1.0'%3E%3Cpath fill='%235a93ae' opacity='.44' d='M-10 -10H232C246 26 206 58 150 60C92 62 66 98 14 92C2 90 -10 84 -10 70Z'/%3E%3Cpath fill='%23a9c3b0' opacity='.72' d='M400 -10V96C352 112 318 84 280 88C236 92 214 128 172 112C136 98 170 52 214 34C250 20 262 6 262 -10Z'/%3E%3Cpath fill='%237a4468' opacity='.30' d='M118 -10H330C330 22 292 32 262 46C226 62 214 84 178 78C136 70 112 28 118 -10Z'/%3E%3Cpath fill='%23efeae0' opacity='.55' d='M20 -10C40 22 84 18 104 44C120 66 96 84 70 78C36 70 2 44 -10 10V-10Z'/%3E%3Cpath fill='%232f5d54' opacity='.55' d='M400 34C352 28 330 62 288 58C246 54 236 18 196 14C238 8 254 42 290 46C328 50 352 14 400 20Z'/%3E%3Cpath fill='%232a3560' opacity='.42' d='M-10 62C34 74 52 40 96 44C132 48 142 78 184 74C146 92 128 60 94 56C56 52 36 90 -10 78Z'/%3E%3C/g%3E%3C/svg%3E");
+  --ribbon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 12' preserveAspectRatio='none'%3E%3Cpath fill='%23a9c3b0' d='M0 0H360V6C300 14 250 2 180 7S60 13 0 7Z'/%3E%3Cpath fill='%235a93ae' d='M0 0H360V3C290 11 240 0 170 5S60 9 0 4Z'/%3E%3Cpath fill='%237a4468' d='M150 0H360V1.6C310 6 260 5 215 3.4C190 2.6 168 2 150 0Z'/%3E%3C/svg%3E");
+  --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 40'%3E%3Cpath fill='%23b98a2e' d='M7.6 1C3.4 11 2.6 26 5 39C5.1 26 5.6 12.500 7.6 1Z'/%3E%3C/svg%3E");
+}
+:root[data-ui="mariam"] body { background: var(--paint) top center / max(100%, 390px) 220px no-repeat, var(--bg); }
+:root[data-ui="mariam"] .topbar { background: linear-gradient(rgba(243, 237, 225, .55) 60%, transparent); }
+:root[data-ui="mariam"] .topbar .brand::after { content: ""; flex: none; width: 8px; height: 26px; margin-left: -2px; background: var(--curve) center / contain no-repeat; }
+:root[data-ui="mariam"] .view > h1:not(.sr-only)::after { background: var(--curve) left center / contain no-repeat; width: 9px; height: 30px; left: auto; right: -20px; bottom: 11px; }
+:root[data-ui="mariam"] .btn.primary { background: #7a4468; border-color: #7a4468; color: #fffaf0; } :root[data-ui="mariam"] .btn.primary:hover { background: #653655; }
+:root[data-ui="mariam"] .card { box-shadow: var(--shadow); }
+:root[data-ui="mariam"] .card.hero { background: var(--ribbon) top left / 100% 9px no-repeat, var(--card); padding-top: 22px; }
+:root[data-ui="mariam"] .mood-bg.stars { display: none; }
+:root[data-ui="mariam"] nav.tabs { background: rgba(255, 253, 248, .94); }
+/* days: the kind of day tints the whole tile, as in Silver */
+:root[data-ui="mariam"] :is(.cal .day, .week .wd) { background: #f6f0e4; border-color: #e6dccb; } :root[data-ui="mariam"] .cal .day.pad { background: transparent; }
+:root[data-ui="mariam"] :is(.cal .day, .week .wd).k-D { background: var(--kD-bg); border-color: #e2b962; } :root[data-ui="mariam"] :is(.cal .day, .week .wd).k-E { background: var(--kE-bg); border-color: #cf9fc0; }
+:root[data-ui="mariam"] :is(.cal .day, .week .wd).k-N { background: var(--kN-bg); border-color: var(--kN-bg); } :root[data-ui="mariam"] :is(.cal .day, .week .wd).k-N :is(.n, .d, .wh, .cal-t) { color: #eef1ff; }
+:root[data-ui="mariam"] :is(.cal .day, .week .wd).k-N .code.N { background: rgba(255, 255, 255, .14); color: #fff; }
+:root[data-ui="mariam"] :is(.cal .day, .week .wd).k-leave { background: #cfe0d3; border-color: #9ab8a3; }
+:root[data-ui="mariam"] :is(.cal .day, .week .wd).today { border-color: #7a4468; } :root[data-ui="mariam"] :is(.cal .day, .week .wd).today:not(.mci) { box-shadow: 0 0 0 2px #7a4468; }
+/* the week on Today: days off carry the curve; the full calendar keeps the sprout */
+:root[data-ui="mariam"] .week .wd.k-off .sprout { display: none; }
+:root[data-ui="mariam"] .week .wd.k-off .code.off::before { content: ""; display: block; width: 7px; height: 24px; margin: 1px auto; background: var(--curve) center / contain no-repeat; opacity: .8; }
+:root[data-ui="mariam"] .sheet .ds-head h2::before { content: ""; display: inline-block; width: 7px; height: 22px; margin-right: 7px; vertical-align: -5px; background: var(--curve) center / contain no-repeat; }
+/* empty screens */
+:root[data-ui="mariam"] .empty:not(.small)::before { content: ""; display: block; width: 150px; height: 84px; margin: 0 auto 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 84'%3E%3Cpath fill='%23a9c3b0' opacity='.75' d='M8 50C2 26 34 8 64 14C92 20 118 4 138 22C152 38 134 62 106 60C76 58 60 80 34 74C20 70 11 62 8 50Z'/%3E%3Cpath fill='%235a93ae' opacity='.55' d='M24 58C16 38 44 26 68 32C96 40 112 22 134 34C140 50 116 66 94 60C68 54 50 74 24 58Z'/%3E%3Cpath fill='%237a4468' opacity='.55' d='M40 64C38 48 62 44 80 48C100 52 112 44 124 48C118 62 100 62 84 58C66 54 56 68 40 64Z'/%3E%3Cg transform='translate(66 6) scale(1.8)'%3E%3Cpath fill='%23b98a2e' d='M7.6 1C3.4 11 2.6 26 5 39C5.1 26 5.6 12.500 7.6 1Z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; } :root[data-ui="mariam"] .empty .big { display: none; } :root[data-ui="mariam"] .day .empty::before { display: none; }
+.ui-mariam { background: var(--mp) top center / 100% 100% no-repeat, #f3ede1; border: 1px solid #c8b99f; --mp: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 220' preserveAspectRatio='xMidYMin slice'%3E%3Cg opacity='1.0'%3E%3Cpath fill='%235a93ae' opacity='.44' d='M-10 -10H232C246 26 206 58 150 60C92 62 66 98 14 92C2 90 -10 84 -10 70Z'/%3E%3Cpath fill='%23a9c3b0' opacity='.72' d='M400 -10V96C352 112 318 84 280 88C236 92 214 128 172 112C136 98 170 52 214 34C250 20 262 6 262 -10Z'/%3E%3Cpath fill='%237a4468' opacity='.30' d='M118 -10H330C330 22 292 32 262 46C226 62 214 84 178 78C136 70 112 28 118 -10Z'/%3E%3Cpath fill='%23efeae0' opacity='.55' d='M20 -10C40 22 84 18 104 44C120 66 96 84 70 78C36 70 2 44 -10 10V-10Z'/%3E%3Cpath fill='%232f5d54' opacity='.55' d='M400 34C352 28 330 62 288 58C246 54 236 18 196 14C238 8 254 42 290 46C328 50 352 14 400 20Z'/%3E%3Cpath fill='%232a3560' opacity='.42' d='M-10 62C34 74 52 40 96 44C132 48 142 78 184 74C146 92 128 60 94 56C56 52 36 90 -10 78Z'/%3E%3C/g%3E%3C/svg%3E"); } .ui-mariam i { background: #fffdf8; border: 1px solid #c8b99f; border-radius: 6px; } .ui-mariam b { color: #653655; right: auto; left: 8px; bottom: 1px; font-size: 11px; }
+.ui-mariam::after { content: ""; position: absolute; right: 12px; bottom: 5px; width: 6px; height: 22px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 40'%3E%3Cpath fill='%2396701f' d='M7.6 1C3.4 11 2.6 26 5 39C5.1 26 5.6 12.500 7.6 1Z'/%3E%3C/svg%3E") center / contain no-repeat; }

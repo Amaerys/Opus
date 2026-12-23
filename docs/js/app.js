@@ -46,7 +46,7 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.18.2';
+export const VERSION = '2.19.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -199,8 +199,8 @@ function takeSetup() {
   let c; try { c = b64u.dec(m[1]); } catch { return toast('That setup link is damaged. Ask for a new one.', 'err'); }
   if (!c || typeof c !== 'object') return;
   const me = c.me && typeof c.me === 'object' && String(c.me.name || '').trim() ? { name: String(c.me.name).slice(0, 80), id: String(c.me.id || '').slice(0, 20) } : null;
-  const preset = CZ.PRESETS[c.preset] ? c.preset : null, ui = ['paper', 'clean', 'arcade', 'library'].includes(c.ui) ? c.ui : null;
-  const lines = [me ? `You: ${me.name}${me.id ? ` (ID ${me.id})` : ''}` : null, preset ? `Tools: ${CZ.PRESETS[preset].label}` : null, ui ? `Look: ${{ paper: 'Silver', clean: 'Clean', arcade: 'Arcade', library: 'Midnight Library' }[ui]}` : null].filter(Boolean);
+  const preset = CZ.PRESETS[c.preset] ? c.preset : null, ui = ['paper', 'clean', 'arcade', 'library', 'mariam'].includes(c.ui) ? c.ui : null;
+  const lines = [me ? `You: ${me.name}${me.id ? ` (ID ${me.id})` : ''}` : null, preset ? `Tools: ${CZ.PRESETS[preset].label}` : null, ui ? `Look: ${{ paper: 'Silver', clean: 'Clean', arcade: 'Arcade', library: 'Midnight Library', mariam: 'Mariam' }[ui]}` : null].filter(Boolean);
   if (!lines.length) return;
   // an iPhone opens links in the browser, and the Home Screen app does not share what is saved there: setting up the browser would be lost
   if (isIOS() && !isStandalone()) { sheet([h('h2', {}, 'Welcome to Opus'), h('p', { class: 'small' }, 'On an iPhone, first put Opus on your Home Screen (the steps are on this page). Then open it from there, import your rota and pick your row', me ? h('b', {}, `: ${me.name}`) : '', '.'), h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'btn primary grow', onClick: () => topSheet()?.remove() }, 'Show me the steps'))]); return; }
@@ -328,7 +328,7 @@ function setUi(patch) {
   if (rt.view === 'more') document.querySelector('#view-more .ui-pick')?.scrollIntoView({ block: 'nearest' });
 }
 const SKIN_DEFAULT = 'v3';   // the 2026 look for Silver (2.6.0): one colour per kind of day on every screen; 'classic' in Settings brings the old one back
-function applyTheme() { const u = getUi(), r = document.documentElement; r.dataset.ui = u.ui; r.dataset.skin = (u.skin || SKIN_DEFAULT) === 'v3' ? 'v3' : ''; r.dataset.size = u.size; r.dataset.theme = u.ui === 'paper' ? 'light' : 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = u.ui === 'paper' ? '#F3F4F9' : u.ui === 'arcade' ? '#12141F' : u.ui === 'library' ? '#170d1f' : '#0e0f13'; }
+function applyTheme() { const u = getUi(), r = document.documentElement; r.dataset.ui = u.ui; r.dataset.skin = (u.skin || SKIN_DEFAULT) === 'v3' ? 'v3' : ''; r.dataset.size = u.size; r.dataset.theme = u.ui === 'paper' || u.ui === 'mariam' ? 'light' : 'dark'; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = u.ui === 'paper' ? '#F3F4F9' : u.ui === 'arcade' ? '#12141F' : u.ui === 'library' ? '#170d1f' : u.ui === 'mariam' ? '#f3ede1' : '#0e0f13'; }
 
 // ---------------- sync ----------------
 function renderSync() {
@@ -1939,7 +1939,7 @@ function customiseCard() {
 }
 function uiPicker() {
   const u = getUi(), opt = (id, name, note) => h('button', { class: `ui-opt ${u.ui === id ? 'sel' : ''}`, 'aria-pressed': u.ui === id ? 'true' : 'false', onClick: () => setUi({ ui: id }) }, h('span', { class: `ui-thumb ui-${id}` }, h('i'), h('i'), h('b', {}, 'Aa')), h('b', {}, name), h('small', {}, note));
-  return h('div', { class: 'ui-pick' }, h('div', { class: 'title' }, 'Interface on this device'), h('div', { class: 'ui-opts' }, opt('arcade', 'Arcade', '8-bit, the family look'), opt('clean', 'Clean', 'Calm, rounded, dark'), opt('paper', 'Silver', 'Light silver, grey and orange'), opt('library', 'Midnight Library', 'Deep plum, candle gold, a small moth')),
+  return h('div', { class: 'ui-pick' }, h('div', { class: 'title' }, 'Interface on this device'), h('div', { class: 'ui-opts' }, opt('arcade', 'Arcade', '8-bit, the family look'), opt('clean', 'Clean', 'Calm, rounded, dark'), opt('paper', 'Silver', 'Light silver, grey and orange'), opt('library', 'Midnight Library', 'Deep plum, candle gold, a small moth'), opt('mariam', 'Mariam', 'Cream, teal, sage and plum, painted')),
     h('div', { class: 'row', style: { marginTop: '10px' } }, h('span', { class: 'small grow' }, 'Text size'), h('div', { class: 'seg ui-size' }, [['small', 'S'], ['normal', 'M'], ['large', 'L']].map(([k, l]) => h('button', { class: u.size === k ? 'active' : '', 'aria-label': `Text size ${k}`, 'aria-pressed': String(u.size === k), onClick: () => setUi({ size: k }) }, l)))),
     u.ui === 'paper' ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'small grow' }, 'New Silver look (one colour per kind of day). Untick for the old look'), h('input', { type: 'checkbox', 'aria-label': 'New Silver look', checked: (u.skin || SKIN_DEFAULT) === 'v3', onChange: (e) => setUi({ skin: e.target.checked ? 'v3' : 'classic' }) })) : null,
     h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'small grow' }, 'Wide-screen cockpit (Today, Calendar and Team side by side)'), h('input', { type: 'checkbox', 'aria-label': 'Wide-screen cockpit', checked: u.cockpit !== false, onChange: (e) => setUi({ cockpit: e.target.checked }) })));
