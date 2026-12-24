@@ -62,7 +62,7 @@ import { keepTyping, holdTyping, giveBack } from './typing.js';
 import { drawSign } from './syncsign.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.36.0';
+export const VERSION = '2.37.1';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -1184,7 +1184,7 @@ const compact = (list) => h('div', { class: 'ck-col' }, ...[list].flat().filter(
 // ── Today as windows (2.34): windows.js moves and keeps them, today-windows.js says what each shows, here is what only this file can draw
 const free = () => rankedCards(new Date()).filter(r => !Object.entries(LABEL).some(([id, l]) => l === r.label && WB.on(id)));
 const winCtx = {
-  S: () => S(), alone: () => alone(), kitOn: () => kitOn(), go: (...a) => go(...a), daySheet: (d) => daySheet(d), logSheet: (k) => DU.logSheet(k), kitPart: (p) => KU.openPart(p), notes: (t, id) => WN.openList(t, id), weekStrip: (now) => weekStrip(now),
+  S: () => S(), alone: () => alone(), family: () => family(), kitOn: () => kitOn(), overtimeOn: () => overtimeOn(), go: (...a) => go(...a), daySheet: (d) => daySheet(d), logSheet: (k) => DU.logSheet(k), kitPart: (p) => KU.openPart(p), notes: (t, id) => WN.openList(t, id), weekStrip: (now) => weekStrip(now),
   hero: (now) => heroCard(now), kitCard: (now) => kitToday(now), ranked: (now) => rankedCards(now), lead: () => { const l = splitRanked(free())[0].map(r => r.el); return l.length > 1 ? h('div', {}, ...l) : l[0] || null; }, more: () => moreToday(splitRanked(free())[1]),
   rings: (now, show) => todayRings(now, show), ringOf: (v, g, tone) => ringSvg(v, g, tone), monthShifts: (now) => monthShifts(now), status: (now) => { if (memo.status === undefined) try { memo.status = HUB.buildStatus(S(), now); } catch { memo.status = null; } return memo.status; },
   needItems: (now) => needItems(now), needsCard: (now) => needsYou(now), rotaCard: (now) => rotaReminderCard(now), rotaUrgent: (now) => { const r = rotaReminder(now); return r?.urgent ? [{ text: `${MONTHS[r.month.getMonth()]}’s rota isn’t in Opus yet`, run: () => sheet([h('h2', {}, 'Next month’s rota'), rotaReminderCard(new Date())]) }] : []; },
@@ -1196,8 +1196,8 @@ const WB = createBoard({
   defs: () => (memo.defs ||= todayWindows(winCtx)), kinds: [['work', 'Shift day'], ['off', 'Day off']], sheet, toast, render: () => { rt.keepY = scrollY; render(); },
   kindNow: () => { const now = new Date(), md = myDay(S(), now); return md.today || md.noHours || (md.overnightTail && now < md.overnightTail.window.end) ? 'work' : 'off'; },
   load: (k) => S().settings?.[k], save: (k, v) => store.update(s => ({ ...s, settings: { ...s.settings, [k]: v } })),
-  base: (wide) => { const off = CZ.custom(S()).today.hidden, l = (wide ? WIDE : PHONE).filter(id => !(LABEL[id] && off.includes(LABEL[id])) && !(id === 'kit' && off.includes('Shift kit')) && !(id === 'events' && off.includes('Calendar')) && !((id === 'month' || id === 'everyone') && window.innerWidth < 1400)); return l.map(id => ({ id, size: 'm' })); },
-  fresh: () => { memo = { defs: memo.defs }; }, fix: (d) => fb() && openFix({ kind: 'window', id: d.id, title: d.name }),
+  base: (wide) => { const off = CZ.custom(S()).today.hidden, l = (wide ? WIDE : PHONE).filter(id => !(LABEL[id] && off.includes(LABEL[id])) && !(id === 'kit' && (!kitOn() || off.includes('Shift kit'))) && !(id === 'events' && (!family() || off.includes('Calendar'))) && !((id === 'month' || id === 'everyone') && window.innerWidth < 1400)); return l.map(id => ({ id, size: 'm' })); },
+  fresh: () => { memo = { defs: memo.defs }; }, fixOn: () => !!fb(), fix: (d) => fb() && openFix({ kind: 'window', id: d.id, title: d.name }),
   always: () => (rt.lastProblems?.length && G.isSignedIn() ? [{ text: 'The last sync had a problem. Press to try again.', run: () => refreshAll(true) }] : []),
 });
 
