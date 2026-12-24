@@ -2206,3 +2206,16 @@ html[data-lp-on] [data-lp="logo"] svg { opacity: 0 !important; }
 /* the sync sign: a ring while something waits, red when it failed, green only when all of it is on Drive */
 .sync.wait { background: transparent !important; box-shadow: inset 0 0 0 2.5px var(--orange, var(--amber, #d9822b)) !important; width: 10px !important; height: 10px !important; }
 .sync.bad { background: var(--red, #c0392b) !important; box-shadow: none; }
+
+/* the roster on a wide screen (1500 px and more, roster-ui.js): the whole month without scrolling, and the chosen day beside it */
+@media (min-width: 1500px) {
+  main:has(.rw) { max-width: none; } main:has(.rw) .view-mode { max-width: 620px; }
+  .rw { display: grid; grid-template-columns: minmax(0, 1fr) 370px; gap: 20px; align-items: start; }
+  .rw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; } .rw-bar > * { margin: 0 !important; } .rw-bar > .row:first-child { flex: 0 0 270px; } .rw-bar .rg-tools { flex: 1 1 300px; }
+  .rw .rg-scroll { max-height: calc(100dvh - 210px); } .rw .rg { grid-template-columns: var(--nw) repeat(var(--cols), minmax(30px, 1fr)) 44px; font-size: .78rem; } .rw .rg > * { min-height: 31px; }
+  .rw-side { position: sticky; top: 14px; max-height: calc(100dvh - 40px); overflow: auto; padding: 14px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); } .rw-side h2 { margin: 0 0 2px; } .rw-side .card { margin: 10px 0 0; box-shadow: none; }
+  .rw-side .rg-say.on { position: static; transform: none; width: auto; margin: 0 0 12px; box-shadow: none; background: var(--card2); flex-wrap: wrap; }
+  .rg-h.sd, .rg-f.sd { box-shadow: inset 0 0 0 2px var(--orange); border-radius: 6px; }
+}
+@media (min-width: 1900px) { .rw .rg-c .mk { scale: 1.35; transform-origin: top right; } }
+@media (min-width: 2200px) { .rw .rg-scroll { max-height: calc(87dvh - 185px); } .rw-side { max-height: calc(87dvh - 30px); } }
