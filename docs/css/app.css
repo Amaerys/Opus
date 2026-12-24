@@ -2203,3 +2203,6 @@ button[data-lp][data-lp][data-lp]::after { content: ""; position: absolute; inse
 button[data-lp="logo"][data-lp][data-lp]::after { left: -12px; right: -4px; }
 button[data-lp][data-lp][data-lp][data-lp]:focus-visible { outline: 2px solid var(--lp-ring, currentColor); outline-offset: 4px; border-radius: 6px; }
 html[data-lp-on] [data-lp="logo"] svg { opacity: 0 !important; }
+/* the sync sign: a ring while something waits, red when it failed, green only when all of it is on Drive */
+.sync.wait { background: transparent !important; box-shadow: inset 0 0 0 2.5px var(--orange, var(--amber, #d9822b)) !important; width: 10px !important; height: 10px !important; }
+.sync.bad { background: var(--red, #c0392b) !important; box-shadow: none; }

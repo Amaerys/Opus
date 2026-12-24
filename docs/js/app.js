@@ -57,9 +57,10 @@ import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { startLogoPlay } from './logoplay.js';
 import { keepTyping, holdTyping, giveBack } from './typing.js';
+import { drawSign } from './syncsign.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.32.1';
+export const VERSION = '2.32.2';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -368,8 +369,7 @@ function renderSync() {
   const dot = $('#syncDot'), txt = $('#syncText');
   const signed = G.isSignedIn(), top = G.showTop($('#btnReconnect'), $('#btnRefresh'), { signedIn: signed, before: G.wasSignedIn(), syncing: rt.syncing });
   { const off = solo(); dot.hidden = off; txt.hidden = off; if (off) { $('#btnRefresh').hidden = true; $('#btnReconnect').hidden = true; } }   // on one phone without Google: nothing of Google's at the top
-  dot.className = 'sync ' + (rt.syncing || top.word === 'Syncing…' ? 'busy' : signed && rt.online ? 'on' : '');
-  txt.textContent = !rt.online ? 'offline' : rt.syncing || top.word === 'Syncing…' ? 'syncing…' : signed ? (S().google.email || 'Google') : '';
+  drawSign(dot, txt, { online: rt.online, signed, before: G.wasSignedIn(), syncing: rt.syncing || top.word === 'Syncing…', saving: !!saving, dirty: rt.saveDirty, waiting: (S().outbox || []).length, problems: rt.lastProblems || [] }, S().google.email || 'Google');
   return top;
 }
 
@@ -386,6 +386,7 @@ try { if (localStorage.getItem(DIRTY_KEY)) rt.saveDirty = true; } catch {}
 function scheduleRemoteSave() {
   if (!G.wasSignedIn()) return;
   markDirty(true);
+  renderSync();
   clearTimeout(saveTimer);
   if (!G.isSignedIn() || !rt.online) return;   // stays dirty: the next sync saves it
   saveTimer = setTimeout(() => saveStateNow().catch(e => console.warn('remote save failed', e.message)), 2500);
@@ -404,7 +405,7 @@ async function saveStateNow() {
       try { await G.saveRemoteState(root, stripForRemote(S()), { force: true }); } catch (e2) { rt.saveDirty = true; throw e2; }
     }
     rt.lastSave = Date.now(); if (!rt.saveDirty) markDirty(false);
-  })().finally(() => { saving = null; });
+  })().finally(() => { saving = null; renderSync(); }); renderSync();
   return saving;
 }
 // what goes to Drive: everything except what belongs to this device (sync bookkeeping, calendar outbox, app cache)
