@@ -1,6 +1,7 @@
 // Work notes on screen (2.26): the card in Month, the list, one note's sheet, the question "does this still hold?", and taking a
 // file of notes in. Every word shown comes from state.workNotes (worknotes.js): none of it is written here.
 import * as W from './worknotes.js';
+import { dial } from './kit.js';
 import { ico } from './icons.js';
 import { h, toast, keyOf, fromKey, fmtDateShort, uid } from './util.js';
 
@@ -13,6 +14,14 @@ function byLine(n, now = new Date()) {
   const today = keyOf(now), who = [n.from, n.said ? day(n.said) : ''].filter(Boolean).join(', ');
   const till = !n.until ? '' : n.until < today ? ((n.checked || '') > n.until ? '' : `was until ${day(n.until)}: still true?`) : `until ${day(n.until)}`;
   return [who, till].filter(Boolean).join(' · ');
+}
+/** The people of a note (2.37), under it: a tap calls, or opens WhatsApp where the number has it. */
+function peopleRows(n) {
+  if (!n.people?.length) return null;
+  return h('div', { class: 'wn-people' }, n.people.map(p => { const d = p.phone ? dial(p.phone) : null; return h('div', { class: 'kit-row' },
+    h('div', { class: 'grow kit-who' }, h('div', { class: 'kit-name', dir: 'auto' }, p.name), h('div', { class: 'tiny dim', dir: 'auto' }, [p.role, d ? d.show : 'no number'].filter(Boolean).join(' · '))),
+    d?.wa ? h('a', { class: 'kit-wa', href: d.wa, target: '_blank', rel: 'noopener', 'aria-label': `WhatsApp ${p.name}` }, 'WhatsApp') : null,
+    d ? h('a', { class: 'kit-call', href: d.tel, 'aria-label': `Call ${p.name}, ${d.show}` }, 'Call') : null); }));
 }
 const isDue = (n, now = new Date()) => !!n.until && n.until < keyOf(now) && (n.checked || '') <= n.until;
 
@@ -46,7 +55,7 @@ export function openList(topic = '', focusId = '') {
     find.hidden = every.length < 6;
     const list = (q ? W.search(s, q) : every).filter(n => !pick || n.topic === pick); let last = '';
     body.replaceChildren(...(list.length ? list.flatMap(n => { const head = n.topic !== last && !pick ? [h('h3', { class: 'wn-topic' }, n.topic)] : []; last = n.topic;
-      return [...head, h('button', { class: `wn-note ${isDue(n, now) ? 'due' : ''}`, 'data-id': n.id, onClick: () => { close(); (isDue(n, now) ? askSheet : editSheet)(n.id); } }, h('div', { class: 'wn-text' }, n.text), byLine(n, now) ? h('div', { class: `tiny ${isDue(n, now) ? 'wn-due' : 'dim'}` }, byLine(n, now)) : null)]; })
+      return [...head, h('div', { class: 'wn-item' }, h('button', { class: `wn-note ${isDue(n, now) ? 'due' : ''}`, 'data-id': n.id, onClick: () => { close(); (isDue(n, now) ? askSheet : editSheet)(n.id); } }, h('div', { class: 'wn-text' }, n.text), byLine(n, now) ? h('div', { class: `tiny ${isDue(n, now) ? 'wn-due' : 'dim'}` }, byLine(n, now)) : null), peopleRows(n))]; })
       : [h('div', { class: 'small muted wn-empty' }, every.length ? 'No note has these words.' : 'No notes yet. Add one, or add a file of notes.')]));
   }
   draw();
@@ -55,19 +64,20 @@ export function openList(topic = '', focusId = '') {
 
 // ───────── one note
 export function editSheet(id = '', topic = '') {
-  const cur = id ? W.all(S()).find(n => n.id === id) : null, v = { topic: cur?.topic || topic || 'Other', text: cur?.text || '', from: cur?.from || '', said: cur?.said || (cur ? '' : keyOf(new Date())), until: cur?.until || '' };
+  const cur = id ? W.all(S()).find(n => n.id === id) : null, v = { topic: cur?.topic || topic || 'Other', text: cur?.text || '', from: cur?.from || '', said: cur?.said || (cur ? '' : keyOf(new Date())), until: cur?.until || '' }; let ppl = W.peopleLines(cur?.people);
   const err = h('div', { class: 'tiny field-err', 'aria-live': 'polite' });
   const I = (k, a = {}) => h('input', { value: v[k], onInput: (e) => { v[k] = e.target.value; }, ...a });
   const topics = [...new Set([...W.TOPICS, ...W.topics(S()).map(([t]) => t), v.topic])], listId = `wn-t-${uid()}`;
   const { close } = sheet([h('h2', {}, cur ? 'Edit note' : 'Add a note'),
     field('Note', h('textarea', { rows: 4, maxlength: 1200, class: 'wn-box', value: v.text, placeholder: 'What you want to remember, in your own words', onInput: (e) => { v.text = e.target.value; err.textContent = ''; } })),
+    field('People to call (optional)', h('textarea', { rows: ppl ? Math.min(8, ppl.split('\n').length + 1) : 2, class: 'wn-box wn-ppl', dir: 'auto', value: ppl, placeholder: 'Name, role, number: one person on each line', onInput: (e) => { ppl = e.target.value; } })),
     h('div', { class: 'row wrap cr-fields' }, field('Topic', h('input', { value: v.topic, list: listId, maxlength: 30, onInput: (e) => { v.topic = e.target.value; } })), field('Who said it', I('from', { maxlength: 60, placeholder: 'optional' }))),
     h('datalist', { id: listId }, topics.map(t => h('option', { value: t }))),
     h('div', { class: 'row wrap cr-fields' }, field('Said on', I('said', { type: 'date' })), field('Holds until (optional)', I('until', { type: 'date' }))),
     h('div', { class: 'tiny dim' }, 'With a "holds until" day, Opus asks you after that day whether the note is still true.'), err,
     h('div', { class: 'row wrap sh-foot' }, h('button', { class: 'btn primary grow', onClick: () => {
       if (!v.text.trim()) { err.textContent = 'Write the note first.'; return; }
-      const nid = id || `n-${uid()}`; update(s => W.put(s, nid, { ...v, checked: v.until && v.until >= keyOf(new Date()) ? '' : keyOf(new Date()) })); close(); toast(cur ? 'Note changed' : 'Note added', 'ok'); openList(v.topic.trim() || 'Other', nid);
+      const nid = id || `n-${uid()}`; update(s => W.put(s, nid, { ...v, people: W.readPeople(ppl), checked: v.until && v.until >= keyOf(new Date()) ? '' : keyOf(new Date()) })); close(); toast(cur ? 'Note changed' : 'Note added', 'ok'); openList(v.topic.trim() || 'Other', nid);
     } }, 'Save'), cur ? h('button', { class: 'btn danger', onClick: () => { const before = S(); update(s => W.remove(s, id)); close(); toast('Note removed', 'ok', { action: { label: 'Undo', run: () => update(s => W.put(s, id, before.workNotes[id])) } }); } }, 'Remove') : null)]);
 }
 /** The date of a note has passed: does it still hold? */

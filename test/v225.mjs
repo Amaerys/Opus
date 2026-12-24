@@ -88,6 +88,13 @@ const FILE = { format: 'opus-work-notes', id: 'made-up-notes', title: 'Notes', n
   check(up.updated === 1 && /07:25/.test(up.state.workNotes['bus-1'].text) && !W.due(up.state, now).length && W.pending(up.state, raw2) === null && W.pending(a.state, raw2), 'a newer file changes a note you left as it came, and is offered only while it has something new');
   check(W.search(a.state, 'bus 07').length === 1 && W.search(a.state, 'rota lead')[0].id === 'ask-1' && !W.search(a.state, 'zzz').length, 'the search finds a note by its words');
   check('workNotes' in ST.RECORD_MAPS && JSON.stringify(BK.checkBackup(JSON.parse(JSON.stringify({ ...a.state, app: 'mandarin', rotas: {} }))).state.workNotes) === JSON.stringify(a.state.workNotes), 'notes merge between devices record by record and survive a backup');
+  // 2.37: people to call in a note
+  const PF = { format: W.FORMAT, id: 'made-up-people', notes: [{ id: 'who-1', topic: 'Who to ask', text: 'Made-up desk', people: [{ name: 'Dr Sample One', role: 'desk lead', phone: '+966 50 000 0001' }, { name: 'Sample Two', role: 'nights, weekends', phone: 'ask' }, { role: 'nobody' }] }] };
+  const pp = W.apply({ workNotes: {}, deleted: {} }, W.readFile(PF), 5).state, ln = W.peopleLines(pp.workNotes['who-1'].people);
+  check(pp.workNotes['who-1'].people.length === 2 && pp.workNotes['who-1'].people[1].phone === '' && ln === 'Dr Sample One, desk lead, 050 000 0001\nSample Two, nights, weekends', 'a note carries people to call; one without a real number stays, without a call button');
+  check(JSON.stringify(W.readPeople(ln).map(x => [x.name, x.role])) === '[["Dr Sample One","desk lead"],["Sample Two","nights, weekends"]]' && W.readPeople(ln)[0].phone === '050 000 0001' && !W.readPeople(' \n').length, 'the lines you edit read back as the same people');
+  check(W.pending(pp, { ...PF, id: 'b' }) === null && W.pending(pp, { ...PF, id: 'b', notes: [{ ...PF.notes[0], people: [{ name: 'Dr Sample One', role: 'desk lead', phone: '0500000009' }] }] }) && W.search(pp, 'sample two').length === 1, 'a changed number is offered as news, and a name finds its note');
+  check(JSON.stringify(BK.checkBackup(JSON.parse(JSON.stringify({ ...pp, app: 'mandarin', rotas: {} }))).state.workNotes) === JSON.stringify(pp.workNotes), 'the people survive a backup');
   const src = (await import('node:fs')).readFileSync(new URL('../docs/js/worknotes.js', import.meta.url), 'utf8') + (await import('node:fs')).readFileSync(new URL('../docs/js/worknotes-ui.js', import.meta.url), 'utf8');
   check(!/hospital|clinic rule|swipe machine|07:\d\d/i.test(src), 'no workplace fact is written in the code: every note is data');
 }

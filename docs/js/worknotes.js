@@ -1,10 +1,11 @@
 // Work notes (pure, 2.26): the small facts of a workplace that live in chats and in people's heads. How leave is asked for, what the
-// rule for a swap is, who to ask about what, when the bus leaves. state.workNotes[id] = { topic, text, from (who said it), said (the
+// rule for a swap is, who to ask about what, when the bus leaves. state.workNotes[id] = { topic, text, people, from (who said it), said (the
 // day it was said), until (the day after which it is asked about again), checked (the day you last said it still holds), mine, at }.
 // Every word of a note is the owner's own data: it comes from what they type or from a file they add, and never from this code.
 // Many of these facts are temporary, so every note can be edited and removed, and one with an "until" day asks, once that day has
 // passed, whether it still holds.
 import { keyOf } from './util.js';
+import { dial } from './kit.js';
 
 export const FORMAT = 'opus-work-notes';
 /** Suggested topics; a note may carry any other word. */
@@ -16,10 +17,21 @@ const day = (v) => (DATE.test(String(v || '')) ? String(v) : '');
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 export const okId = (id) => typeof id === 'string' && ID.test(id);
 
+// 2.37: a note can carry people to call: people: [{ name, role, phone }]. A number that can't be dialled is left out, the person stays.
+const NUM = /^\+?[\d\s()-]{3,}$/;
+const person = (p) => { if (!isObj(p)) return null; const name = line(p.name, 60), phone = line(p.phone, 30); return name ? { name, role: line(p.role, 80), phone: NUM.test(phone) && dial(phone) ? phone : '' } : null; };
+const people = (v) => (Array.isArray(v) ? v.slice(0, 40).map(person).filter(Boolean) : []);
+/** People as lines to type or change, "name, role, number", and back. The number is the last part that is one; without it the person has none. */
+export const peopleLines = (l) => people(l).map(p => [p.name, p.role, p.phone && dial(p.phone).show].filter(Boolean).join(', ')).join('\n');
+export function readPeople(t) {
+  return String(t || '').split('\n').map(l => { const w = l.split(/[,،]/).map(x => x.trim()).filter(Boolean), i = w.length > 1 && NUM.test(w[w.length - 1]) ? w.length - 1 : -1; return person({ name: w[0], role: w.slice(1, i > 0 ? i : undefined).join(', '), phone: i > 0 ? w[i] : '' }); }).filter(Boolean).slice(0, 40);
+}
+
 /** One note, cleaned: null when it has no text. Links stay text: a note is read, never followed. */
 export function clean(r) {
   if (!isObj(r)) return null; const text = txt(r.text, 1200); if (!text) return null;
   const c = { topic: line(r.topic, 30) || 'Other', text, from: line(r.from, 60), said: day(r.said), until: day(r.until), checked: day(r.checked), at: +r.at || 0 };
+  const l = people(r.people); if (l.length) c.people = l;
   if (r.mine) c.mine = true; if (r.pack && okId(String(r.pack))) c.pack = String(r.pack);
   return c;
 }
@@ -63,7 +75,7 @@ export function readFile(input) {
   return Object.keys(notes).length ? { id, title: line(j.title, 80) || 'Work notes', notes } : { error: 'This work notes file is empty.' };
 }
 export const fileRef = (pack) => `wnotes:${pack.id}`;
-const same = (a, b) => ['topic', 'text', 'from', 'said', 'until'].every(k => (a[k] || '') === (b[k] || ''));
+const same = (a, b) => ['topic', 'text', 'from', 'said', 'until'].every(k => (a[k] || '') === (b[k] || '')) && JSON.stringify(people(a.people)) === JSON.stringify(people(b.people));
 /** What taking a file would do: { add, change, keep (ones you edited or removed yourself, left alone), same } as counts. */
 export function preview(state, pack) {
   const out = { add: 0, change: 0, keep: 0, same: 0 };
@@ -85,4 +97,4 @@ export function apply(state, pack, now = Date.now()) {
   return { state: { ...state, workNotes, inboxLog: { ...(state.inboxLog || {}), [fileRef(pack)]: { status: 'accepted', at: now, type: 'wnotes' } } }, added, updated, kept };
 }
 /** Notes that hold every word of the search: [{ id, …note }] */
-export function search(state, q) { const w = String(q || '').toLowerCase().split(/\s+/).filter(x => x.length >= 2); if (!w.length) return []; return all(state).filter(n => { const t = `${n.topic} ${n.text} ${n.from}`.toLowerCase(); return w.every(x => t.includes(x)); }); }
+export function search(state, q) { const w = String(q || '').toLowerCase().split(/\s+/).filter(x => x.length >= 2); if (!w.length) return []; return all(state).filter(n => { const t = `${n.topic} ${n.text} ${n.from} ${(n.people || []).map(p => `${p.name} ${p.role}`).join(' ')}`.toLowerCase(); return w.every(x => t.includes(x)); }); }

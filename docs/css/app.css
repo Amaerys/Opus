@@ -2149,6 +2149,7 @@ html[data-skin="v3"][data-ui="paper"] .cal .day.today .n { background: #C2410C; 
 /* 2.27: work notes. The list is plain reading: the note, then one small line with who said it and until when */
 .wn-topics { margin-top: 8px; } .wn-topics .chip { cursor: pointer; } .wn-due { color: var(--orange); font-weight: 600; margin-top: 8px; }
 .wn-list { display: grid; gap: 8px; margin: 10px 0 4px; grid-template-columns: minmax(0, 1fr); } .wn-pick { margin: 8px 0 2px; } .wn-pick .chip { cursor: pointer; min-height: 36px; } .wn-pick .chip.active { background: var(--orange-soft, rgba(251, 140, 0, .18)); border-color: var(--orange); color: var(--text); }
+.wn-item { min-width: 0; } .wn-people { margin: -6px 0 0; padding: 8px 12px 2px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; } .wn-people .kit-row:first-child { border-top: 0; } .wn-people .kit-wa { flex: none; }
 .wn-topic { margin: 8px 0 0; font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .03em; text-transform: uppercase; }
 .wn-note { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--card2, var(--card)); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; min-height: 48px; }
 .wn-note.due { border-color: var(--orange); } .wn-note.found { outline: 2px solid var(--orange); outline-offset: 1px; } .wn-note .wn-due { margin-top: 3px; }
