@@ -30,10 +30,11 @@ export function todayCards(now = new Date()) {
   return out.filter(x => x.el);
 }
 
+let briefOpen = null;   // closed or opened by hand: stays so until the app is opened again
 function briefCard(lines, shown, open, now) {
   const text = () => D.briefingText(lines, now);
   const share = h('div', { class: 'row brief-acts' }, navigator.share ? h('button', { class: 'btn sm ghost', onClick: () => navigator.share({ title: 'Today', text: text() }).catch(() => {}) }, 'Share my day') : null, h('button', { class: 'btn sm ghost', onClick: async () => { try { await navigator.clipboard.writeText(text()); toast('Copied', 'ok'); } catch { toast('Could not copy', 'err'); } } }, navigator.share ? 'Copy' : 'Copy my day'));
-  return h('details', { class: 'card brief2', open: open ? '' : null }, h('summary', {}, h('span', { class: 'title' }, 'Also today'), h('span', { class: 'tiny dim' }, open ? '' : `${shown.length} thing${shown.length === 1 ? '' : 's'}`)),
+  return h('details', { class: 'card brief2', open: (briefOpen ?? open) ? '' : null, onToggle: (e) => { if (e.currentTarget.isConnected && e.currentTarget.open !== (briefOpen ?? open)) briefOpen = e.currentTarget.open; } }, h('summary', {}, h('span', { class: 'title' }, 'Also today'), h('span', { class: 'tiny dim brief-n' }, `${shown.length} thing${shown.length === 1 ? '' : 's'}`)),
     shown.map(l => h('div', { class: 'row ch-line' }, h('span', { class: 'ch-ic sm' }, art(l.icon)), h('div', { class: 'grow small' }, l.text))), share);
 }
 const dur = (m) => `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}m` : ''}`;

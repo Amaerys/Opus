@@ -24,7 +24,7 @@ export function initRoster(c) { ctx = c; }
 // Nurses live in Team since 2.14: who is posted where on one day (the board), or their whole month in the grid
 let nurseDay = true, asked = false, keyOpen = false, sideDay = { id: '', d: 0 };
 /** From 1500 px the grid takes the whole width and the chosen day stands beside it; under that nothing changes. */
-const roomy = () => innerWidth >= 1500; let wasRoomy = roomy(); addEventListener('resize', () => { if (roomy() === wasRoomy) return; wasRoomy = roomy(); if (document.querySelector('.view.active .rg')) ctx.render(); });
+const roomy = () => globalThis.innerWidth >= 1500; let wasRoomy = roomy(); globalThis.addEventListener?.('resize', () => { if (roomy() === wasRoomy) return; wasRoomy = roomy(); if (document.querySelector('.view.active .rg')) ctx.render(); });
 /** Everything that used to open the Nurses tab lands here; the board's day is set by people-ui (goNurses / nursesNow). */
 export function openNurses() { unit = 'nurse'; nurseDay = true; asked = true; sel = null; const d = nurseDate(); month = new Date(d.getFullYear(), d.getMonth(), 1); if (!nursesIn(month)) unit = ''; }
 const nursesIn = (m) => N.nurseRotaFor(S(), m);

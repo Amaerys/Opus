@@ -10,7 +10,7 @@ const KEY = 'mandarin.folded';
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); } };
 const save = (set) => { try { localStorage.setItem(KEY, JSON.stringify([...set].slice(-80))); } catch {} };
 // the cards that carry the corner: the top-level ones of a screen (the same list the corner's own style uses)
-const CARDS = ':scope > .card, :scope .cols > div > .card, :scope .grid3 > div > .card, :scope .col3 > div > .card';
+const CARDS = ':scope > .card, :scope .cols > div > .card, :scope .grid3 > div > .card, :scope .col3 > div > .card, :scope .win-in > .card, :scope .win-in > div > .card';
 // what stays in view on a closed card
 const MUST = '.ny-t, .rc-card.new .row .small, .lw-flag.bad, .lw-flag.warn, .cr-key.soon, .chip.lw-warn, .cal-note.warn, .wn-due, .late, .err, [role="alert"]';
 const titleOf = (card) => card.querySelector(':scope > .title, :scope > .row > .title, :scope > .row > .grow > .title, :scope > .grow > .title');
@@ -32,7 +32,7 @@ function paint(card, shut, name) {
 export function applyFolds(viewEl, view) {
   if (!viewEl) return; const shut = load();
   for (const card of viewEl.querySelectorAll(CARDS)) {
-    if (card.classList.contains('hero') || card.querySelector(':scope > .fold-btn')) continue;
+    if (card.classList.contains('hero') || card.classList.contains('wt') || card.querySelector(':scope > .fold-btn')) continue;
     const t = titleOf(card); if (!t) continue; const name = words(t); if (!name) continue; const id = idOf(view, name);
     // the title keeps its place; everything beside it, at every level between it and the card, is what closes
     t.classList.add('fold-title'); for (let n = t.parentElement; n && n !== card; n = n.parentElement) n.classList.add('fold-path');

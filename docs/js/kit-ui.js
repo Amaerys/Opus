@@ -81,12 +81,20 @@ function ocBtn(l, tag, now) {
   return h('button', { class: `btn kit-oc two ${o?.first.length ? '' : 'none'}`, 'aria-label': `${what}: ${o?.first.length ? `${say}, open the kit to call` : !l ? 'no list in your kit' : o.state === 'ended' ? 'the list has ended, no name to call' : 'no name for now'}`, onClick: () => openPart('now') }, lab(say));
 }
 /** Who the imported FSED rota has in at this minute (last night's tail included): the people Opus already calls "FSED on call". */
-function fsedNow(s, now) { const out = []; for (const dt of [addDays(now, -1), now]) for (const e of dayInfo(s, dt).fsed || []) { const w = shiftWindow(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()), e.shift); if (w && w.start <= now && now < w.end && !out.some(x => x.person.name === e.person.name)) out.push(e); } return out; }
+export function fsedNow(s, now) { const out = []; for (const dt of [addDays(now, -1), now]) for (const e of dayInfo(s, dt).fsed || []) { const w = shiftWindow(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()), e.shift); if (w && w.start <= now && now < w.end && !out.some(x => x.person.name === e.person.name)) out.push(e); } return out; }
 const hasFsedRota = (s, now) => Object.values(s.rotas || {}).some(r => r.unitKind === 'fsed' && r.year === now.getFullYear() && r.month === now.getMonth() + 1);
 /** At a park clinic: FSED on call, from the FSED rota in Opus. No rota for the month, or nobody in now: no name rather than a wrong one. */
 function fsedBtn(s, now) {
   const on = fsedNow(s, now), say = on.length ? on.map(e => bare(e.person.name)).join(', ') : hasFsedRota(s, now) ? 'no name now' : 'rota not in Opus';
   return h('button', { class: `btn kit-oc two ${on.length ? '' : 'none'}`, 'aria-label': `FSED on call: ${say}`, onClick: () => (on.length === 1 && personSheet ? personSheet(on[0].person) : openPart('now')) }, h('span', { class: 'kit-oc-2' }, h('small', {}, 'FSED on call'), h('b', {}, say)));
+}
+/** Who to call this minute, for the On call window: the lists asked for, each with the one name its list gives now. At a park clinic
+ *  FSED covers, so its name stands there and no overtime one. → [{ tag, what, name, tel }] */
+export function callNow(now, ids = []) {
+  const s = S(), sh = K.shiftFor(s, now, 1), z = sh ? K.zoneOf(s, sh.entry.code) : null, tag = (l) => ({ em: 'EM', peds: 'Peds' }[K.listKind(l)] || l.short);
+  if (sh?.when === 'now' && K.fsedCovers(sh.entry.shift, z)) return fsedNow(s, now).map(e => ({ tag: 'FSED', what: 'FSED on call', name: bare(e.person.name), tel: '' }));
+  return ids.map(id => K.all(s, 'oncall').find(l => l.id === id)).filter(Boolean).map(l => { const o = K.onCall(l, now), one = o.first.length === 1 ? o.first[0].who : null, d = one ? K.dial(one.t || one.phone) : null;
+    return { tag: tag(l), what: `${l.short} on call`, name: one ? bare(one.n || one.name) : o.first.length ? o.first.map(f => bare(f.who.n)).join(' or ') : o.state === 'ended' ? 'list ended' : o.state === 'notyet' ? 'list not started' : 'no name now', tel: d?.tel || '' }; });
 }
 /** The same on the kit screen, with the reason. */
 function fsedCard(s, now, lead) {

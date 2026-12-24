@@ -8,6 +8,8 @@ import { ico, iw, art } from './icons.js';
 import { hint, hinted, closeHints } from './hint.js';
 import { onHold, onSwipe } from './hold.js';
 import { applyFolds } from './fold.js';
+import { createBoard } from './windows.js';
+import { todayWindows, PHONE, WIDE, LABEL } from './today-windows.js';
 import * as store from './store.js';
 import { mergeStates } from './store.js';
 import * as G from './google.js';
@@ -60,7 +62,7 @@ import { keepTyping, holdTyping, giveBack } from './typing.js';
 import { drawSign } from './syncsign.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.33.0';
+export const VERSION = '2.34.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -144,7 +146,7 @@ async function boot() {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
     // Escape closes only the top layer: the search box sits above any sheet
-    if (e.key === 'Escape') { const sr = document.querySelector('.search'); if (sr) { sr.remove(); e.stopImmediatePropagation(); return; } closeTopSheet(); return; }
+    if (e.key === 'Escape') { const sr = document.querySelector('.search'); if (sr) { sr.remove(); e.stopImmediatePropagation(); return; } if (!closeTopSheet() && WB.editing()) { WB.stop(); render(); } return; }
     if (typing) return;
     if (e.key === '/' && !document.querySelector('.search')) { openSearch(); e.preventDefault(); return; }
     if (document.querySelector('.sheet-bg, .search')) return;   // tab shortcuts never switch the page behind a sheet
@@ -195,7 +197,8 @@ async function boot() {
   // keep fresh: a cheap changes check when the app comes back (one request if nothing moved), every few minutes while open,
   // and save right away when it goes to the background
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { store.flushDevice(); flushRemoteSave(); return; }
+    if (document.visibilityState === 'hidden') { rt.hidAt = Date.now(); store.flushDevice(); flushRemoteSave(); return; }
+    if (rt.view === 'today' && Date.now() - (rt.hidAt || 0) > 5 * 60000) WB.open();   // back after a while counts as opening the page
     if (G.isSignedIn() && Date.now() - (S().google.lastSync || 0) > 2 * 60000) refreshAll(false);
     render();
   });
@@ -323,7 +326,7 @@ function show(view, { pop = false } = {}) {
   view = OLD[view] || view;
   if (view === 'nurses') { PU.nursesNow(); PU.showRosterOnce(); TV.teamPart('people'); openNurses(); view = 'team'; }   // the old tab, its links and its shares
   if (!VIEWS.includes(view) || (view === 'kit' && !kitOn())) view = 'today';
-  const prev = rt.shown; rt.view = view; rt.shown = view;
+  const prev = rt.shown; rt.view = view; rt.shown = view; WB.stop(); if (view === 'today' && prev !== view) WB.open();
   for (const s of document.querySelectorAll('section.view')) s.classList.toggle('active', s.id === `view-${view}`);
   for (const b of document.querySelectorAll('nav.tabs button')) { b.classList.toggle('active', b.dataset.view === view); if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   // each tab you move to is a step Back can undo (Galen 7.1.0); the first screen replaces the entry it opened on
@@ -335,11 +338,12 @@ function render() {
   closeHints();
   applyTabs(CZ.custom(S()));
   const fn = { today: renderToday, calendar: renderRota, team: TV.renderTeam, month: MV.renderMonth, career: RU.renderCareer, more: renderMore, kit: KU.renderKit }[rt.view] || renderToday;
-  const el = $(`#view-${rt.view}`); if (!el) return;
+  const el = $(`#view-${rt.view}`); if (!el || (rt.view === 'today' && WB.busy())) return;   // a window under your finger: the redraw waits for the drop
   const typing = holdTyping(el);   // a redraw while you type leaves the box as it is
   let body;
   try { body = fn(); } catch (e) { console.error(e); body = crashCard(e); }   // one broken screen never blanks the app
   el.replaceChildren(...[backBar(), authBanner(), body].flat().filter(Boolean));
+  if (rt.view === 'today') try { WB.after(el); } catch (e) { console.warn('windows', e); }
   try { applyFolds(el, rt.view); } catch (e) { console.warn('folds', e); }   // the folded corner minimizes a card (2.23)
   if (!el.querySelector('h1')) el.prepend(h('h1', { class: 'sr-only' }, VIEW_NAMES[rt.view] || 'Opus'));
   const pt = document.getElementById('pageTitle'), d = new Date(); if (pt) pt.textContent = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
@@ -1143,29 +1147,18 @@ async function publish() {
 
 // ---------------- TODAY ----------------
 const UI_MORE = 'moreOpen';   // "More for today" open/closed, remembered per device
-function renderToday() {
-  const s = S(), now = new Date();
-  const main = [], side = [], loaded = Object.keys(s.rotas).length > 0, wide = cockpitWide() && loaded;
-  { const ic = !loaded && alone() ? installCard(false) : null; if (ic) main.push(ic); }   // before anything is put in: an iPhone's Home Screen app starts empty
-  // an iPhone keeps the browser's data and the Home Screen app's apart: in the browser the import waits behind a line, so nobody sets up the copy they will not use
-  if (!loaded) main.push(alone() && isIOS() && !isStandalone() ? h('details', { class: 'more-today ios-anyway' }, h('summary', {}, h('span', { class: 'title' }, 'Use Opus in the browser instead')), onboardingCard()) : onboardingCard());
-  const md = myDay(s, now), { info, today } = md;
-  // your day comes first, on an overtime shift too (2.21): the kit is one compact row right under it, and the way there before the shift
-  let kitCard = null; try { kitCard = CZ.custom(s).today.hidden.includes('Shift kit') ? null : KU.todayCard(now); } catch (e) { console.warn('kit card', e); }
-  const kitFirst = !!(kitCard && !loaded);
-  if (kitCard && kitFirst) main.push(kitCard);
-  if (loaded) main.push(heroCard(now, md));
-  if (kitCard && !kitFirst) main.push(kitCard);
-  const nudge = rotaReminderCard(now); if (nudge) main.push(nudge);   // under the hero since 2.7.0: your day first
-  if (loaded && s.me) { const rg = todayRings(now); if (rg) main.push(rg); const ny = needsYou(now); if (ny) main.push(ny); }
-  // Everything below the hero is ranked by what matters right now; the top few stay open, the rest fold into "More for today".
+let memo = {};   // what one drawing of Today works out once: the day's cards, the status, what needs you
+const tag = (id, el) => { if (el?.dataset) el.dataset.win = id; return el; };
+/** The day's changing cards, ranked by what matters at this hour. */
+function rankedCards(now, md = myDay(S(), now)) {
+  if (memo.ranked) return memo.ranked; const s = S(), { info, today } = md, loaded = Object.keys(s.rotas).length > 0;
   const tailLive = md.overnightTail && now < md.overnightTail.window.end;
   const working = (!!today && now >= today.window.start && now < today.window.end) || !!tailLive, soon = !!today && now < today.window.end, ranked = [];
-  const cz = CZ.custom(S());   // Customise › Today: hidden cards never show; pinned ones always lead, open
+  const cz = CZ.custom(s);   // Customise › Today: hidden cards never show; pinned ones always lead, open
   const add = (el, score, label) => { if (el && !cz.today.hidden.includes(label)) ranked.push({ el, score: score + (cz.today.pinned.includes(label) ? 1000 : 0), label }); };
   add(shiftBoard(info, md), working ? 92 : soon ? 60 : 30, 'Shift board');
   add(CHU.updatesCard({ today: true, now }), 100, 'Schedule update');
-  const skippedRate = rateSkipped(), aboutTomorrow = loaded && TM.heroFocus(now, md, myDay(s, addDays(now, 1)), dayInfo(s, addDays(now, -1))).kind === 'tomorrow';
+  const skippedRate = rateSkipped(), aboutTomorrow = loaded && TM.heroFocus(now, md, myDay(s, addDays(now, 1)), dayInfo(s, addDays(now, -1))).kind === 'tomorrow' && (!WB.arranged() || WB.on('hero'));
   for (const c of DU.todayCards(now)) {
     if (c.label === 'Shift log' && c.key && (c.key === rt.rateAsked || skippedRate.includes(c.key)) && !c.rated) continue;   // already asked under "Needs you", or skipped
     if (c.label === 'Tomorrow’s team' && aboutTomorrow) continue;   // the card at the top already names them
@@ -1177,54 +1170,103 @@ function renderToday() {
   add(CP.credsTodayCard(now), 78, 'Licences');
   // during last night's tail the people on call now are last night's (beta T1-05)
   if (info.hasRota || tailLive) add(onCallCard(tailLive ? dayInfo(s, addDays(startOfDay(now), -1)) : info, { now: tailLive ? now : null }), working ? 40 : 22, 'On call');
-  ranked.sort((x, y) => y.score - x.score);
+  return memo.ranked = ranked.sort((x, y) => y.score - x.score);
+}
+/** The top cards that stay open and the rest behind "More for today", without the ones that have a place of their own. */
+function splitRanked(ranked) { const cz = CZ.custom(S()), n = cz.today.top + ranked.filter(r => cz.today.pinned.includes(r.label)).length; return [ranked.slice(0, n), ranked.slice(n)]; }
+const moreToday = (rest) => rest.length ? h('details', { class: 'more-today', open: getUi()[UI_MORE] ? '' : null, onToggle: (e) => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...getUi(), [UI_MORE]: e.currentTarget.open })); } catch {} } }, h('summary', {}, h('span', { class: 'title' }, 'More for today'), h('span', { class: 'chips' }, rest.map(r => h('span', { class: 'chip' }, r.label === 'Briefing' ? 'Also today' : r.label)))), ...rest.map(r => r.el)) : null;
+const kitToday = (now) => { try { return KU.todayCard(now); } catch (e) { console.warn('kit card', e); return null; } };
+const hasCalendar = () => family() || G.isSignedIn();   // without Google the calendar card could only say "sign in"
+const compact = (list) => h('div', { class: 'ck-col' }, ...[list].flat().filter(Boolean));
+
+// ── Today as windows (2.34): windows.js moves and keeps them, today-windows.js says what each shows, here is what only this file can draw
+const free = () => rankedCards(new Date()).filter(r => !Object.entries(LABEL).some(([id, l]) => l === r.label && WB.on(id)));
+const winCtx = {
+  S: () => S(), alone: () => alone(), kitOn: () => kitOn(), go: (...a) => go(...a), daySheet: (d) => daySheet(d), logSheet: (k) => DU.logSheet(k), kitPart: (p) => KU.openPart(p), notes: (t, id) => WN.openList(t, id), weekStrip: (now) => weekStrip(now),
+  hero: (now) => heroCard(now), kitCard: (now) => kitToday(now), ranked: (now) => rankedCards(now), lead: () => { const l = splitRanked(free())[0].map(r => r.el); return l.length > 1 ? h('div', {}, ...l) : l[0] || null; }, more: () => moreToday(splitRanked(free())[1]),
+  rings: (now, show) => todayRings(now, show), ringOf: (v, g, tone) => ringSvg(v, g, tone), monthShifts: (now) => monthShifts(now), status: (now) => { if (memo.status === undefined) try { memo.status = HUB.buildStatus(S(), now); } catch { memo.status = null; } return memo.status; },
+  needItems: (now) => needItems(now), needsCard: (now) => needsYou(now), rotaCard: (now) => rotaReminderCard(now), rotaUrgent: (now) => { const r = rotaReminder(now); return r?.urgent ? [{ text: `${MONTHS[r.month.getMonth()]}’s rota isn’t in Opus yet`, run: () => sheet([h('h2', {}, 'Next month’s rota'), rotaReminderCard(new Date())]) }] : []; },
+  callNow: (now, who) => KU.callNow(now, who), fsedNow: (now) => KU.fsedNow(S(), now), first: (x) => firstName((x.person || x).name), pill: (p, name) => heldPerson(p, h('button', { class: 'pill', onClick: () => personSheet(p) }, h('span', { class: 'av' }, initials(p.name)), name)),
+  favCard: (now, n) => favCard(now, n), events: (now) => hasCalendar() ? eventsCard(now) : null, nextEvent: (now) => { const l = (rt.events[keyOf(now)] || []).filter(e => e.allDay || e.end > now).sort((a, b) => !!a.allDay - !!b.allDay || a.start - b.start)[0]; return l ? { when: l.allDay ? 'All day' : fmtTime(l.start), title: l.title } : null; },
+  month: () => compact(renderRota({ compact: true })), everyone: () => compact(TV.renderTeam({ compact: true })),
+};
+const WB = createBoard({
+  defs: () => (memo.defs ||= todayWindows(winCtx)), kinds: [['work', 'Shift day'], ['off', 'Day off']], sheet, toast, render: () => { rt.keepY = scrollY; render(); },
+  kindNow: () => { const now = new Date(), md = myDay(S(), now); return md.today || md.noHours || (md.overnightTail && now < md.overnightTail.window.end) ? 'work' : 'off'; },
+  load: (k) => S().settings?.[k], save: (k, v) => store.update(s => ({ ...s, settings: { ...s.settings, [k]: v } })),
+  base: (wide) => { const off = CZ.custom(S()).today.hidden, l = (wide ? WIDE : PHONE).filter(id => !(LABEL[id] && off.includes(LABEL[id])) && !(id === 'kit' && off.includes('Shift kit')) && !(id === 'events' && off.includes('Calendar')) && !((id === 'month' || id === 'everyone') && window.innerWidth < 1400)); return l.map(id => ({ id, size: 'm' })); },
+  fresh: () => { memo = { defs: memo.defs }; },
+  always: () => (rt.lastProblems?.length && G.isSignedIn() ? [{ text: 'The last sync had a problem. Press to try again.', run: () => refreshAll(true) }] : []),
+});
+
+function renderToday() {
+  memo = {}; const s = S(), now = new Date();
+  const main = [], side = [], loaded = Object.keys(s.rotas).length > 0, wide = cockpitWide() && loaded;
+  if (loaded && s.me && (WB.editing() || WB.arranged())) { if (!WB.editing() && WB.on('needs')) needItems(now); const pg = WB.page(now); if (pg) return [alone() ? null : iosCard(loaded), alone() ? installCard(true) : null, pg, backupCard(now)].filter(Boolean); }
+  { const ic = !loaded && alone() ? installCard(false) : null; if (ic) main.push(ic); }   // before anything is put in: an iPhone's Home Screen app starts empty
+  // an iPhone keeps the browser's data and the Home Screen app's apart: in the browser the import waits behind a line, so nobody sets up the copy they will not use
+  if (!loaded) main.push(alone() && isIOS() && !isStandalone() ? h('details', { class: 'more-today ios-anyway' }, h('summary', {}, h('span', { class: 'title' }, 'Use Opus in the browser instead')), onboardingCard()) : onboardingCard());
+  const md = myDay(s, now), cz = CZ.custom(s);
+  // your day comes first, on an overtime shift too (2.21): the kit is one compact row right under it, and the way there before the shift
+  const kitCard = tag('kit', cz.today.hidden.includes('Shift kit') ? null : kitToday(now));
+  if (kitCard && !loaded) main.push(kitCard);
+  if (loaded) main.push(tag('hero', heroCard(now, md)));
+  if (kitCard && loaded) main.push(kitCard);
+  const nudge = tag('rota', rotaReminderCard(now)); if (nudge) main.push(nudge);   // under the hero since 2.7.0: your day first
+  if (loaded && s.me) { const rg = tag('rings', todayRings(now)); if (rg) main.push(rg); const ny = tag('needs', needsYou(now)); if (ny) main.push(ny); }
+  // Everything below the hero is ranked by what matters right now; the top few stay open, the rest fold into "More for today".
+  let ranked = [...rankedCards(now, md)];
   // the wide cockpit spreads the cards: the team cards go to the third column instead of stacking under the hero (beta T1-27)
-  const COL3 = ['Shift board', 'Tomorrow’s team', 'On call'], col3 = wide ? ranked.filter(r => COL3.includes(r.label)) : [];
-  if (wide) for (const r of col3) ranked.splice(ranked.indexOf(r), 1);
   // a laptop-size screen (the Deck) had an almost empty second column: who is in and who is on call go there, beside your shift
-  const beside = !wide && loaded && window.innerWidth >= 1000 ? ranked.filter(r => ['Shift board', 'On call'].includes(r.label)) : []; for (const r of beside) ranked.splice(ranked.indexOf(r), 1);
-  const TOP = cz.today.top + ranked.filter(r => cz.today.pinned.includes(r.label)).length, top = ranked.slice(0, TOP), rest = ranked.slice(TOP);
-  main.push(...top.map(r => r.el));
-  if (rest.length) main.push(h('details', { class: 'more-today', open: getUi()[UI_MORE] ? '' : null, onToggle: (e) => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...getUi(), [UI_MORE]: e.currentTarget.open })); } catch {} } }, h('summary', {}, h('span', { class: 'title' }, 'More for today'), h('span', { class: 'chips' }, rest.map(r => h('span', { class: 'chip' }, r.label === 'Briefing' ? 'Also today' : r.label)))), ...rest.map(r => r.el)));
+  const COL3 = wide ? { 'Shift board': 'board', 'Tomorrow’s team': 'team', 'On call': 'oncall' } : loaded && window.innerWidth >= 1000 ? { 'Shift board': 'board', 'On call': 'oncall' } : {}, col3 = ranked.filter(r => COL3[r.label]).map(r => tag(COL3[r.label], r.el)); ranked = ranked.filter(r => !COL3[r.label]);
+  const [top, rest] = splitRanked(ranked);
+  main.push(...top.map(r => tag('lead', r.el))); { const m = tag('more', moreToday(rest)); if (m) main.push(m); }
   { const bk = loaded ? backupCard(now) : null; if (bk) main.push(bk); }
   { const ic = !alone() ? iosCard(loaded) : loaded ? installCard(true) : null; if (ic) (loaded ? side : main).push(ic); }   // after the day's own cards, never above them
-  if (!cz.today.hidden.includes('Calendar') && (family() || G.isSignedIn())) side.push(eventsCard(now));   // without Google it could only say "sign in"
-  { const fv = favCard(now); if (fv) side.push(fv); }
-  if (wide) return h('div', { class: 'cockpit' }, h('div', { class: 'ck-col' }, h('div', { class: 'ck-head ck-new' }, h('h2', {}, 'Today')), ...main),
+  if (!cz.today.hidden.includes('Calendar') && hasCalendar()) side.push(tag('events', eventsCard(now)));
+  { const fv = tag('favs', favCard(now)); if (fv) side.push(fv); }
+  const page = wide ? h('div', { class: 'cockpit' }, h('div', { class: 'ck-col' }, h('div', { class: 'ck-head ck-new' }, h('h2', {}, 'Today')), ...main),
     h('div', { class: 'ck-col' }, h('div', { class: 'ck-head' }, h('h2', {}, 'Calendar'), h('button', { class: 'btn sm ghost', onClick: () => show('calendar') }, 'Open')), ...[renderRota({ compact: true })].flat().filter(Boolean)),
-    h('div', { class: 'ck-col' }, h('div', { class: 'ck-head ck-new' }, h('h2', {}, 'Team'), h('button', { class: 'btn sm ghost', onClick: () => show('team') }, 'Open')), ...col3.map(r => r.el), ...side, ...[TV.renderTeam({ compact: true })].flat().filter(Boolean)));
-  return h('div', { class: 'cols' }, h('div', {}, ...main), h('div', {}, ...beside.map(r => r.el), ...side));
+    h('div', { class: 'ck-col' }, h('div', { class: 'ck-head ck-new' }, h('h2', {}, 'Team'), h('button', { class: 'btn sm ghost', onClick: () => show('team') }, 'Open')), ...col3, ...side, ...[TV.renderTeam({ compact: true })].flat().filter(Boolean)))
+    : h('div', { class: 'cols' }, h('div', {}, ...main), h('div', {}, ...col3, ...side));
+  return loaded && s.me ? [WB.natural(h('div', { class: 'nat' }, page))] : page;
 }
 // ── calm Today (Zest 1.2.0): after "what's next" (the hero), how today stands as rings, then at most three things that need you,
 // worst first, each with one action; every other card waits under "More for today".
-function ring(value, goal, label, sub, tone = '') {
+function ringSvg(value, goal, tone = '') {
   const r = 22, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, goal ? value / goal : 0));
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 56 56'); svg.setAttribute('aria-hidden', 'true'); svg.classList.add('ring-svg');
-  svg.innerHTML = `<circle cx="28" cy="28" r="${r}" class="rg-track"/><circle cx="28" cy="28" r="${r}" class="rg-fill ${tone}" stroke-dasharray="${(f * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 28 28)"/>`;
+  svg.innerHTML = `<circle cx="28" cy="28" r="${r}" class="rg-track"/><circle cx="28" cy="28" r="${r}" class="rg-fill ${tone}" stroke-dasharray="${(f * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 28 28)"/>`; return svg;
+}
+function ring(value, goal, label, sub, tone = '') {
+  const svg = ringSvg(value, goal, tone);
   return h('div', { class: 'ring', role: 'img', 'aria-label': `${label}: ${sub}` }, h('div', { class: 'rg-wrap' }, svg, h('b', {}, String(Math.round(value)))), h('div', { class: 'rg-l' }, label), h('div', { class: 'rg-s' }, sub));
 }
-function todayRings(now) {
+/** The month's shifts, the rota's and the overtime's, counted once each: what is done is what has ended. */
+function monthShifts(now) {
+  if (!TM.hasGpRota(dayInfo(S(), now))) return null; const y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate(); let total = 0, ot = 0, done = 0;
+  for (let d = 1; d <= dim; d++) { const date = new Date(y, mo, d), md = myDay(S(), date), past = (e) => (e.window ? e.window.end <= now : keyOf(date) < keyOf(now)); for (const e of [md.er || (md.info.mine?.shift.kind === 'work' ? md.info.mine : null), md.field]) if (e) { total++; if (e.field) ot++; if (past(e)) done++; } }
+  return { total, ot, done };
+}
+function todayRings(now, show = ['week', 'month', 'nights', 'felt']) {
   let st; try { st = HUB.buildStatus(S(), now); } catch { return null; }
   const m = Object.fromEntries((st.metrics || []).map(x => [x.key, x]));
   const out = [];
-  if (m['week-hours']) { const w = m['week-hours'], g = w.goal || 48, ot = st.extra.weekOvertimeHours || 0; out.push(ring(w.value + ot, ot ? Math.max(g, w.value + ot) : g, 'This week', ot ? `${Math.round(w.value)} rota + ${Math.round(ot)} overtime` : w.value > g ? `${Math.round(w.value - g)} h over ${g}` : `${Math.round(w.value)} of ${g} h`, w.value > g ? 'over' : '')); }
+  if (m['week-hours'] && show.includes('week')) { const w = m['week-hours'], g = w.goal || 48, ot = st.extra.weekOvertimeHours || 0; out.push(ring(w.value + ot, ot ? Math.max(g, w.value + ot) : g, 'This week', ot ? `${Math.round(w.value)} rota + ${Math.round(ot)} overtime` : w.value > g ? `${Math.round(w.value - g)} h over ${g}` : `${Math.round(w.value)} of ${g} h`, w.value > g ? 'over' : '')); }
   const monthKnown = TM.hasGpRota(dayInfo(S(), now));   // a month with no rota has no "0 of 0 shifts" and no "0 nights" to show
-  if (m['shifts-left'] && monthKnown) { const y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate(); let total = 0, ot = 0, done = 0;
-     // the rota's shifts and the overtime's, counted once each: what is done is what has ended
-     for (let d = 1; d <= dim; d++) { const date = new Date(y, mo, d), md = myDay(S(), date), past = (e) => (e.window ? e.window.end <= now : keyOf(date) < keyOf(now)); for (const e of [md.er || (md.info.mine?.shift.kind === 'work' ? md.info.mine : null), md.field]) if (e) { total++; if (e.field) ot++; if (past(e)) done++; } }
-     if (total) out.push(ring(done, Math.max(1, total), 'Month', `${done} of ${total} shift${total === 1 ? '' : 's'} done${ot ? `, ${ot === total ? 'all' : ot} overtime` : ''}`)); }
-  if (m['nights-month'] && monthKnown) out.push(ring(m['nights-month'].value, Math.max(8, m['nights-month'].value), 'Nights', `${m['nights-month'].value} this month`, 'night'));
-  if (m['shift-rating']) out.push(ring(m['shift-rating'].value, 5, 'How shifts felt', `${m['shift-rating'].value} of 5 this month`, 'mood'));
+  if (m['shifts-left'] && show.includes('month')) { const { total = 0, ot, done } = monthShifts(now) || {}; if (total) out.push(ring(done, Math.max(1, total), 'Month', `${done} of ${total} shift${total === 1 ? '' : 's'} done${ot ? `, ${ot === total ? 'all' : ot} overtime` : ''}`)); }
+  if (m['nights-month'] && monthKnown && show.includes('nights')) out.push(ring(m['nights-month'].value, Math.max(8, m['nights-month'].value), 'Nights', `${m['nights-month'].value} this month`, 'night'));
+  if (m['shift-rating'] && show.includes('felt')) out.push(ring(m['shift-rating'].value, 5, 'How shifts felt', `${m['shift-rating'].value} of 5 this month`, 'mood'));
   // one ring alone (a month with no rota) only repeats the hours line of the card above it
-  return out.length > 1 ? h('div', { class: 'card rings-card', 'aria-label': 'How today stands' }, h('div', { class: 'rings' }, out.slice(0, 4))) : null;
+  return out.length > 1 || (out.length && show.length < 4) ? h('div', { class: 'card rings-card', 'aria-label': 'How today stands' }, h('div', { class: 'rings' }, out.slice(0, 4))) : null;
 }
 const RATE_SKIP = 'mandarin.rateSkip';
 function rateSkipped() { try { const a = JSON.parse(localStorage.getItem(RATE_SKIP) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } }
 function skipRate(key) { try { localStorage.setItem(RATE_SKIP, JSON.stringify([...rateSkipped().filter(k => k !== key), key].slice(-40))); } catch {} }
-function needsYou(now) {
-  const s = S(), items = [];
-  const add = (rank, text, sub, label, run, second, extra = null) => items.push({ rank, el: h('div', { class: `ny-row ${extra ? 'has-extra' : ''}` }, h('div', { class: 'grow' }, h('div', { class: 'ny-t' }, text), sub ? h('div', { class: 'tiny dim' }, sub) : null), second ? h('button', { class: 'btn sm ghost', onClick: second.run }, second.label) : null, h('button', { class: `btn sm ${extra ? 'ghost' : ''}`, onClick: run }, label), extra) });
+function needItems(now) {
+  if (memo.need) return memo.need; const s = S(), items = [];
+  const add = (rank, text, sub, label, run, second, extra = null) => items.push({ rank, text, run, el: h('div', { class: `ny-row ${extra ? 'has-extra' : ''}` }, h('div', { class: 'grow' }, h('div', { class: 'ny-t' }, text), sub ? h('div', { class: 'tiny dim' }, sub) : null), second ? h('button', { class: 'btn sm ghost', onClick: second.run }, second.label) : null, h('button', { class: `btn sm ${extra ? 'ghost' : ''}`, onClick: run }, label), extra) });
   try { const n = inboxItems().length; if (n) add(95, `${n} proposal${n > 1 ? 's' : ''} from Claude`, 'Postings, swaps or nurse notes to take or dismiss', 'Review', () => document.querySelector('.inbox-row')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) || (getUi()[UI_MORE] || setUi({ [UI_MORE]: true }), render())); } catch {}
   try { const k = kitOffer(); if (k) add(98, k.again ? 'Your shift kit has an update' : 'Your overtime shift kit is ready', k.what, k.again ? 'Update' : 'Add', () => kitDone(KU.take)); const need = KU.listNeed(now); if (need) add(97, need.text, need.sub, 'Add', need.run); } catch (e) { console.warn('kit', e); }
   try { const c = OBU.need(); if (c) add(94, c.text, c.sub, 'Look', c.run); } catch (e) { console.warn('outbox', e); }
@@ -1242,8 +1284,10 @@ function needsYou(now) {
   try { const cz = CZ.custom(s), pn = cz.today.hidden.includes('Nurses') ? null : PU.postingNeed(now);
     if (pn) add(85, pn.when === 'tomorrow' ? 'Tomorrow’s nurses are not posted yet' : 'Nurses not posted yet', `${pn.n} could be sent to ${N.siteLabel(pn.site) || 'your site'}`, 'Post', () => go('nurses', pn.date)); } catch {}
   try { const w = HUB.buildStatus(s, now).metrics.find(x => x.key === 'week-hours'); if (w && w.goal && w.value > w.goal) add(60, `${Math.round(w.value - w.goal)} h over ${w.goal} h this week`, 'The labour-law check has the details', 'See', () => go('month')); } catch {}
-  if (!items.length) return null;
-  items.sort((a, b) => b.rank - a.rank);
+  return memo.need = items.sort((a, b) => b.rank - a.rank);
+}
+function needsYou(now) {
+  const items = needItems(now); if (!items.length) return null;
   const top = items.slice(0, 3);
   return h('div', { class: 'card needs-you' }, h('div', { class: 'row' }, h('div', { class: 'title' }, 'Needs you'), items.length > 3 ? h('span', { class: 'tiny dim' }, `${items.length - 3} more below`) : null), top.map(x => x.el));
 }
@@ -1309,10 +1353,10 @@ function proposalsCard() {
   return h('div', { class: 'card inbox-card' }, h('div', { class: 'row' }, h('div', { class: 'title grow' }, 'Proposals'), h('span', { class: 'tiny dim' }, 'from Claude')), h('div', { class: 'list' }, kitLine, list.slice(0, 5).map(line)), list.length > 5 ? h('div', { class: 'tiny dim' }, `+${list.length - 5} more`) : null);
 }
 /** Coming shifts with a favourite colleague on them. */
-function favCard(now) {
+function favCard(now, n = 5) {
   if (!Object.keys(S().favs || {}).length) return null;
   const list = T.favShifts(S(), now, 14); if (!list.length) return null;
-  return h('div', { class: 'card fav-card' }, h('div', { class: 'title' }, art('star', { size: 20 }), ' With your favourites'), h('div', { class: 'list' }, list.slice(0, 5).map(d => h('button', { class: 'item clickable', onClick: () => daySheet(d.date) },
+  return h('div', { class: 'card fav-card' }, h('div', { class: 'title' }, art('star', { size: 20 }), ' With your favourites'), h('div', { class: 'list' }, list.slice(0, n).map(d => h('button', { class: 'item clickable', onClick: () => daySheet(d.date) },
     h('div', { class: 'grow' }, h('div', { class: 'name' }, `${relDay(d.date)} · ${d.name}`), h('div', { class: 'meta' }, d.favs.map(p => firstName(p.name)).join(', '))), h('span', { class: 'chip' }, d.site.replace(/ office clinic.*/i, ' clinic'))))));
 }
 // ---------------- shared bits ----------------
@@ -2081,7 +2125,7 @@ function customiseCard(part = 'cards') {
   if (part === 'rota') return h('div', { class: 'card cz' }, h('div', { class: 'title' }, 'Sites'), commuteSec(), staffSec());
   return h('div', { class: 'card cz' }, h('div', { class: 'title' }, 'Customise'), solo() ? null : h('div', { class: 'tiny dim' }, 'Synced to all your devices.'),
     sec('Tabs', 'order, hide, start tab', ...[...c.tabs.order].map(id => tabRow(CZ.TABS.find(t => t[0] === id))), h('div', { class: 'cz-row' }, h('span', { class: 'grow small' }, 'Open on'), h('select', { 'aria-label': 'Open on', onChange: (e) => set('start', e.target.value) }, CZ.TABS.filter(([id]) => !c.tabs.hidden.includes(id)).map(([id, l]) => h('option', { value: id, selected: c.start === id }, l))))),
-    sec('Today', 'hide or pin cards, how many stay open', h('div', { class: 'tiny dim' }, 'Tap to hide · ★ to pin to the top'), ...CZ.TODAY_CARDS.filter(l => alone() ? l !== 'Proposals' && (l !== 'Shift kit' || kitOn()) : true).map(l => h('div', { class: 'cz-row' }, h('span', { class: 'grow' }, l), chip(c.today.pinned.includes(l), '★', () => set('today', { pinned: CZ.toggleIn(c.today.pinned, l) }), { 'aria-label': `Pin ${l}` }), chip(!c.today.hidden.includes(l), c.today.hidden.includes(l) ? 'Hidden' : 'Shown', () => set('today', { hidden: CZ.toggleIn(c.today.hidden, l) })))),
+    sec('Today', 'arrange, hide or pin', h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', onClick: () => { show('today'); WB.start(); } }, 'Arrange Today'), h('span', { class: 'tiny dim grow' }, 'Move, size, add and delete windows. An arranged page follows your arrangement; the choices below are for the page as it came.')), h('div', { class: 'tiny dim' }, 'Tap to hide · ★ to pin to the top'), ...CZ.TODAY_CARDS.filter(l => alone() ? l !== 'Proposals' && (l !== 'Shift kit' || kitOn()) : true).map(l => h('div', { class: 'cz-row' }, h('span', { class: 'grow' }, l), chip(c.today.pinned.includes(l), '★', () => set('today', { pinned: CZ.toggleIn(c.today.pinned, l) }), { 'aria-label': `Pin ${l}` }), chip(!c.today.hidden.includes(l), c.today.hidden.includes(l) ? 'Hidden' : 'Shown', () => set('today', { hidden: CZ.toggleIn(c.today.hidden, l) })))),
       h('div', { class: 'cz-row' }, h('span', { class: 'grow small' }, 'Cards open before "More for today"'), h('input', { type: 'number', min: 1, max: 12, value: c.today.top, 'aria-label': 'Cards open', class: 'cz-num', onChange: (e) => set('today', { top: +e.target.value }) }))),
     sec('Briefing', 'which lines the morning card shows', h('div', { class: 'chips' }, CZ.BRIEF_LINES.map(([id, l]) => id === 'shift' ? chip(true, `${l} (always)`, () => {}, { disabled: true }) : chip(!c.brief.off.includes(id), l, () => set('brief', { off: CZ.toggleIn(c.brief.off, id) }))))),
     h('button', { class: 'btn sm ghost', style: { marginTop: '8px' }, onClick: () => { if (confirm('Put every Customise choice back to the default?')) store.update(s => ({ ...s, settings: { ...s.settings, custom: {} } })); } }, 'Reset Customise'));
