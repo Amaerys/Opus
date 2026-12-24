@@ -47,7 +47,7 @@ function defaults() {
     attend: {},               // dateKey -> when you really arrived and left, and missed swipes {in, out, missIn, missOut, why, sent} (attend.js)
     fromCitrus: {},           // 'cx-<id>' -> what Citrus handed over and what became of it {s: done|ask|no, type, date, key, why, at} (outbox.js)
     workNotes: {},            // id -> a work note {topic, text, from, said, until, checked, mine, at} (worknotes.js): the owner's own words
-    reviews: {},              // week start -> a weekly Claude review (claudeloop.js parseReview) + {at, seen}
+    reviews: {},              // week start -> a weekly review from before 2.36, no longer shown: kept with your data and in backups
     inboxLog: {},             // 'app:id' -> {status: accepted|dismissed, at, type}   proposals (postings, swaps, nurse notes) you decided on
     deleted: {},              // tombstones 'swap:<date>' | 'rota:<id>' | 'job:<id>' … -> time, so deletions survive merges
     stamps: {},               // edit times of values that have no `at` of their own: 'me', 'rule:<k>', 'set:<k>'

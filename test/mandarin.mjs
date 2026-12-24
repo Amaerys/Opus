@@ -182,19 +182,6 @@ await t('a stamp days ahead (a wrong phone clock) never drags the clock, and an 
   assert.ok(ST.get().deleted['swap:2026-11-28'] > edited, 'the delete beats it too');
 });
 
-await t('weekly Claude loop: a Fri–Thu packet with no notes or pay, and hostile reviews are cut down or refused', async () => {
-  const LOOP = await import('../docs/js/claudeloop.js');
-  assert.deepEqual(LOOP.weekOf(new Date(2026, 10, 26)), { start: '2026-11-20', end: '2026-11-26' });
-  const st = { ...base, shiftLog: { '2026-11-23:gp': { rating: 2, note: 'SECRET patient story', seen: 30, at: 1 } }, payslips: { '2026-10': { net: 12345, at: 1 } } };
-  const pk = LOOP.buildPacket(st, new Date(2026, 10, 25, 12), { version: '2.2.0', note: 'Am I doing too many nights?' });
-  const txt = JSON.stringify(pk);
-  assert.ok(pk.schema === 1 && pk.app === 'mandarin' && pk.week.start === '2026-11-20' && pk.shifts.length === 7);
-  assert.ok(!/SECRET|12345/.test(txt), 'no shift-log notes or pay in the packet');
-  assert.ok(pk.questions.some(q => q.kind === 'note'));
-  assert.equal(LOOP.parseReview({ app: 'orange', schema: 1, week: { start: '2026-11-20' } }), null, 'another app’s review is refused');
-  const r = LOOP.parseReview(JSON.stringify({ app: 'mandarin', schema: 1, week: { start: '2026-11-20', end: '2026-11-26' }, headline: 'x'.repeat(900), score: { value: 300 }, focus: ['a', 'b', 'c', 'd'], answers: [{ q: 'note:2026-11-20', text: 'ok', action: { kind: 'delete-everything' } }], shipped: [{ version: 'evil', what: 'x' }] }));
-  assert.ok(r.headline.length === 240 && r.score.value === 100 && r.focus.length === 3 && !('action' in r.answers[0]) && !r.shipped.length);
-});
 await t('shifts.json days carry the kind of day every app uses (first-night, night, postnight, day, off)', () => {
   const lg = { D1: { code: 'D1', hours: hrs(480, 1200) }, N1: { code: 'N1', hours: hrs(1200, 480, 1) } };
   const r = { id: 'g', unit: 'GP', unitKind: 'gp', year: 2026, month: 11, daysInMonth: 30, legend: lg, people: [{ name: 'Me', id: '1', days: { 1: 'N1', 2: 'N1', 3: '', 4: 'D1' } }] };

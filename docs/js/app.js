@@ -53,7 +53,6 @@ import * as PHO from './photo-ui.js';
 import * as MOOD from './moods.js';
 import * as CLOUD from './cloudparts.js';
 import * as CRED from './creds.js';
-import * as LOOP from './claudeloop.js';
 import * as MV from './month-ui.js';
 import * as TV from './team-ui.js';
 import { shiftsIcs } from './ics.js';
@@ -63,7 +62,7 @@ import { keepTyping, holdTyping, giveBack } from './typing.js';
 import { drawSign } from './syncsign.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.35.0';
+export const VERSION = '2.36.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -130,8 +129,6 @@ function renderUpdate() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(t); root.classList.add('idle'); } else wake(); });
   wake();
 })();
-addEventListener('error', (e) => LOOP.logError(e.error || e.message, `${(e.filename || '').split('/').pop()}:${e.lineno || ''}`, VERSION));
-addEventListener('unhandledrejection', (e) => LOOP.logError(e.reason, 'promise', VERSION));
 async function boot() {
   await store.init().catch(e => console.warn('device store', e));   // IndexedDB's copy (two slots, other tabs) before the first screen
   G.loadSeen(Object.keys(S().rotas || {}).length > 0 && !store.needsMerge());
@@ -161,7 +158,7 @@ async function boot() {
   window.addEventListener('online', () => { rt.online = true; renderSync(); flushOutbox().then(render).catch(() => {}); });
   window.addEventListener('offline', () => { rt.online = false; renderSync(); });
   const sub = { S, update: (fn) => store.update(fn), sheet, render: () => render(), go: (v, sub2) => go(v, sub2), openDay: (d) => daySheet(d), personSheet, family, solo, menuSheet, personMenu, dayMenu };
-  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); PHO.initPhoto({ ...sub, fieldCodes: () => FM.guide(S()).map(g => g.code), zoneName: (c) => zoneFull(FM.shiftOf(c, S())) || c, codeText: (c, base) => { const n = shiftName(c, interpretCode(c, base?.legend || {}, base?.unitKind || 'gp')); return n || c; } }); DU.initDaily(sub); WN.initWorkNotes(sub); ATU.initAttend(sub); OBU.initOutbox({ ...sub, logSheet: (k) => DU.logSheet(k), shiftLabel: (k) => { const d = fromKey(k), md = myDay(S(), d), e = md.today || md.noHours || md.field; return `${fmtDateShort(d)}${e ? ` · ${md.er || md.noHours ? shiftName(e.code, e.shift) : zoneOf(e.shift).name || 'Overtime'}` : ''}`; } }); MV.initMonth({ ...sub, swapSheet, swapHelper, reviewCard, workNotesCard: () => WN.card({ owner: family() }), attendCard: (y, m) => ATU.card(y, m) }); TV.initTeam({ ...sub, personKeyOf, importButton });
+  LU.initLabor(sub); RU.initCareer(sub); CP.initCareerPlus(sub); XU.initPlans(sub); CHU.initChanges(sub); PHO.initPhoto({ ...sub, fieldCodes: () => FM.guide(S()).map(g => g.code), zoneName: (c) => zoneFull(FM.shiftOf(c, S())) || c, codeText: (c, base) => { const n = shiftName(c, interpretCode(c, base?.legend || {}, base?.unitKind || 'gp')); return n || c; } }); DU.initDaily(sub); WN.initWorkNotes(sub); ATU.initAttend(sub); OBU.initOutbox({ ...sub, logSheet: (k) => DU.logSheet(k), shiftLabel: (k) => { const d = fromKey(k), md = myDay(S(), d), e = md.today || md.noHours || md.field; return `${fmtDateShort(d)}${e ? ` · ${md.er || md.noHours ? shiftName(e.code, e.shift) : zoneOf(e.shift).name || 'Overtime'}` : ''}`; } }); MV.initMonth({ ...sub, swapSheet, swapHelper, workNotesCard: () => WN.card({ owner: family() }), attendCard: (y, m) => ATU.card(y, m) }); TV.initTeam({ ...sub, personKeyOf, importButton });
   initRoster({ ...sub, personKeyOf, importButton, cover: swapHelper });
   PU.initPeople({ ...sub, apps: () => ({}), personKeyOf, shiftChip, importButton, inbox: () => inboxItems(), acceptInbox, dismissInbox: (p) => store.update(s => IN.dismiss(s, p.ref)), cardUrl: () => DIR.source() === 'clementine' ? CLEMENTINE_URL : `${CITRUS_URL}#social` });
   KU.initKit(sub);
@@ -535,7 +532,6 @@ async function refreshAll(manual, { full = false } = {}) {
     // 5. a daily snapshot of your state on Drive (14 kept) — the undo for a bad merge or a wrong tap; then tell the other apps
     if (!problems.length) G.backupDaily(root, stripForRemote(S()), keyOf(new Date())).catch(e => console.warn('backup', e.message));
     await step('publish', publish);
-    if (!problems.length) await step('claude loop', claudeLoop);
     KU.ensureFiles();
     store.update(s => ({ ...s, google: { ...s.google, lastSync: Date.now() } }), { remote: false, silent: true });
     rt.lastProblems = problems; rt.lastSyncMs = Math.round(performance.now() - t0);
@@ -1296,47 +1292,6 @@ function needsYou(now) {
   const items = needItems(now); if (!items.length) return null;
   const top = items.slice(0, 3);
   return h('div', { class: 'card needs-you' }, h('div', { class: 'row' }, h('div', { class: 'title' }, 'Needs you'), items.length > 3 ? h('span', { class: 'tiny dim' }, `${items.length - 3} more below`) : null), top.map(x => x.el));
-}
-// ── the weekly Claude loop: packet out (at most every 10 min, last week's once more with final: true), reviews in (every 30 min)
-async function claudeLoop() {
-  const s = S(); if (!family() || !s.settings.loopOn || !s.me) return;   // a summary for the owner's Claude: nobody else's Opus writes one
-  const root = s.settings.driveFolder, now = new Date(), wk = LOOP.weekOf(now), lr = latestReview();
-  const last = lr ? { week: lr.week.start, answers: (lr.answers || []).map(a => ({ q: a.q, status: s.reviews?.[lr.week.start]?.seen ? 'seen' : 'open' })) } : null;
-  if (Date.now() - (rt.packetAt || 0) > 10 * 60000) {
-    const lastWeek = LOOP.weekOf(addDays(now, -7)).start;
-    if (s.settings.loopFinal !== lastWeek) { await G.writePacket(root, LOOP.buildPacket(s, now, { version: VERSION, final: true, lastReview: last })); store.update(x => ({ ...x, settings: { ...x.settings, loopFinal: lastWeek } }), { remote: false, silent: true }); }
-    await G.writePacket(root, LOOP.buildPacket(s, now, { version: VERSION, note: s.settings.loopNote?.[wk.start] || '', lastReview: last }));
-    rt.packetAt = Date.now();
-  }
-  if (Date.now() - (rt.reviewsAt || 0) > 30 * 60000) {
-    rt.reviewsAt = Date.now();
-    const got = await G.readReviews(root, LOOP.APP);
-    const clean = got.map(f => ({ name: f.name, r: LOOP.parseReview(f.data) })).filter(x => x.r);
-    if (clean.length) store.update(x => { const m = { ...(x.reviews || {}) }; for (const { name, r } of clean.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) { const k = r.week.start; m[k] = { ...r, file: name, seen: false, at: Date.now() }; } return { ...x, reviews: m }; });
-  }
-}
-function latestReview() { const l = Object.values(S().reviews || {}).filter(r => r && r.week).sort((a, b) => b.week.start.localeCompare(a.week.start)); return l[0] || null; }
-/** Month › the weekly review from Claude: short version on top, the full report folded underneath. */
-function reviewCard() {
-  const s = S(), r = latestReview(), wk = LOOP.weekOf(new Date());
-  // no review yet, or none for a month (nobody is writing them): no empty promise on the page. Settings › Your apps has the switch.
-  if (!r || Date.now() - +fromKey(r.week.start) > 35 * 86400000) return null;
-  const note = h('textarea', { rows: 2, maxlength: 500, placeholder: 'A question for this week’s review (optional)', value: s.settings.loopNote?.[wk.start] || '' });
-  const saveNote = () => { const v = note.value.trim(); store.update(x => ({ ...x, settings: { ...x.settings, loopNote: { [wk.start]: v } } })); rt.packetAt = 0; toast('Saved: it goes in this week’s packet', 'ok'); };
-  const off = !s.settings.loopOn;
-  const head = h('div', { class: 'row' }, h('div', { class: 'title' }, 'Weekly review'), r?.score ? h('span', { class: 'chip rv-score' }, `${r.score.value}/100`) : null);
-  const body = r ? [
-    h('div', { class: 'rv-week tiny dim' }, `Week ${fmtDate(fromKey(r.week.start))}${r.week.end ? ` – ${fmtDate(fromKey(r.week.end))}` : ''}`),
-    r.headline ? h('p', { class: 'rv-head' }, r.headline) : null, r.score?.why ? h('div', { class: 'tiny dim' }, r.score.why) : null,
-    ...r.sections.map(sec => h('div', { class: 'rv-sec' }, h('b', {}, sec.title), h('ul', {}, sec.lines.map(l => h('li', {}, l))))),
-    r.focus.length ? h('div', { class: 'rv-sec rv-focus' }, h('b', {}, 'For next week'), h('ol', {}, r.focus.map(l => h('li', {}, l)))) : null,
-    r.answers.length ? h('div', { class: 'rv-sec' }, h('b', {}, 'Your questions'), h('ul', {}, r.answers.map(a => h('li', {}, a.text)))) : null,
-    r.needsYou.length ? h('div', { class: 'rv-sec rv-needs' }, h('b', {}, 'Needs you'), h('ul', {}, r.needsYou.map(l => h('li', {}, l)))) : null,
-    r.full.length || r.followUps.length ? h('details', { class: 'rv-full' }, h('summary', {}, 'Full report'), ...r.followUps.map(f => h('div', { class: 'small' }, `${f.status ? `[${f.status.replace(/-/g, ' ')}] ` : ''}${f.text}`)), ...r.full.map(sec => h('div', { class: 'rv-sec' }, h('b', {}, sec.title), h('ul', {}, sec.lines.map(l => h('li', {}, l)))))) : null,
-  ] : [h('div', { class: 'small muted' }, 'A summary of your week waits on your Drive (shifts, hours, how they felt; never your notes or pay). Ask Claude for a review and it shows here.')];
-  if (r && !s.reviews?.[r.week.start]?.seen) queueMicrotask(() => store.update(x => ({ ...x, reviews: { ...x.reviews, [r.week.start]: { ...x.reviews[r.week.start], seen: true, at: Date.now() } } }), { silent: true }));
-  return h('div', { class: 'card review-card' }, head, ...body,
-    off ? null : h('div', { class: 'rv-note' }, note, h('div', { class: 'row', style: { gap: '6px', marginTop: '6px' } }, h('button', { class: 'btn sm', onClick: saveNote }, 'Save question'), h('button', { class: 'btn sm ghost', onClick: async () => { rt.packetAt = 0; rt.reviewsAt = 0; try { await claudeLoop(); toast('Sent this week’s summary to your Drive', 'ok'); render(); } catch (e) { toast(e.message, 'err'); } } }, 'Send now'), h('button', { class: 'btn sm ghost', onClick: () => store.update(x => ({ ...x, settings: { ...x.settings, loopOff: true } })) }, 'Turn off'))));
 }
 /** Tools: three presets decide which tabs and Today cards are on. Simple for someone who only needs shifts; Everything for the owner. */
 function toolsCard() {
@@ -2434,7 +2389,6 @@ function renderMore() {
   if (alone()) put('rota', 'overtime', h('div', { class: 'card' }, h('div', { class: 'title' }, 'Overtime'), h('div', { class: 'small muted' }, 'Do you also work event shifts for field medicine? Opus can keep them beside your rota, with their hours counted apart.'), toggleRow('I work overtime shifts', overtimeOn(), (on) => { if (!on && Object.keys(S().field || {}).length) { toast('Remove your overtime shifts first'); return render(); } store.update(x => ({ ...x, settings: { ...x.settings, overtime: on } })); })));
   put('rota', 'alarms', alarmsCard());
   if (family()) put('rota', 'apps', h('div', { class: 'card' }, h('div', { class: 'title' }, hinted('Your apps', 'What Opus tells your other apps', 'Opus tells your other apps when you work: your shifts and overtime, who is on, and when a licence runs out. No pay, notes or phone numbers. It never writes into another app’s files.')),
-    toggleRow('Put a summary of my week on my Drive, for a weekly review', !!s.settings.loopOn, (on) => store.update(x => ({ ...x, settings: { ...x.settings, loopOn: on } }))),
     h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('a', { class: 'btn sm', href: `${CITRUS_URL}?from=mandarin`, target: '_blank', rel: 'noopener' }, ico('open'), 'Open Citrus'), signed ? h('button', { class: 'btn sm', onClick: () => publish().then(() => toast('Published', 'ok')).catch(e => toast(e.message, 'err')) }, 'Publish now') : null)));
   put('backup', 'diag', diagnosticsCard());
   put('backup', 'backup', h('div', { class: 'card' }, h('div', { class: 'title' }, 'Backup and data'),
@@ -2468,7 +2422,7 @@ const SETTINGS_INDEX = [
   ['rota', 'licences', 'Licences and their expiry dates', 'licence licences license scfhs bls acls expiry'],
   ['rota', 'numbers', 'Commute minutes to each site', 'commute travel minutes drive site'],
   ['rota', 'numbers', 'Nurse staffing per site', 'nurse nurses staffing', () => !(alone() && !N.nurseRotas(S()).length)],
-  ['rota', 'apps', 'Your apps and the weekly summary', 'apps citrus claude weekly summary publish hub', () => family()],
+  ['rota', 'apps', 'Your apps', 'apps citrus publish hub', () => family()],
   ['rota', 'share', 'Share Opus with a colleague', 'share colleague setup link invite', () => Object.keys(S().rotas || {}).length > 0],
   ['cards', 'tools', 'Tools: how much Opus shows', 'tools preset simple everything less more'],
   ['cards', 'customise', 'Tabs: order, hide, start tab', 'tabs tab order hide start open on customise customize'],

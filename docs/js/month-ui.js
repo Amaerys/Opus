@@ -49,7 +49,6 @@ function overview(s, y, mo) {
   const uc = CHU.updatesCard(); if (uc) right.push(uc);
   { const wn = ctx.workNotesCard?.(); if (wn) right.push(wn); }
   { const at = ctx.attendCard?.(y, mo); if (at) right.push(at); }   // real arrival times and missed swipes, once you wrote one (2.30)   // your own notes about work, when you keep any (2.27)
-  { const rv = ctx.reviewCard?.(); if (rv) right.unshift(rv); }   // the weekly review from Claude leads the right column, while there is one
   return [h('div', { class: 'cols' }, h('div', {}, ...left), h('div', {}, ...right))];
 }
 
