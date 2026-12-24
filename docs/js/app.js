@@ -13,6 +13,7 @@ import { todayWindows, PHONE, WIDE, LABEL } from './today-windows.js';
 import * as store from './store.js';
 import { mergeStates } from './store.js';
 import * as G from './google.js';
+import { createFeedback, openFix, about } from './feedback.js';
 import { parseRotaFile, parseRotaPdf, serializeRota, borrowLegend, interpretCode, fileGrids, monthFromText } from './rota-parser.js';
 import { dayInfo, myDay, allPeople, isMe, isNurseRota, sharedShifts, monthSummary, shiftWindow, UNIT_LABEL } from './model.js';
 import { legendRows, codeOptions, codeText, hoursShort } from './rota-codes.js';
@@ -62,7 +63,7 @@ import { keepTyping, holdTyping, giveBack } from './typing.js';
 import { drawSign } from './syncsign.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.34.1';
+export const VERSION = '2.35.0';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -344,15 +345,18 @@ function render() {
   try { body = fn(); } catch (e) { console.error(e); body = crashCard(e); }   // one broken screen never blanks the app
   el.replaceChildren(...[backBar(), authBanner(), body].flat().filter(Boolean));
   if (rt.view === 'today') try { WB.after(el); } catch (e) { console.warn('windows', e); }
+  fb();   // what waits to go to his Drive goes by itself
   try { applyFolds(el, rt.view); } catch (e) { console.warn('folds', e); }   // the folded corner minimizes a card (2.23)
   if (!el.querySelector('h1')) el.prepend(h('h1', { class: 'sr-only' }, VIEW_NAMES[rt.view] || 'Opus'));
   const pt = document.getElementById('pageTitle'), d = new Date(); if (pt) pt.textContent = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
   typing(); giveBack(el);
 }
+/** "Needs a fix or an idea" (feedback.js) goes to the owner's own Drive; someone using Opus on its own never sees it. */
+let fbk = null; const fb = () => (family() ? (fbk ||= createFeedback({ key: 'mandarin.feedback', app: 'mandarin', name: 'Opus', version: VERSION, screen: () => VIEW_NAMES[rt.view] || rt.view, signedIn: () => G.isSignedIn(), api: (u, o) => G.gfetch(u, o), note: 'Leave out anything about patients.' })) : null);
 function crashCard(e) {
-  return h('div', { class: 'card warn' }, h('div', { class: 'title' }, 'This screen hit a problem'), h('div', { class: 'small' }, `Your data is safe. Try another tab${solo() ? '' : ', sync,'} or download a backup and tell ${family() ? 'Claude' : 'the person who gave you Opus'} what you tapped.`),
+  return h('div', { class: 'card warn' }, h('div', { class: 'title' }, 'This screen hit a problem'), h('div', { class: 'small' }, `Your data is safe. Try another tab${solo() ? '' : ' or sync'}. ${family() ? 'If it stays, send it as a fix' : 'If it stays, download a backup and tell the person who gave you Opus'}, with what you tapped.`),
     h('div', { class: 'tiny dim', style: { marginTop: '6px' } }, String(e?.message || e).slice(0, 160)),
-    h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('button', { class: 'btn sm', onClick: () => location.reload() }, 'Reload'), h('button', { class: 'btn sm', onClick: downloadBackup }, ico('download'), 'Backup')));
+    h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('button', { class: 'btn sm', onClick: () => location.reload() }, 'Reload'), fb() ? h('button', { class: 'btn sm', onClick: () => openFix({ kind: 'fault', id: String(e?.message || e), title: 'This screen hit a problem' }) }, ico('chat'), 'Send it as a fix') : null, h('button', { class: 'btn sm', onClick: downloadBackup }, ico('download'), 'Backup')));
 }
 
 // Interfaces (Orange 8.12 pattern): Arcade / Clean / Paper + text size, chosen per device (localStorage, never synced); index.html applies them before first paint.
@@ -969,6 +973,7 @@ function dayMenu(date) {
     s.me && overtimeOn() ? { icon: 'plus', label: field ? 'Edit overtime' : 'Overtime shift', run: () => fieldSheet(date) } : null,
     ended ? { icon: 'note', label: s.shiftLog?.[k] ? 'Edit the shift note' : 'Counts and a note', run: () => DU.logSheet(k) } : null,
     ATU.offered(k) ? { icon: 'clock', label: 'Arrival and swipes', meta: ATU.line(k) || 'real times, a missed swipe', run: () => ATU.open(k) } : null,
+    fb() ? about({ kind: 'day', id: k, title: `${DAY_NAMES[date.getDay()]} ${fmtDate(date)}` }) : null,
   ]);
 }
 const held = (el, date) => { onHold(el, () => dayMenu(date)); return el; };
@@ -982,6 +987,7 @@ function personMenu(p, more = []) {
     { icon: 'calendar', label: 'Their month', meta: 'card, shifts and days with you', run: () => personSheet(p) },
     ...more,
     !r.tel && !r.wa ? { icon: 'plus', label: 'Add a number', run: () => PU.contactSheet(p, key) } : null,
+    fb() ? about({ kind: 'colleague', title: p.name, hush: true }) : null,
   ]);
 }
 /** Escape: close the top sheet; with unsaved typing, the first Escape only warns. */
@@ -1195,7 +1201,7 @@ const WB = createBoard({
   kindNow: () => { const now = new Date(), md = myDay(S(), now); return md.today || md.noHours || (md.overnightTail && now < md.overnightTail.window.end) ? 'work' : 'off'; },
   load: (k) => S().settings?.[k], save: (k, v) => store.update(s => ({ ...s, settings: { ...s.settings, [k]: v } })),
   base: (wide) => { const off = CZ.custom(S()).today.hidden, l = (wide ? WIDE : PHONE).filter(id => !(LABEL[id] && off.includes(LABEL[id])) && !(id === 'kit' && off.includes('Shift kit')) && !(id === 'events' && off.includes('Calendar')) && !((id === 'month' || id === 'everyone') && window.innerWidth < 1400)); return l.map(id => ({ id, size: 'm' })); },
-  fresh: () => { memo = { defs: memo.defs }; },
+  fresh: () => { memo = { defs: memo.defs }; }, fix: (d) => fb() && openFix({ kind: 'window', id: d.id, title: d.name }),
   always: () => (rt.lastProblems?.length && G.isSignedIn() ? [{ text: 'The last sync had a problem. Press to try again.', run: () => refreshAll(true) }] : []),
 });
 
@@ -1293,7 +1299,7 @@ function needsYou(now) {
 }
 // ── the weekly Claude loop: packet out (at most every 10 min, last week's once more with final: true), reviews in (every 30 min)
 async function claudeLoop() {
-  const s = S(); if (!family() || s.settings.loopOff || !s.me) return;   // a summary for the owner's Claude: nobody else's Opus writes one
+  const s = S(); if (!family() || !s.settings.loopOn || !s.me) return;   // a summary for the owner's Claude: nobody else's Opus writes one
   const root = s.settings.driveFolder, now = new Date(), wk = LOOP.weekOf(now), lr = latestReview();
   const last = lr ? { week: lr.week.start, answers: (lr.answers || []).map(a => ({ q: a.q, status: s.reviews?.[lr.week.start]?.seen ? 'seen' : 'open' })) } : null;
   if (Date.now() - (rt.packetAt || 0) > 10 * 60000) {
@@ -1317,9 +1323,8 @@ function reviewCard() {
   if (!r || Date.now() - +fromKey(r.week.start) > 35 * 86400000) return null;
   const note = h('textarea', { rows: 2, maxlength: 500, placeholder: 'A question for this week’s review (optional)', value: s.settings.loopNote?.[wk.start] || '' });
   const saveNote = () => { const v = note.value.trim(); store.update(x => ({ ...x, settings: { ...x.settings, loopNote: { [wk.start]: v } } })); rt.packetAt = 0; toast('Saved: it goes in this week’s packet', 'ok'); };
-  const off = !!s.settings.loopOff;
+  const off = !s.settings.loopOn;
   const head = h('div', { class: 'row' }, h('div', { class: 'title' }, 'Weekly review'), r?.score ? h('span', { class: 'chip rv-score' }, `${r.score.value}/100`) : null);
-  if (off) return h('div', { class: 'card review-card' }, head, h('div', { class: 'small muted' }, 'Off. Opus is not sending Claude a weekly summary.'), h('button', { class: 'btn sm', onClick: () => store.update(x => ({ ...x, settings: { ...x.settings, loopOff: false } })) }, 'Turn on'));
   const body = r ? [
     h('div', { class: 'rv-week tiny dim' }, `Week ${fmtDate(fromKey(r.week.start))}${r.week.end ? ` – ${fmtDate(fromKey(r.week.end))}` : ''}`),
     r.headline ? h('p', { class: 'rv-head' }, r.headline) : null, r.score?.why ? h('div', { class: 'tiny dim' }, r.score.why) : null,
@@ -1328,10 +1333,10 @@ function reviewCard() {
     r.answers.length ? h('div', { class: 'rv-sec' }, h('b', {}, 'Your questions'), h('ul', {}, r.answers.map(a => h('li', {}, a.text)))) : null,
     r.needsYou.length ? h('div', { class: 'rv-sec rv-needs' }, h('b', {}, 'Needs you'), h('ul', {}, r.needsYou.map(l => h('li', {}, l)))) : null,
     r.full.length || r.followUps.length ? h('details', { class: 'rv-full' }, h('summary', {}, 'Full report'), ...r.followUps.map(f => h('div', { class: 'small' }, `${f.status ? `[${f.status.replace(/-/g, ' ')}] ` : ''}${f.text}`)), ...r.full.map(sec => h('div', { class: 'rv-sec' }, h('b', {}, sec.title), h('ul', {}, sec.lines.map(l => h('li', {}, l)))))) : null,
-  ] : [h('div', { class: 'small muted' }, 'Every Friday Claude reads a summary of your week (shifts, hours, how they felt; never your notes or pay) and writes a short review here.')];
+  ] : [h('div', { class: 'small muted' }, 'A summary of your week waits on your Drive (shifts, hours, how they felt; never your notes or pay). Ask Claude for a review and it shows here.')];
   if (r && !s.reviews?.[r.week.start]?.seen) queueMicrotask(() => store.update(x => ({ ...x, reviews: { ...x.reviews, [r.week.start]: { ...x.reviews[r.week.start], seen: true, at: Date.now() } } }), { silent: true }));
   return h('div', { class: 'card review-card' }, head, ...body,
-    h('div', { class: 'rv-note' }, note, h('div', { class: 'row', style: { gap: '6px', marginTop: '6px' } }, h('button', { class: 'btn sm', onClick: saveNote }, 'Save question'), h('button', { class: 'btn sm ghost', onClick: async () => { rt.packetAt = 0; rt.reviewsAt = 0; try { await claudeLoop(); toast('Sent this week’s summary to your Drive', 'ok'); render(); } catch (e) { toast(e.message, 'err'); } } }, 'Send now'), h('button', { class: 'btn sm ghost', onClick: () => store.update(x => ({ ...x, settings: { ...x.settings, loopOff: true } })) }, 'Turn off'))));
+    off ? null : h('div', { class: 'rv-note' }, note, h('div', { class: 'row', style: { gap: '6px', marginTop: '6px' } }, h('button', { class: 'btn sm', onClick: saveNote }, 'Save question'), h('button', { class: 'btn sm ghost', onClick: async () => { rt.packetAt = 0; rt.reviewsAt = 0; try { await claudeLoop(); toast('Sent this week’s summary to your Drive', 'ok'); render(); } catch (e) { toast(e.message, 'err'); } } }, 'Send now'), h('button', { class: 'btn sm ghost', onClick: () => store.update(x => ({ ...x, settings: { ...x.settings, loopOff: true } })) }, 'Turn off'))));
 }
 /** Tools: three presets decide which tabs and Today cards are on. Simple for someone who only needs shifts; Everything for the owner. */
 function toolsCard() {
@@ -2429,7 +2434,7 @@ function renderMore() {
   if (alone()) put('rota', 'overtime', h('div', { class: 'card' }, h('div', { class: 'title' }, 'Overtime'), h('div', { class: 'small muted' }, 'Do you also work event shifts for field medicine? Opus can keep them beside your rota, with their hours counted apart.'), toggleRow('I work overtime shifts', overtimeOn(), (on) => { if (!on && Object.keys(S().field || {}).length) { toast('Remove your overtime shifts first'); return render(); } store.update(x => ({ ...x, settings: { ...x.settings, overtime: on } })); })));
   put('rota', 'alarms', alarmsCard());
   if (family()) put('rota', 'apps', h('div', { class: 'card' }, h('div', { class: 'title' }, hinted('Your apps', 'What Opus tells your other apps', 'Opus tells your other apps when you work: your shifts and overtime, who is on, and when a licence runs out. No pay, notes or phone numbers. It never writes into another app’s files.')),
-    toggleRow('Write a weekly summary for Claude to review (only useful with a Claude subscription)', !s.settings.loopOff, (on) => store.update(x => ({ ...x, settings: { ...x.settings, loopOff: !on } }))),
+    toggleRow('Put a summary of my week on my Drive, for a weekly review', !!s.settings.loopOn, (on) => store.update(x => ({ ...x, settings: { ...x.settings, loopOn: on } }))),
     h('div', { class: 'row wrap', style: { marginTop: '8px' } }, h('a', { class: 'btn sm', href: `${CITRUS_URL}?from=mandarin`, target: '_blank', rel: 'noopener' }, ico('open'), 'Open Citrus'), signed ? h('button', { class: 'btn sm', onClick: () => publish().then(() => toast('Published', 'ok')).catch(e => toast(e.message, 'err')) }, 'Publish now') : null)));
   put('backup', 'diag', diagnosticsCard());
   put('backup', 'backup', h('div', { class: 'card' }, h('div', { class: 'title' }, 'Backup and data'),
@@ -2446,7 +2451,7 @@ function renderMore() {
   const says = { look: `${look} · text ${({ small: 'S', large: 'L' })[u.size] || 'M'}`, rota: s.me ? `${s.me.name}${overtimeOn() ? ' · with overtime' : ''}` : 'Pick your row, alarms, licences',
     cards: `${CZ.PRESETS[CZ.presetOf(s)]?.label || 'Your own'} · tabs, Today’s cards`, backup: solo() ? (bk ? `Last backup file ${fmtDateShort(new Date(bk))}` : 'No backup file yet') : signed ? `Google Drive${s.google.lastSync ? ` · last sync ${new Date(s.google.lastSync).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}` : 'Backup file, Google, this device' };
   return [h('h1', {}, 'Settings'), ...SET_GROUPS.map(([id, name, pic]) => parts[id].length ? h('details', { class: 'set-group', id: `set-${id}`, open: setOpen.has(id), onToggle: (e) => { e.currentTarget.open ? setOpen.add(id) : setOpen.delete(id); try { sessionStorage.setItem(SET_KEY, JSON.stringify([...setOpen])); } catch {} } },
-    h('summary', {}, h('span', { class: 'set-ic' }, ico(pic, 20)), h('span', { class: 'grow set-sum' }, h('b', {}, name), h('small', {}, says[id])), h('span', { class: 'set-chev', 'aria-hidden': 'true' }, '›')), h('div', { class: 'set-body' }, ...parts[id])) : null)];
+    h('summary', {}, h('span', { class: 'set-ic' }, ico(pic, 20)), h('span', { class: 'grow set-sum' }, h('b', {}, name), h('small', {}, says[id])), h('span', { class: 'set-chev', 'aria-hidden': 'true' }, '›')), h('div', { class: 'set-body' }, ...parts[id])) : null), fb()?.row() || null];
 }
 /** Settings in four groups (2.21). Which are open is remembered for the visit; Look starts open, since that is what people come for most. */
 const SET_GROUPS = [['look', 'Look', 'spark'], ['rota', 'My rota', 'calendar'], ['cards', 'Cards and tabs', 'apps'], ['backup', 'Backup', 'download']], SET_KEY = 'mandarin.setOpen';

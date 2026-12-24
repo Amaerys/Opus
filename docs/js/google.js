@@ -57,7 +57,7 @@ export function tokenMinutesLeft() { return token?.exp ? Math.max(0, Math.round(
 
 // ──────────── signing in: quiet.js does it, the same in every Citrus app (its first lines say how). This part only keeps the key.
 // The return address (this app's own, with the slash) must be listed under "Authorized redirect URIs" of the shared OAuth client.
-export { showTop };
+export { showTop, gfetch };
 export async function init(id) { clientId = id || ''; return !!clientId; }
 export const ready = () => !!clientId;
 const say = () => { for (const fn of authListeners) fn(isSignedIn()); };
