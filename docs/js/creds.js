@@ -26,6 +26,7 @@ export const dueWords = (d) => d < -1 ? `expired ${-d} days ago` : d === -1 ? 'e
 const DATE = /^\d{4}-\d\d-\d\d$/;
 const txt = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const d = (v) => DATE.test(String(v || '')) ? String(v) : '';
+const norm = (v) => txt(v, 80).toLowerCase();
 const days = (k, now) => Math.round((fromKey(k) - startOfDay(now)) / 864e5);
 
 export function cleanCred(c) {
@@ -49,9 +50,11 @@ export function credState(c, now = new Date()) {
   const n = days(c.expires, now);
   return { state: n < 0 ? 'expired' : n <= 60 ? 'soon' : 'ok', days: n };
 }
-/** Credentials expiring within `within` days (or already expired up to 90 days ago), soonest first. */
+/** Credentials expiring within `within` days or already expired, soonest first. An expired one stays here until it is renewed (it used to
+ *  fall silent after 90 days); one that a newer card of the same kind and name replaced is left out. */
 export function dueSoon(s, now = new Date(), within = WARN_DAYS) {
-  return credList(s).map(c => ({ ...c, ...credState(c, now) })).filter(c => c.days !== null && c.days <= within && c.days >= -90).sort((a, b) => a.days - b.days);
+  const all = credList(s).map(c => ({ ...c, ...credState(c, now) })), renewed = (c) => c.days < 0 && all.some(o => o.id !== c.id && o.kind === c.kind && o.expires > c.expires && (o.kind !== 'other' || norm(o.name) === norm(c.name)));
+  return all.filter(c => c.days !== null && c.days <= within && !renewed(c)).sort((a, b) => a.days - b.days);
 }
 
 /** status.json `dates`: every licence that expires in the next 400 days, for Citrus to put on the phone's calendar. Title and day

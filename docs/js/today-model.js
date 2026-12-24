@@ -17,7 +17,9 @@ const words = (name) => String(name || '').replace(/^Dr\.?\s*/i, '').trim().spli
 export function heroFocus(now, md, tmr, prevInfo) {
   const t = +now, day = startOfDay(now), tail = md.overnightTail;
   if (tail && t < +tail.window.end) return { kind: 'tail', entry: tail, info: prevInfo, date: addDays(day, -1) };
-  if (md.today && t < +md.today.window.end) return { kind: 'today', entry: md.today, info: md.info, date: day };
+  // overtime beside a rota shift is the same working day: whichever of the two is running or comes next, until both are over
+  const parts = [md.er, md.field].filter(e => e?.window).sort((a, b) => a.window.start - b.window.start), on = (parts.length ? parts : [md.today]).find(e => e && t < +e.window.end);
+  if (on) return { kind: 'today', entry: on, info: md.info, date: day };
   const freeEvening = !md.today && now.getHours() >= 18 && md.info.mine?.shift.kind !== 'leave';
   if ((md.today || freeEvening) && tmr?.today) return { kind: 'tomorrow', entry: tmr.today, info: tmr.info, date: addDays(day, 1), doneToday: !!md.today };
   if (md.today) return { kind: 'done', entry: md.today, info: md.info, date: day };

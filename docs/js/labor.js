@@ -81,9 +81,10 @@ export function checkMonth(state, y, m, cfgIn) {
     if (isHoliday(cfg, w.date)) { add('info', 'holiday', w.date, `Worked on a public holiday: those hours count as overtime`); const dm = mins(w.start, w.end); holMin += dm; const wkKey = keyOf(addDays(w.date, -w.date.getDay())); holByWeek[wkKey] = (holByWeek[wkKey] || 0) + dm; }
   }
   // back-to-back shifts: a short rest between two shifts, and shifts joined into one long stretch (a night then a day, beta T2-06)
-  const inMonth = wins.filter(w => w.date >= first && w.date < end).sort((x, y) => x.start - y.start);
+  // the shift before the 1st counts too: a night on the 30th and a day on the 1st were never looked at in either month. Said in the month it runs into
+  const inMonth = wins.filter(w => w.date >= addDays(first, -1) && w.date < end).sort((x, y) => x.start - y.start);
   for (let i = 1; i < inMonth.length; i++) {
-    const a = inMonth[i - 1], b = inMonth[i], gapH = (b.start - a.end) / 3600000; if (gapH >= 11) continue;
+    const a = inMonth[i - 1], b = inMonth[i], gapH = (b.start - a.end) / 3600000; if (gapH >= 11 || b.date < first) continue;
     if (gapH < 1 && mins(a.start, b.end) / 60 > LAW.spanH) add('violation', 'joined', b.date, `${dayLabel(a.date)} and ${dayLabel(b.date)} run together: ${(mins(a.start, b.end) / 60).toFixed(1)}h from start to finish with ${Math.max(0, Math.round(gapH * 60))} min between`);
     else add('warn', 'between', b.date, `Only ${Math.max(0, Math.round(gapH * 10) / 10)}h of rest between the shift ending ${dayLabel(a.date)} and the next one`);
   }
@@ -119,6 +120,9 @@ export function checkMonth(state, y, m, cfgIn) {
   return { weeks, findings: findings.sort((p, q) => rank[p.level] - rank[q.level] || p.date.localeCompare(q.date)), totals, level, cfg };
 }
 
+// sick, Eid, emergency and other special leave is not taken off your annual days
+const SPECIAL = /sick|eid|emerg|hajj|umrah|marri|wedding|matern|patern|bereav|unpaid|study|exam|compens|^(SL|EL|ESL|EM\\?L|UL|ML|PL|CL)$/i;
+export const isAnnual = (m) => { const t = [m?.code, m?.shift?.code, m?.shift?.label].map(x => String(x || '').trim()); return t.some(x => /annual|vacation|^A\\?\/?L\b/i.test(x)) || !t.some(x => SPECIAL.test(x)); };
 /** Annual leave entitlement and what the loaded rotas already show as leave in the current leave year. */
 export function leaveStatus(state, now = new Date(), cfgIn) {
   const cfg = cfgIn || settings(state); if (!cfg.hire) return null;
@@ -126,6 +130,6 @@ export function leaveStatus(state, now = new Date(), cfgIn) {
   if (ann > now) yrs--; const start = new Date(now.getFullYear() - (ann > now ? 1 : 0), hire.getMonth(), hire.getDate());
   const entitled = Math.max(cfg.leaveDays || 0, yrs >= 5 ? LAW.annualDays5y : LAW.annualDays); let used = 0;
   const seen = new Set(); // months of the leave year that have my rota loaded: leave in other months cannot be seen (beta T05-27)
-  for (let d = startOfDay(start); d <= now; d = addDays(d, 1)) { const m = dayInfo(state, d).mine; if (m) seen.add(keyOf(d).slice(0, 7)); if (m && m.shift.kind === 'leave') used++; }
+  for (let d = startOfDay(start); d <= now; d = addDays(d, 1)) { const m = dayInfo(state, d).mine; if (m) seen.add(keyOf(d).slice(0, 7)); if (m && m.shift.kind === 'leave' && isAnnual(m)) used++; }
   return { years: yrs, entitled, used, left: Math.max(0, entitled - used), seenMonths: seen.size, yearStart: keyOf(start), next5: yrs < 5 ? keyOf(new Date(hire.getFullYear() + 5, hire.getMonth(), hire.getDate())) : '' };
 }

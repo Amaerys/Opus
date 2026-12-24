@@ -222,6 +222,8 @@ export function onPersistence(fn) { persistListeners.add(fn); return () => persi
 // and, while the library is small, localStorage too (read at once on start-up, and the fallback where IndexedDB is missing).
 export const device = { idb: false, idbError: '', lastIdbSave: 0, slot: '', bytes: 0, tabs: 1 };
 const dev = createDevStore('mandarin');
+/** The same content gives the same text, whatever order it was put together in. (outbox and google are each window's own.) */
+const sorted = ({ outbox, google, ...x }) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((n) => [n, v[n]])) : v));
 const tabs = createTabChannel('mandarin.state');
 let idbTimer = null, idbRaw = null, idbWriting = null;
 function idbQueue(raw) { if (!dev.ok) return; idbRaw = raw; clearTimeout(idbTimer); idbTimer = setTimeout(() => { flushDevice().catch(() => {}); }, 200); }
@@ -494,8 +496,10 @@ export async function init() {
     } else if (!best || highestSeen(state) > highestSeen(best)) { idbQueue(JSON.stringify(state)); await flushDevice(); }
   } catch (e) { device.idb = false; device.idbError = e?.message || 'IndexedDB unavailable'; }
   tabs.on(async (msg) => {
-    if (msg?.type !== 'saved' || !(msg.hi > highestSeen(state))) return;
-    try { const best = await bestDeviceCopy(); if (best && highestSeen(best) > highestSeen(state)) { state = complete(sanitize(mergeStates(state, best))); persist(); for (const fn of listeners) fn(state); } } catch {}
+    if (msg?.type !== 'saved') return;
+    // whichever window saved last, what the other one changed is taken in too: two edits in the same moment used to leave this window without
+    // the older one, and its next save then wrote over it (24/12/2026). Saved again only when something was missing there, so it ends.
+    try { const best = await bestDeviceCopy(); if (!best) return; const both = complete(sanitize(mergeStates(state, best))), text = sorted(both), news = text !== sorted(state); if (news) state = both; if (text !== sorted(complete(best))) persist(); if (news) for (const fn of listeners) fn(state); } catch {}
   });
   return true;
 }

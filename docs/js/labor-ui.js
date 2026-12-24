@@ -68,7 +68,7 @@ function sheet(y, mo) {
         h('table', { class: 'lw-weeks' }, h('tr', {}, ['Week', 'Hours', 'Limit', 'Over', 'Rest'].map(x => h('th', {}, x))),
           ...r.weeks.map(w => h('tr', { class: w.full ? '' : 'part' }, h('td', { class: 'lw-wk' }, weekCell(w)), h('td', {}, w.hours), h('td', { title: w.cap < w.legal ? `Contract ${w.cap}h, legal ${w.legal}h` : 'Legal limit' }, w.cap < w.legal ? `${w.cap}/${w.legal}` : w.cap, w.ram ? ' R' : ''),
             h('td', { class: w.full && w.overLegal ? 'bad' : w.full && w.over ? 'warn' : '' }, w.over || '–'), h('td', { class: w.full && !w.restOk ? 'bad' : '' }, w.full ? (w.restOk ? '✓' : '✗') : '·')))),
-        h('div', { class: 'tiny dim' }, `* weeks that run into the next or previous month are not judged. Limit: ${r.totals.cap < L.LAW.weeklyH ? `your ${r.totals.cap}h contract week / the legal ${L.LAW.weeklyH}h` : `the legal ${L.LAW.weeklyH}h`}${r.weeks.some(w => w.ram) ? '; R = Ramadan days in the week' : ''}.`)),
+        h('div', { class: 'tiny dim' }, `* a week that runs over the end of a month is judged in the month where it ends. Limit: ${r.totals.cap < L.LAW.weeklyH ? `your ${r.totals.cap}h contract week / the legal ${L.LAW.weeklyH}h` : `the legal ${L.LAW.weeklyH}h`}${r.weeks.some(w => w.ram) ? '; R = Ramadan days in the week' : ''}.`)),
       h('div', { class: 'card' }, h('div', { class: 'title' }, 'Everything flagged'),
         real.length ? real.map(flagRow) : h('div', { class: 'small muted' }, 'Nothing to check this month.'),
         info.length ? h('div', { class: 'lw-notes' }, h('div', { class: 'tiny dim' }, 'Notes'), info.map(flagRow)) : null),

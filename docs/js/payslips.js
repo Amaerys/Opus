@@ -4,6 +4,7 @@
 import { currentJob, total, jobList, westernDigits, moneyError } from './career.js';
 export { westernDigits, moneyError };
 import { checkMonth } from './labor.js';
+import { monthTotals } from './field.js';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const money = (v) => { const n = Math.round((+westernDigits(v).replace(/[, ]/g, '') || 0) * 100) / 100; return Number.isFinite(n) && n >= 0 && n < 1e7 ? n : 0; };
@@ -54,6 +55,8 @@ export function checkSlip(s, raw) {
     if (!slip.overtime) lines.push({ level: 'warn', msg: `The rota has ${otHours}h of overtime for this month (≈ ${otExpected}) but no overtime was paid` });
     else if (slip.overtime < otExpected * 0.9) lines.push({ level: 'info', msg: `Overtime paid ${slip.overtime}; the rota suggests ≈ ${otExpected} for ${otHours}h (often paid a month later)` });
   }
+  { let f = null; try { f = monthTotals(s, y, m); } catch { /* no overtime schedule */ }
+    if (f?.minutes && !slip.overtime && !lines.some(l => /overtime/.test(l.msg))) lines.push({ level: 'info', msg: `You worked ${Math.round(f.minutes / 6) / 10}h of overtime shifts this month and this payslip has no overtime on it. It may come separately or a month later` }); }
   if (slip.paidOn) { const due = `${new Date(y, m, 7).getFullYear()}-${String(new Date(y, m, 7).getMonth() + 1).padStart(2, '0')}-07`; if (slip.paidOn > due) lines.push({ level: 'info', msg: `Paid on ${slip.paidOn}, more than a week after the month ended` }); }
   if (!lines.length) lines.push({ level: 'ok', msg: job ? `Matches your contract${job.employer ? ` with ${job.employer}` : ''}` : jobList(s).length ? 'No job in Career covers this month' : 'Add your current job in Career to check payslips against it' });
   return { gross, otExpected, otHours, lines };

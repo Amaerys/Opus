@@ -56,9 +56,10 @@ import * as TV from './team-ui.js';
 import { shiftsIcs } from './ics.js';
 import { checkBackup, describeCounts } from './backup-check.js';
 import { startLogoPlay } from './logoplay.js';
+import { keepTyping, holdTyping, giveBack } from './typing.js';
 import { h, toast, keyOf, fromKey, addDays, startOfDay, sameDay, fmtDate, fmtDateShort, fmtTime, fmtMin, fmtDur, relDay, pad2, DAY_SHORT, DAY_NAMES, MONTHS, telLink, firstName, capName, siteShort, atMin, minsOf, uid, saveFile } from './util.js';
 
-export const VERSION = '2.32.0';
+export const VERSION = '2.32.1';
 /** Uses the owner's other apps (Citrus, the Claude inbox)? Someone using Opus on its own never sees Citrus buttons or wording. */
 const family = () => !!(rt.fromCitrus || S().settings.family || (S().migrated && S().migrated.from !== 'skipped'));
 const alone = () => !family();
@@ -334,12 +335,14 @@ function render() {
   applyTabs(CZ.custom(S()));
   const fn = { today: renderToday, calendar: renderRota, team: TV.renderTeam, month: MV.renderMonth, career: RU.renderCareer, more: renderMore, kit: KU.renderKit }[rt.view] || renderToday;
   const el = $(`#view-${rt.view}`); if (!el) return;
+  const typing = holdTyping(el);   // a redraw while you type leaves the box as it is
   let body;
   try { body = fn(); } catch (e) { console.error(e); body = crashCard(e); }   // one broken screen never blanks the app
   el.replaceChildren(...[backBar(), authBanner(), body].flat().filter(Boolean));
   try { applyFolds(el, rt.view); } catch (e) { console.warn('folds', e); }   // the folded corner minimizes a card (2.23)
   if (!el.querySelector('h1')) el.prepend(h('h1', { class: 'sr-only' }, VIEW_NAMES[rt.view] || 'Opus'));
   const pt = document.getElementById('pageTitle'), d = new Date(); if (pt) pt.textContent = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  typing(); giveBack(el);
 }
 function crashCard(e) {
   return h('div', { class: 'card warn' }, h('div', { class: 'title' }, 'This screen hit a problem'), h('div', { class: 'small' }, `Your data is safe. Try another tab${solo() ? '' : ', sync,'} or download a backup and tell ${family() ? 'Claude' : 'the person who gave you Opus'} what you tapped.`),
@@ -427,8 +430,9 @@ async function pullState(fromConflict = false) {
   // mass-delete stop (cloud model): a pull that would remove 25 or more records and a fifth of them at once asks first
   const had = CLOUD.recordCount(S()), lost = had - CLOUD.recordCount(merged);
   if (lost >= 25 && lost / Math.max(1, had) >= 0.2) {
-    const keep = await massDeleteAsk(S(), merged, lost);
+    const then = S(), keep = await massDeleteAsk(then, merged, lost);
     if (keep) merged = keep;
+    if (S() !== then) merged = mergeStates(S(), merged);   // what you changed while the question stood there stays
   }
   // a merge that holds something Drive doesn't is a new version: one past both, so every other device sees it as new
   merged.updatedAt = Math.max(S().updatedAt || 0, remote.updatedAt || 0) + (comparable({ ...merged, updatedAt: 0 }) !== comparable({ ...remote, updatedAt: 0 }) ? 1 : 0);
@@ -935,7 +939,7 @@ function sheet(content) {
   const title = box.querySelector('h2'); if (title) { title.id ||= 'sh-' + uid(); box.setAttribute('aria-labelledby', title.id); } else box.setAttribute('aria-label', 'Details');
   // remember typed edits, so Escape asks before throwing them away
   box.addEventListener('input', (e) => { if (e.target.matches?.('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=search]):not([type=file]):not([data-nodirty])')) bg.dataset.dirty = '1'; });
-  bg.append(box); document.body.append(bg); sheetOpeners.set(bg, opener);
+  bg.append(box); document.body.append(bg); sheetOpeners.set(bg, opener); giveBack(box);
   const close = () => bg.remove();
   // focus the first field (or the dialog itself) without scrolling the page; a sheet that already put focus inside keeps it
   queueMicrotask(() => { if (!bg.isConnected || box.contains(document.activeElement)) return; const f = box.querySelector('input:not([type=hidden]):not([type=file]), textarea, select'); (f && !matchMedia('(hover: none)').matches ? f : box).focus({ preventScroll: true }); });
@@ -1424,7 +1428,7 @@ function heroCard(now, md = myDay(S(), now)) {
   else if (md.noHours) say(h('div', { class: 'big' }, md.noHours.shift.label || md.noHours.code), h('div', { class: 'sub' }, `A working day (${md.noHours.code}); the rota gives no hours for it.`));
   else if (md.afterNight) { hero.classList.add('mood-rest'); hero.append(MOOD.restMark()); say(h('div', { class: 'big mood-word' }, 'REST'), h('div', { class: 'sub' }, `Off after your night, which ended ${fmtTime(md.overnightTail.window.end)}. Sleep first; the day stays light.`), offFacts(now)); }
   else { hero.classList.add('mood-off'); say(MOOD.offMark('OFF'), offFacts(now)); }
-  if (md.field && md.er && f.kind !== 'tomorrow') say(h('div', { class: 'small hero-next hero-ot' }, h('span', { class: 'muted' }, 'Also today '), nbTimes(`${md.field.shift.label}${md.field.window ? ` ${fmtTime(md.field.window.start)}–${fmtTime(md.field.window.end)}` : ''}`)));
+  if (md.field && md.er && f.kind !== 'tomorrow') { const o = f.entry === md.field ? md.er : md.field; say(h('div', { class: 'small hero-next hero-ot' }, h('span', { class: 'muted' }, 'Also today '), nbTimes(`${o.shift.label}${o.window ? ` ${fmtTime(o.window.start)}–${fmtTime(o.window.end)}` : ''}`))); }
   // what comes next: tonight's shift while you're still on last night's; otherwise tomorrow
   if (f.kind === 'tail' && md.today) say(h('div', { class: 'small hero-next' }, h('span', { class: 'muted' }, 'Next '), nbTimes(shiftText(md.today.shift)), ` · in ${fmtDur(Math.max(1, Math.round((md.today.window.start - now) / 60000)))}`));
   else if (f.kind !== 'tomorrow' && !missing && !hero.classList.contains('mood-off') && !hero.classList.contains('mood-rest') && !hero.classList.contains('mood-leave')) { const t = tomorrowText(now, tmr); if (t) say(h('div', { class: 'small hero-next' }, h('span', { class: 'muted' }, 'Tomorrow '), typeof t === 'string' ? nbTimes(t) : t)); }
@@ -2478,5 +2482,7 @@ function toggleRow(label, on, cb) {
 }
 
 window.__mandarin = { refreshAll, publish, saveStateNow, pullState, store, G, rt, calendarCreate, renderUpdate, VERSION };   // for the console and the tests
-startLogoPlay({ home: () => go('today'), atHome: () => rt.view === 'today' });   // the logo plays, the name goes home
+
+  keepTyping('mandarin', (t) => toast(t, 'ok'));
+  startLogoPlay({ home: () => go('today'), atHome: () => rt.view === 'today' });   // the logo plays, the name goes home
 boot();

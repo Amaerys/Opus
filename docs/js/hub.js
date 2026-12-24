@@ -60,7 +60,7 @@ export function buildMonths(s, now = new Date()) {
   for (const r of Object.values(s.rotas || {})) if (r?.unitKind !== 'nurse') yms.add(`${r.year}-${String(r.month).padStart(2, '0')}`);
   for (const ym of yms) { const [y, m] = ym.split('-').map(Number); if (!(y >= from && m >= 1 && m <= 12)) continue; const x = { shifts: 0, hours: 0, nights: 0, overtime: 0 };
     for (let d = new Date(y, m - 1, 1, 12); d.getMonth() === m - 1; d.setDate(d.getDate() + 1)) { const o = dayOut(s, new Date(d)); if (!o) continue;
-      if (o.kind === 'work') { x.shifts++; x.hours += (o.minutes || 0) / 60; if (o.overnight) x.nights++; } if (o.overtime) x.overtime++; }
+      if (o.kind === 'work') { x.shifts++; x.hours += (o.minutes || 0) / 60; if (o.overnight) x.nights++; } if (o.overtime) { x.overtime++; x.hours += (o.overtime.minutes || 0) / 60; } }
     x.hours = Math.round(x.hours); if (x.shifts) out[ym] = x; }
   return out;
 }
