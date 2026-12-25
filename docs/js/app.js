@@ -1,6 +1,7 @@
 // Opus — Scheduler & Work. Rotas (GP, specialists, nurses), calendar and day sheet, team and nurses, leave and the labour-law
 // check, the after-shift log, and career. Split out of Citrus Maxima (16/11/2026): Opus owns every rota and work record;
 // Citrus reads hub/mandarin/status.json and shifts.json. Vanilla ES modules, no build step.
+import { onTurn } from './turn.js';
 import { siteName, shiftName, codeName, codeNameOn, placeId, placeOf, mark, partOf, hoursOf, siteTile } from './sites.js';
 import { zoneOf, zoneFull, zoneIcon, zoneTile } from './zones.js';
 import { placeCls, placeIcon, placeKey, placeWords, icon, iconShape, hasIcon } from './places.js';
@@ -2099,7 +2100,7 @@ function uiPicker() {
 }
 /** Wide screens (27" monitor, Steam Deck docked) show Today, the month and the team side by side. */
 const cockpitWide = () => window.innerWidth >= 1400 && getUi().cockpit !== false;
-let wideWas = window.innerWidth >= 1400; addEventListener('resize', () => { const w = cockpitWide(); if (w !== wideWas && rt.view === 'today') render(); wideWas = w; });
+onTurn([900, 1000, 1200, 1400, 1500], () => render());
 
 // ---------------- search (people, days, codes, apps, goals) ----------------
 /** "21/11", "21/11/26" → a real date, or null: 31/02 and 99/99 are rejected instead of rolling over (beta T09-09). */
